@@ -1,7 +1,7 @@
 CHARLIE'S FARM — COMPILE-ONLY BUILD
 
-From this directory in PowerShell:
-  .\build-firmware.ps1
+From the repository root in PowerShell:
+  .\scripts\build-firmware.ps1
 
 The script compiles nodemcu-32s only. It does not upload, enumerate devices,
 open a serial monitor, or communicate with the old PHP server.
@@ -20,15 +20,15 @@ parent hydroponics folder in PowerShell:
   $env:UV_CACHE_DIR = "$PWD\.tools\uv-cache"
   uv venv --python 3.12.16 .tools/pio-venv
   uv pip install --python .tools/pio-venv/Scripts/python.exe pip platformio==6.1.18
-  .\Charlies-Farm\build-firmware.ps1
+  .\Charlies-Farm\scripts\build-firmware.ps1
 
-Alternatively, with PlatformIO Core installed elsewhere:
-  pio run --environment nodemcu-32s
+Alternatively, from the repository root with PlatformIO Core installed elsewhere:
+  pio run --project-dir firmware --environment nodemcu-32s
 That command uses the normal PlatformIO package cache instead of the local one.
 Initial dependency installation requires internet access and Git.
 
 DEPENDENCIES
-platformio.ini pins the application libraries and ESP32 platform:
+firmware/platformio.ini pins the application libraries and ESP32 platform:
   Espressif32 6.12.0 (Arduino ESP32 2.0.17 family)
   Atlas Ezo_I2c_lib commit 5140af60b780123e6b3c5bf0f444ceb0b6c4d4cd
   Adafruit RTClib 2.1.4
@@ -45,8 +45,8 @@ the build report records the versions actually resolved. This is not a
 byte-for-byte lock of every Python and tool-package transitive dependency.
 
 OUTPUT
-  .pio/build/nodemcu-32s/firmware.elf
-  .pio/build/nodemcu-32s/firmware.bin
+  firmware/.pio/build/nodemcu-32s/firmware.elf
+  firmware/.pio/build/nodemcu-32s/firmware.bin
 Generated .pio contents are ignored by Git.
 
 SCOPE

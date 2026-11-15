@@ -1,0 +1,48 @@
+# Charlie's Farm
+
+ESP32 hydroponics controller and its original PHP dashboard. The current work
+focuses on restoring and testing the C++ firmware before building a Go backend
+and React/TypeScript application.
+
+## Repository layout
+
+- `firmware/` — PlatformIO project, C++ source, and locations for headers, private libraries and tests.
+- `legacy-web/` — original PHP, CSS and JavaScript application, preserved as a reference.
+- `documentation/` — system guide, modernization roadmap, historical source snapshot and build records.
+- `scripts/` — compile-only build helper.
+
+## Build the firmware
+
+From the repository root in PowerShell:
+
+```powershell
+.\scripts\build-firmware.ps1
+```
+
+The helper uses the existing Python/PlatformIO environment in `../.tools` and
+does not upload firmware or open a serial port. See
+[build instructions](documentation/BUILDING.txt) for setup or a standard
+PlatformIO command. To use the PlatformIO IDE, open `firmware/` as the project.
+Generated output is in `firmware/.pio/build/nodemcu-32s/` and is ignored by Git.
+
+## Documentation
+
+- [System field guide](documentation/hydroponics-guide.html)
+- [Firmware-first modernization plan](documentation/modernization-plan.html)
+- [Documentation notes and current path mapping](documentation/README.txt)
+- [Build result](documentation/BUILD-RESULT.txt)
+
+The guide and numbered source snapshot describe the original layout and behavior.
+Current firmware is in `firmware/src/main.cpp`; original web paths now live under
+`legacy-web/`. Historical source-line references intentionally remain unchanged.
+
+## Current status
+
+The firmware compiled successfully before this reorganization; the build record
+also records verification of the new layout. Hardware wiring and operation remain
+unverified. Existing control defects are documented and have not been repaired by
+this structure-only change. Do not infer operating readiness from compilation.
+
+The legacy web application's document root is `legacy-web/`, with `index.php`
+and its existing `src/` directory together. Historical server URLs remain in the
+source; this cleanup does not deploy or restore that service.

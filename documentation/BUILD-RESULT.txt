@@ -1,7 +1,7 @@
 Firmware build result — November 15, 2026
 
 RESULT: SUCCESS
-Command: .\build-firmware.ps1
+Original command: .\build-firmware.ps1
 Environment: nodemcu-32s, release mode
 Full compilation, linking, size check and firmware.bin generation completed.
 No upload target was invoked. No serial port was opened. No hardware was tested.
@@ -43,3 +43,14 @@ Limits:
   A successful build verifies compilation and linking, not runtime behavior.
   Wiring inventory, diagnostic mode, sensor checks and control safeguards
   remain pending. Existing dosing, relay and network defects are unchanged.
+
+STRUCTURE CLEANUP VERIFICATION — November 15, 2026
+  Current command from repository root: .\scripts\build-firmware.ps1
+  PlatformIO project directory: firmware/
+  Result: SUCCESS; full recompilation and linking in the relocated project.
+  RAM: 47,404 bytes (14.5%); flash: 953,861 bytes (72.8%), unchanged.
+  Outputs: firmware/.pio/build/nodemcu-32s/firmware.elf and firmware.bin.
+  Verified all 12 moved source/configuration files against the prior commit:
+  firmware, platform configuration and legacy web source content unchanged.
+  The restricted compiler launch failed; rerunning with approved execution
+  access completed successfully. No upload or serial access was performed.
