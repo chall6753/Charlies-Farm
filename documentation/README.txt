@@ -11,6 +11,9 @@ Hardware behavior and wiring have not yet been tested.
 
 All documentation now lives inside the Charlies-Farm Git repository.
 
+DIAGNOSTICS.txt describes the new default sensor-only firmware build and the
+physical isolation required before future testing. Nothing has been uploaded.
+
 Current repository paths after the structure cleanup:
   Original src/main.cpp -> firmware/src/main.cpp
   Original platformio.ini -> firmware/platformio.ini

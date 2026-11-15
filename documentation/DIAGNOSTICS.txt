@@ -1,0 +1,76 @@
+ESP32 SENSOR / WIRING DIAGNOSTICS
+
+BUILD ONLY — no upload has been performed.
+From the repository root:
+  .\scripts\build-firmware.ps1
+or:
+  pio run --project-dir firmware --environment diagnostic
+
+The default PlatformIO environment and build helper now select diagnostic.
+Image: firmware/.pio/build/diagnostic/firmware.bin
+The old controller remains explicitly available for compile-only comparison:
+  .\scripts\build-firmware.ps1 -Environment nodemcu-32s
+That old controller contains automatic dosing; it is not diagnostic firmware.
+
+DESIGN
+The diagnostic environment includes only src/diagnostic.cpp, excluding main.cpp.
+There are no dose/stop commands, manual actuation commands, network connections,
+configuration changes to EZO devices, or clock-setting calls in diagnostics.
+Serial input is not interpreted. Sensor sampling never triggers an actuator.
+
+GPIO12, 14, 26 and 27 are configured as inputs without internal pull-ups.
+No output polarity is assumed. This DOES NOT guarantee equipment is off:
+floating relay inputs, boot behavior and independent pump startup settings are
+outside this firmware's control. It also cannot stop a pump already operating.
+Before any future powered test, isolate pump motor power and switched loads,
+identify supplies/logic voltage and verify the partially disconnected wiring.
+Do not reconnect loose wires while powered. Relay/load actuation testing is
+deliberately outside this mode.
+
+EXPECTED WIRING (must be checked physically)
+  ESP32 SDA GPIO21, SCL GPIO22; I2C 100 kHz, 50 ms transaction timeout.
+  pH 50 (0x32), EC 60 (0x3C), RTD 102 (0x66).
+  HTU21DF 64 (0x40), DS3231 104 (0x68).
+  Pump controller addresses 1, 2, 3, 4 are checked by address-only probes.
+Addresses describe the existing source, not verified installed hardware.
+
+WHAT TO EXPECT LATER, AFTER AN EXPLICITLY AUTHORIZED UPLOAD
+Serial speed: 115200. No Wi-Fi credentials or old PHP server are needed.
+The startup banner says DIAGNOSTIC ONLY. A cycle starts approximately every
+five seconds, slower if bus timeouts dominate. Each cycle includes:
+  - Address scan of 0x08..0x77 plus original pump addresses 0x01..0x04.
+    Empty address probes send no command payload. ACK identifies an address,
+    not a device model or correct wiring. Other reserved addresses are skipped.
+  - Missing/ACK report for expected EZO sensor and pump addresses.
+  - EZO identity query 'i', then 'r' only if type matches pH, EC or RTD.
+    Identity is rechecked each cycle; mismatched or missing devices are skipped.
+    No pump address receives a command payload.
+  - Fresh pH, RTD and EC readings, or explicit protocol/format/read errors.
+    No old reading or zero substitute is reported on a failed transaction.
+  - HTU21DF air temperature and humidity, or initialization/read errors.
+  - RTC date/time and oscillator-stop flag, or a read/invalid-date error.
+    Clock is never adjusted, and the power-loss flag is not cleared.
+
+LIMITATIONS
+This is a wiring/sensor aid, not a calibration or operational validation.
+EZO identity matching is based on '?I,pH,...', '?I,RTD,...', '?I,EC,...'.
+Wrong-mode UART devices will not respond as expected. EC is reported in its
+configured circuit units: no unit is assumed and no RTD compensation command
+is applied. Multi-field EC output is flagged rather than silently truncated.
+Finite/range checks catch gross errors but do not prove accuracy.
+HTU21DF initialization performs a sensor reset; its pinned driver does not
+validate CRC. A device at 0x40 is assumed to be that sensor; verify it first.
+RTC register reads assume DS3231 at 0x68; dates beyond 2099 are flagged.
+Short library delays (HTU21DF conversions/reset) and bounded I2C operations
+remain. EZO conversion waits use millis() scheduling, not long delays.
+An ACK does not establish relay wiring, pump calibration, actual flow or load
+state. Fully stuck buses may need wiring repair and a restart. Power down to
+change wiring; missing devices are retried on subsequent cycles.
+
+HOST PARSER TESTS (no board needed)
+With a host C++17 compiler on PATH, from the repository root:
+  g++ -std=c++17 -Wall -Wextra -Werror -Ifirmware/include firmware/test/diagnostic_parse_test.cpp -o firmware/.pio/diagnostic-parse-test.exe
+  .\firmware\.pio\diagnostic-parse-test.exe
+Tests cover exact identity matching, empty/malformed/multi-field numbers,
+NaN/infinity/overflow, range boundaries and unchanged output on failure.
+These tests do not exercise real I2C hardware or validate the physical wiring.

@@ -3,7 +3,7 @@ CHARLIE'S FARM — COMPILE-ONLY BUILD
 From the repository root in PowerShell:
   .\scripts\build-firmware.ps1
 
-The script compiles nodemcu-32s only. It does not upload, enumerate devices,
+The script now compiles diagnostic by default. It does not upload, enumerate devices,
 open a serial monitor, or communicate with the old PHP server.
 COM10 remains the historical upload setting; it has not been verified.
 
@@ -23,7 +23,7 @@ parent hydroponics folder in PowerShell:
   .\Charlies-Farm\scripts\build-firmware.ps1
 
 Alternatively, from the repository root with PlatformIO Core installed elsewhere:
-  pio run --project-dir firmware --environment nodemcu-32s
+  pio run --project-dir firmware --environment diagnostic
 That command uses the normal PlatformIO package cache instead of the local one.
 Initial dependency installation requires internet access and Git.
 
@@ -45,11 +45,15 @@ the build report records the versions actually resolved. This is not a
 byte-for-byte lock of every Python and tool-package transitive dependency.
 
 OUTPUT
-  firmware/.pio/build/nodemcu-32s/firmware.elf
-  firmware/.pio/build/nodemcu-32s/firmware.bin
+  firmware/.pio/build/diagnostic/firmware.elf
+  firmware/.pio/build/diagnostic/firmware.bin
 Generated .pio contents are ignored by Git.
 
 SCOPE
+For the new sensor-only mode, see documentation/DIAGNOSTICS.txt (repository-relative).
+The original controller can still be compiled explicitly using:
+  .\scripts\build-firmware.ps1 -Environment nodemcu-32s
+The following paragraph describes the earlier baseline build restoration only.
 This step restores compilation, not operating readiness. The only source
 changes are two serial-output literal corrections: 'hour' to "hour" and
 the unnecessary backslash before %. No dosing thresholds, relay rules,
@@ -57,6 +61,6 @@ sensor handling, timing or network behavior have been changed.
 
 The original firmware still contains known runtime issues documented in
 documentation/hydroponics-guide.html. Wiring is not yet verified and
-some components may be disconnected. Hardware tests and a diagnostic mode
-with dosing disabled remain future work. Do not treat a successful build
+some components may be disconnected. A separate diagnostic mode is now
+available, but hardware tests remain pending. Do not treat a successful build
 as evidence that this firmware is ready to upload or operate equipment.

@@ -54,3 +54,14 @@ STRUCTURE CLEANUP VERIFICATION — November 15, 2026
   firmware, platform configuration and legacy web source content unchanged.
   The restricted compiler launch failed; rerunning with approved execution
   access completed successfully. No upload or serial access was performed.
+
+DIAGNOSTIC MODE VERIFICATION — November 15, 2026
+  Default build now selects diagnostic, with only diagnostic.cpp included.
+  Diagnostic build: SUCCESS; RAM 21,936 bytes (6.7%), flash 303,309 bytes (23.1%).
+  Original nodemcu-32s build: SUCCESS; RAM/flash unchanged from the baseline.
+  Host C++17 parser tests: PASS (identity matching, malformed/nonfinite input,
+  range boundaries and preservation of output on failure).
+  Diagnostic ELF symbol inspection: no original step1/2/3, pump globals,
+  Ezo_board command API, HTTPClient or WiFiClass symbols present.
+  Original main.cpp is unchanged. No upload, serial access or hardware tests.
+  See DIAGNOSTICS.txt for expected wiring, reports and physical limitations.

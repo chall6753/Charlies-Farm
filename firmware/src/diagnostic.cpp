@@ -1,0 +1,201 @@
+// Sensor/wiring diagnostics only. No pump commands, relay drive or networking.
+#include <Arduino.h>
+#include <Wire.h>
+#include <Adafruit_HTU21DF.h>
+#include <RTClib.h>
+#include "diagnostic_parse.h"
+
+namespace {
+constexpr uint8_t SDA_PIN = 21;
+constexpr uint8_t SCL_PIN = 22;
+constexpr uint32_t PERIOD_MS = 5000;
+constexpr uint32_t RESPONSE_MS = 1000;
+constexpr uint8_t RELAY_PINS[] = {12, 14, 26, 27};
+struct Instrument {
+  uint8_t address;
+  const char* type;
+  const char* unit;
+  float minimum;
+  float maximum;
+  bool pending;
+  bool identified;
+};
+Instrument instruments[] = {
+    {50, "pH", "pH", 0, 14, false, false},
+    {102, "RTD", "C", -200, 850, false, false},
+    {60, "EC", "configured circuit units", 0, 1000000000, false, false}};
+Adafruit_HTU21DF air;
+bool busReady = false;
+bool airReady = false;
+enum class Stage { Idle, Identity, Reading };
+Stage stage = Stage::Idle;
+uint32_t stageStarted = 0;
+uint32_t cycleStarted = 0;
+bool firstCycle = true;
+
+bool ack(uint8_t address) {
+  Wire.beginTransmission(address);
+  return Wire.endTransmission() == 0; // Address only: no command payload.
+}
+
+void inventory() {
+  Serial.println("I2C inventory (ACK means address responds, not verified wiring/model):");
+  for (uint8_t address = 1; address < 127; ++address) {
+    if (address < 8 && address > 4) continue;
+    // Include the original pump addresses 1..4 explicitly; skip other reserved addresses.
+    if (address >= 120) continue;
+    if (ack(address)) Serial.printf("  ACK decimal=%u hex=0x%02X\n", address, address);
+  }
+  for (const auto& sensor : instruments)
+    Serial.printf("  expected %s @ %u: %s\n", sensor.type, sensor.address,
+                  ack(sensor.address) ? "ACK" : "MISSING / BUS ERROR");
+  for (uint8_t address = 1; address <= 4; ++address)
+    Serial.printf("  pump address %u: %s; no payload sent\n", address,
+                  ack(address) ? "ACK" : "MISSING / BUS ERROR");
+}
+
+bool sendSensorCommand(Instrument& sensor, bool identity) {
+  // Only these two literal requests can be sent; there is no serial command passthrough.
+  Wire.beginTransmission(sensor.address);
+  Wire.write(identity ? 'i' : 'r');
+  const uint8_t error = Wire.endTransmission();
+  if (error) Serial.printf("%s: request failed, I2C error=%u\n", sensor.type, error);
+  return error == 0;
+}
+
+bool receive(Instrument& sensor, char* text, size_t capacity) {
+  const size_t count = Wire.requestFrom(sensor.address, static_cast<uint8_t>(32));
+  if (count == 0 || !Wire.available()) {
+    Serial.printf("%s: NO RESPONSE (no reading reused)\n", sensor.type);
+    return false;
+  }
+  const int status = Wire.read();
+  size_t used = 0;
+  bool terminated = false;
+  bool overflow = false;
+  while (Wire.available()) {
+    const int c = Wire.read();
+    if (c == 0) { terminated = true; continue; }
+    if (terminated) continue;
+    if (used + 1 < capacity) text[used++] = static_cast<char>(c);
+    else overflow = true;
+  }
+  text[used] = '\0';
+  if (status != 1) {
+    Serial.printf("%s: response status=%d (2=failed, 254=pending, 255=no data)\n",
+                  sensor.type, status);
+    return false;
+  }
+  if (overflow || !terminated) {
+    Serial.printf("%s: malformed/truncated response\n", sensor.type);
+    return false;
+  }
+  return true;
+}
+
+bool readRegisters(uint8_t address, uint8_t reg, uint8_t* data, uint8_t count) {
+  Wire.beginTransmission(address);
+  Wire.write(reg); // Register pointer only, no register value written.
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom(address, count) != count) return false;
+  for (uint8_t i = 0; i < count; ++i) data[i] = Wire.read();
+  return true;
+}
+
+int bcd(uint8_t value) {
+  if ((value & 15) > 9 || (value >> 4) > 9) return -1;
+  return (value >> 4) * 10 + (value & 15);
+}
+
+void reportClock() {
+  uint8_t data[7], status;
+  if (!readRegisters(0x68, 0, data, 7) || !readRegisters(0x68, 0x0F, &status, 1)) {
+    Serial.println("RTC: missing/read error; clock not changed");
+    return;
+  }
+  const int second = bcd(data[0] & 0x7F), minute = bcd(data[1] & 0x7F);
+  int hour = bcd(data[2] & ((data[2] & 0x40) ? 0x1F : 0x3F));
+  if (data[2] & 0x40) {
+    if (hour < 1 || hour > 12) hour = -1;
+    else hour = hour % 12 + ((data[2] & 0x20) ? 12 : 0);
+  }
+  const int day = bcd(data[4] & 0x3F), month = bcd(data[5] & 0x1F), year = bcd(data[6]);
+  if (second < 0 || second > 59 || minute < 0 || minute > 59 || hour < 0 || hour > 23 ||
+      day < 1 || day > 31 || month < 1 || month > 12 || year < 0 || (data[5] & 0x80)) {
+    Serial.println("RTC: invalid/unsupported date registers; clock not changed");
+    return;
+  }
+  const DateTime now(2000 + year, month, day, hour, minute, second);
+  if (!now.isValid()) { Serial.println("RTC: invalid calendar date"); return; }
+  Serial.printf("RTC: %04d-%02d-%02d %02d:%02d:%02d %s (timezone unverified)\n",
+                year + 2000, month, day, hour, minute, second,
+                status & 0x80 ? "UNTRUSTED: oscillator-stop flag" : "check against actual time");
+}
+
+void reportAir() {
+  if (!ack(0x40)) { airReady = false; Serial.println("HTU21DF: missing/bus error"); return; }
+  if (!airReady) airReady = air.begin(&Wire);
+  if (!airReady) { Serial.println("HTU21DF: initialization failed"); return; }
+  const float temperature = air.readTemperature(), humidity = air.readHumidity();
+  if (!std::isfinite(temperature) || !std::isfinite(humidity) ||
+      temperature < -40 || temperature > 125 || humidity < 0 || humidity > 100) {
+    Serial.println("HTU21DF: invalid/read error (no previous value reused)");
+    airReady = false;
+    return;
+  }
+  Serial.printf("HTU21DF: %.2f C, %.2f %% RH (driver does not verify CRC)\n", temperature, humidity);
+}
+} // namespace
+
+void setup() {
+  for (uint8_t pin : RELAY_PINS) pinMode(pin, INPUT);
+  Serial.begin(115200);
+  Serial.println("\nDIAGNOSTIC ONLY: dosing commands excluded; relay pins INPUT; no Wi-Fi/HTTP");
+  Serial.println("Isolate pump motor power and switched loads. INPUT is not a guaranteed physical OFF.");
+  Serial.printf("I2C SDA=%u SCL=%u at 100kHz; confirm wiring before use.\n", SDA_PIN, SCL_PIN);
+  busReady = Wire.begin(SDA_PIN, SCL_PIN, 100000);
+  Wire.setTimeOut(50);
+  if (!busReady) Serial.println("I2C initialization failed; restart after checking wiring");
+}
+
+void loop() {
+  const uint32_t now = millis();
+  if (!busReady) { delay(10); return; }
+  if (stage == Stage::Idle && (firstCycle || uint32_t(now - cycleStarted) >= PERIOD_MS)) {
+    firstCycle = false;
+    cycleStarted = now;
+    Serial.printf("\n--- diagnostics uptime=%lu ms; no actuation ---\n", static_cast<unsigned long>(now));
+    inventory();
+    reportClock();
+    reportAir();
+    for (auto& sensor : instruments) {
+      sensor.identified = false;
+      sensor.pending = sendSensorCommand(sensor, true);
+    }
+    stage = Stage::Identity;
+    stageStarted = millis();
+  } else if (stage == Stage::Identity && uint32_t(now - stageStarted) >= RESPONSE_MS) {
+    for (auto& sensor : instruments) {
+      char text[32] = {};
+      if (sensor.pending && receive(sensor, text, sizeof(text))) {
+        sensor.identified = diagnostic::matchesIdentity(text, sensor.type);
+        Serial.printf("%s identity: %s [%s]\n", sensor.type, text,
+                      sensor.identified ? "MATCH" : "MISMATCH: reading skipped");
+      }
+      sensor.pending = sensor.identified && sendSensorCommand(sensor, false);
+    }
+    stage = Stage::Reading;
+    stageStarted = millis();
+  } else if (stage == Stage::Reading && uint32_t(now - stageStarted) >= RESPONSE_MS) {
+    for (auto& sensor : instruments) {
+      char text[32] = {};
+      float value = 0;
+      if (!sensor.pending || !receive(sensor, text, sizeof(text))) continue;
+      if (diagnostic::parseReading(text, sensor.minimum, sensor.maximum, value))
+        Serial.printf("%s: %.3f %s (fresh response; calibration unverified)\n", sensor.type, value, sensor.unit);
+      else Serial.printf("%s: invalid/unexpected reading '%s'; check output format\n", sensor.type, text);
+    }
+    stage = Stage::Idle;
+  }
+  delay(1); // Yield; EZO conversion waits are scheduled, not blocking delays.
+}

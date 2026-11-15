@@ -20,10 +20,13 @@ From the repository root in PowerShell:
 ```
 
 The helper uses the existing Python/PlatformIO environment in `../.tools` and
-does not upload firmware or open a serial port. See
+defaults to the sensor-only `diagnostic` build. It does not upload firmware or open a serial port. See
 [build instructions](documentation/BUILDING.txt) for setup or a standard
 PlatformIO command. To use the PlatformIO IDE, open `firmware/` as the project.
-Generated output is in `firmware/.pio/build/nodemcu-32s/` and is ignored by Git.
+Generated diagnostic output is in `firmware/.pio/build/diagnostic/` and is ignored by Git.
+The original controller remains available via `-Environment nodemcu-32s`;
+its automatic dosing logic is unchanged. See [diagnostic instructions](documentation/DIAGNOSTICS.txt)
+before any future hardware test: relay inputs do not guarantee physical shutdown.
 
 ## Documentation
 
