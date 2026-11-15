@@ -1,0 +1,12 @@
+Open hydroponics-guide.html in a browser. Keep source-reference.html and technical-documentation.txt beside it so offline links work. The guide includes diagrams, a threshold simulator and print formatting. No live hardware or server connection is made. Source files were read only; no firmware or server changes were made.
+
+modernization-plan.html contains the firmware-first modernization roadmap.
+
+The guide, technical documentation and numbered source snapshot describe
+the initial review, before the subsequent firmware build fixes. They are
+historical evidence, not a live rendering of the current firmware.
+See ../BUILDING.txt and ../BUILD-RESULT.txt for the successful compilation,
+pinned dependencies and two serial-output corrections made afterward.
+Hardware behavior and wiring have not yet been tested.
+
+All documentation now lives inside the Charlies-Farm Git repository.

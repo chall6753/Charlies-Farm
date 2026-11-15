@@ -1,0 +1,590 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Charlie’s Farm — Source snapshot</title><style>body{font:15px/1.6 system-ui;margin:30px;color:#18382e;background:#f5f3e9}a{color:#236b57}pre{overflow:auto;background:white;padding:16px;font-size:13px}pre span{display:block;min-height:1em}pre span:target{background:#f5e5a0}pre a{color:#6a7a70;text-decoration:none}code{overflow-wrap:anywhere}section{margin:40px 0}</style></head><body><a href="hydroponics-guide.html">← Field guide</a><h1>Numbered source snapshot</h1><p>Local files reviewed November 15, 2026. Line links and hashes preserve the evidence behind the guide. This is escaped text, not executable firmware or PHP.</p><a href="#platformio-ini">platformio.ini</a> · <a href="#src-main-cpp">src/main.cpp</a> · <a href="#index-php">index.php</a> · <a href="#src-database-php">src/database.php</a> · <a href="#src-GetData-php">src/GetData.php</a> · <a href="#src-post-esp-data-php">src/post-esp-data.php</a> · <a href="#src-Update_Relay_DB-php">src/Update_Relay_DB.php</a> · <a href="#src-relay_toggle-php">src/relay_toggle.php</a> · <a href="#src-index-js">src/index.js</a> · <a href="#src-practice-php-forms-php">src/practice-php-forms.php</a> · <a href="#src-style-css">src/style.css</a> · <a href="#package-json">package.json</a><section id="platformio-ini"><h2>platformio.ini</h2><p>SHA-256: <code>9360d9dbe354e18237ed43b02d1341c2a14932726e437b67afb96105e83896e2</code></p><pre><span id="platformio-ini-L1"><a href="#platformio-ini-L1">   1</a> ; PlatformIO Project Configuration File</span>
+<span id="platformio-ini-L2"><a href="#platformio-ini-L2">   2</a> ;</span>
+<span id="platformio-ini-L3"><a href="#platformio-ini-L3">   3</a> ;   Build options: build flags, source filter</span>
+<span id="platformio-ini-L4"><a href="#platformio-ini-L4">   4</a> ;   Upload options: custom upload port, speed and extra flags</span>
+<span id="platformio-ini-L5"><a href="#platformio-ini-L5">   5</a> ;   Library options: dependencies, extra library storages</span>
+<span id="platformio-ini-L6"><a href="#platformio-ini-L6">   6</a> ;   Advanced options: extra scripting</span>
+<span id="platformio-ini-L7"><a href="#platformio-ini-L7">   7</a> ;</span>
+<span id="platformio-ini-L8"><a href="#platformio-ini-L8">   8</a> ; Please visit documentation for the other options and examples</span>
+<span id="platformio-ini-L9"><a href="#platformio-ini-L9">   9</a> ; https://docs.platformio.org/page/projectconf.html</span>
+<span id="platformio-ini-L10"><a href="#platformio-ini-L10">  10</a> </span>
+<span id="platformio-ini-L11"><a href="#platformio-ini-L11">  11</a> [env:nodemcu-32s]</span>
+<span id="platformio-ini-L12"><a href="#platformio-ini-L12">  12</a> platform = espressif32</span>
+<span id="platformio-ini-L13"><a href="#platformio-ini-L13">  13</a> board = nodemcu-32s</span>
+<span id="platformio-ini-L14"><a href="#platformio-ini-L14">  14</a> framework = arduino</span>
+<span id="platformio-ini-L15"><a href="#platformio-ini-L15">  15</a> upload_port = COM10</span>
+<span id="platformio-ini-L16"><a href="#platformio-ini-L16">  16</a> monitor_speed = 115200</span>
+<span id="platformio-ini-L17"><a href="#platformio-ini-L17">  17</a> lib_deps = adafruit/RTClib@^2.0.2</span>
+<span id="platformio-ini-L18"><a href="#platformio-ini-L18">  18</a> </span></pre></section><section id="src-main-cpp"><h2>src/main.cpp</h2><p>SHA-256: <code>c1508cd1e71f7f1d6a6b39431e38feecc9ae73a16b60dd70f1257c6c49be3174</code></p><pre><span id="src-main-cpp-L1"><a href="#src-main-cpp-L1">   1</a> // preprocessor</span>
+<span id="src-main-cpp-L2"><a href="#src-main-cpp-L2">   2</a> #include &lt;Arduino.h&gt;</span>
+<span id="src-main-cpp-L3"><a href="#src-main-cpp-L3">   3</a> #include &lt;Ezo_i2c.h&gt; //include the EZO I2C library from https://github.com/Atlas-Scientific/Ezo_I2c_lib</span>
+<span id="src-main-cpp-L4"><a href="#src-main-cpp-L4">   4</a> #include &lt;Wire.h&gt;    //include arduinos i2c library</span>
+<span id="src-main-cpp-L5"><a href="#src-main-cpp-L5">   5</a> #include &lt;sequencer3.h&gt; //imports a 3 function sequencer</span>
+<span id="src-main-cpp-L6"><a href="#src-main-cpp-L6">   6</a> #include &lt;Ezo_i2c_util.h&gt; //brings in common print statements</span>
+<span id="src-main-cpp-L7"><a href="#src-main-cpp-L7">   7</a> #include &lt;Adafruit_HTU21DF.h&gt;</span>
+<span id="src-main-cpp-L8"><a href="#src-main-cpp-L8">   8</a> #include &lt;WiFi.h&gt;</span>
+<span id="src-main-cpp-L9"><a href="#src-main-cpp-L9">   9</a> #include &lt;HTTPClient.h&gt;</span>
+<span id="src-main-cpp-L10"><a href="#src-main-cpp-L10">  10</a> #include &quot;RTClib.h&quot;</span>
+<span id="src-main-cpp-L11"><a href="#src-main-cpp-L11">  11</a> #include &lt;SPI.h&gt;</span>
+<span id="src-main-cpp-L12"><a href="#src-main-cpp-L12">  12</a> </span>
+<span id="src-main-cpp-L13"><a href="#src-main-cpp-L13">  13</a> Ezo_board EC = Ezo_board(60, &quot;EC&quot;);      //create an EC circuit object who's address is 60 and name is &quot;EC&quot;</span>
+<span id="src-main-cpp-L14"><a href="#src-main-cpp-L14">  14</a> Ezo_board RTD = Ezo_board(102, &quot;RTD&quot;);    //create an RTD circuit object who's address is 102 and name is &quot;RTD&quot;</span>
+<span id="src-main-cpp-L15"><a href="#src-main-cpp-L15">  15</a> Ezo_board PH = Ezo_board(50, &quot;PH&quot;);</span>
+<span id="src-main-cpp-L16"><a href="#src-main-cpp-L16">  16</a> Ezo_board PMP_UP = Ezo_board(1, &quot;PMP_UP&quot;);                   //create a pump circuit object, whose address is 50 and name is &quot;PMP_UP&quot;. This pump dispenses pH up solution.</span>
+<span id="src-main-cpp-L17"><a href="#src-main-cpp-L17">  17</a> Ezo_board PMP_DOWN = Ezo_board(2, &quot;PMP_DOWN&quot;);</span>
+<span id="src-main-cpp-L18"><a href="#src-main-cpp-L18">  18</a> Ezo_board PMP_A = Ezo_board(3, &quot;PMP_A&quot;); //nutrient A pump</span>
+<span id="src-main-cpp-L19"><a href="#src-main-cpp-L19">  19</a> Ezo_board PMP_B = Ezo_board(4, &quot;PMP_B&quot;); //nutrient B pump</span>
+<span id="src-main-cpp-L20"><a href="#src-main-cpp-L20">  20</a> </span>
+<span id="src-main-cpp-L21"><a href="#src-main-cpp-L21">  21</a> RTC_DS3231 rtc;</span>
+<span id="src-main-cpp-L22"><a href="#src-main-cpp-L22">  22</a> Adafruit_HTU21DF htu = Adafruit_HTU21DF();</span>
+<span id="src-main-cpp-L23"><a href="#src-main-cpp-L23">  23</a> void step1(); //forward declarations of functions to use them in the sequencer before defining them</span>
+<span id="src-main-cpp-L24"><a href="#src-main-cpp-L24">  24</a> void step2();</span>
+<span id="src-main-cpp-L25"><a href="#src-main-cpp-L25">  25</a> void step3();</span>
+<span id="src-main-cpp-L26"><a href="#src-main-cpp-L26">  26</a> // Replace with your network credentials</span>
+<span id="src-main-cpp-L27"><a href="#src-main-cpp-L27">  27</a> const char* ssid     = &quot;&quot;;</span>
+<span id="src-main-cpp-L28"><a href="#src-main-cpp-L28">  28</a> const char* password = &quot;&quot;;</span>
+<span id="src-main-cpp-L29"><a href="#src-main-cpp-L29">  29</a> // REPLACE with your Domain name and URL path or IP address with path</span>
+<span id="src-main-cpp-L30"><a href="#src-main-cpp-L30">  30</a> const char* serverName = &quot;https://charlies-farm-database.herokuapp.com/src/post-esp-data.php&quot;;</span>
+<span id="src-main-cpp-L31"><a href="#src-main-cpp-L31">  31</a> const char* serverName1 = &quot;https://charlies-farm-database.herokuapp.com/src/GetData.php&quot;;</span>
+<span id="src-main-cpp-L32"><a href="#src-main-cpp-L32">  32</a> float water_temp;</span>
+<span id="src-main-cpp-L33"><a href="#src-main-cpp-L33">  33</a> float pH;</span>
+<span id="src-main-cpp-L34"><a href="#src-main-cpp-L34">  34</a> float ec;</span>
+<span id="src-main-cpp-L35"><a href="#src-main-cpp-L35">  35</a> int ph_up_pump;</span>
+<span id="src-main-cpp-L36"><a href="#src-main-cpp-L36">  36</a> int ph_down_pump;</span>
+<span id="src-main-cpp-L37"><a href="#src-main-cpp-L37">  37</a> int pmp_a;</span>
+<span id="src-main-cpp-L38"><a href="#src-main-cpp-L38">  38</a> int pmp_b;</span>
+<span id="src-main-cpp-L39"><a href="#src-main-cpp-L39">  39</a> Sequencer3 Seq( &amp;step1, 815, //calls the steps in sequence with time in between them</span>
+<span id="src-main-cpp-L40"><a href="#src-main-cpp-L40">  40</a>                 &amp;step2, 815, </span>
+<span id="src-main-cpp-L41"><a href="#src-main-cpp-L41">  41</a>                 &amp;step3, 2000); </span>
+<span id="src-main-cpp-L42"><a href="#src-main-cpp-L42">  42</a> </span>
+<span id="src-main-cpp-L43"><a href="#src-main-cpp-L43">  43</a> void setup() {      </span>
+<span id="src-main-cpp-L44"><a href="#src-main-cpp-L44">  44</a>   Wire.begin();                           //start the I2C</span>
+<span id="src-main-cpp-L45"><a href="#src-main-cpp-L45">  45</a>   Serial.begin(115200);                     //start the serial communication to the computer</span>
+<span id="src-main-cpp-L46"><a href="#src-main-cpp-L46">  46</a>   Seq.reset();</span>
+<span id="src-main-cpp-L47"><a href="#src-main-cpp-L47">  47</a>   htu.begin();                            //initialize the sequencer</span>
+<span id="src-main-cpp-L48"><a href="#src-main-cpp-L48">  48</a>   WiFi.begin(ssid, password);</span>
+<span id="src-main-cpp-L49"><a href="#src-main-cpp-L49">  49</a>   Serial.println(&quot;Connecting&quot;);</span>
+<span id="src-main-cpp-L50"><a href="#src-main-cpp-L50">  50</a>   while(WiFi.status() != WL_CONNECTED) { </span>
+<span id="src-main-cpp-L51"><a href="#src-main-cpp-L51">  51</a>     delay(500);</span>
+<span id="src-main-cpp-L52"><a href="#src-main-cpp-L52">  52</a>     Serial.print(&quot;.&quot;);</span>
+<span id="src-main-cpp-L53"><a href="#src-main-cpp-L53">  53</a>   }</span>
+<span id="src-main-cpp-L54"><a href="#src-main-cpp-L54">  54</a>   Serial.println(&quot;&quot;);</span>
+<span id="src-main-cpp-L55"><a href="#src-main-cpp-L55">  55</a>   Serial.print(&quot;Connected to WiFi network with IP Address: &quot;);</span>
+<span id="src-main-cpp-L56"><a href="#src-main-cpp-L56">  56</a>   Serial.println(WiFi.localIP());</span>
+<span id="src-main-cpp-L57"><a href="#src-main-cpp-L57">  57</a>   pinMode(12,OUTPUT);//pump to arduino</span>
+<span id="src-main-cpp-L58"><a href="#src-main-cpp-L58">  58</a>   pinMode(14,OUTPUT);//light to arduino</span>
+<span id="src-main-cpp-L59"><a href="#src-main-cpp-L59">  59</a>   pinMode(27,OUTPUT);//heater to arduino</span>
+<span id="src-main-cpp-L60"><a href="#src-main-cpp-L60">  60</a>   pinMode(26,OUTPUT);//fan to arduino</span>
+<span id="src-main-cpp-L61"><a href="#src-main-cpp-L61">  61</a> }</span>
+<span id="src-main-cpp-L62"><a href="#src-main-cpp-L62">  62</a> </span>
+<span id="src-main-cpp-L63"><a href="#src-main-cpp-L63">  63</a> void loop() {</span>
+<span id="src-main-cpp-L64"><a href="#src-main-cpp-L64">  64</a>   Seq.run();                              //run the sequncer to do the polling</span>
+<span id="src-main-cpp-L65"><a href="#src-main-cpp-L65">  65</a> }</span>
+<span id="src-main-cpp-L66"><a href="#src-main-cpp-L66">  66</a> </span>
+<span id="src-main-cpp-L67"><a href="#src-main-cpp-L67">  67</a> void step1() {</span>
+<span id="src-main-cpp-L68"><a href="#src-main-cpp-L68">  68</a>   //code to check relay database and control relays</span>
+<span id="src-main-cpp-L69"><a href="#src-main-cpp-L69">  69</a>   HTTPClient http;</span>
+<span id="src-main-cpp-L70"><a href="#src-main-cpp-L70">  70</a>   String payload;</span>
+<span id="src-main-cpp-L71"><a href="#src-main-cpp-L71">  71</a>   String getData;</span>
+<span id="src-main-cpp-L72"><a href="#src-main-cpp-L72">  72</a>   http.begin(serverName1);</span>
+<span id="src-main-cpp-L73"><a href="#src-main-cpp-L73">  73</a>         http.addHeader(&quot;Content-Type&quot;, &quot;application/x-www-form-urlencoded&quot;);</span>
+<span id="src-main-cpp-L74"><a href="#src-main-cpp-L74">  74</a>         // Send HTTP GET request</span>
+<span id="src-main-cpp-L75"><a href="#src-main-cpp-L75">  75</a>         getData = &quot;id&quot;;</span>
+<span id="src-main-cpp-L76"><a href="#src-main-cpp-L76">  76</a>           int httpGetResponseCode = http.POST(getData);</span>
+<span id="src-main-cpp-L77"><a href="#src-main-cpp-L77">  77</a>            </span>
+<span id="src-main-cpp-L78"><a href="#src-main-cpp-L78">  78</a>         if (httpGetResponseCode&gt;0) {</span>
+<span id="src-main-cpp-L79"><a href="#src-main-cpp-L79">  79</a>             Serial.print(&quot;HTTP Get Response code: &quot;);</span>
+<span id="src-main-cpp-L80"><a href="#src-main-cpp-L80">  80</a>             Serial.println(httpGetResponseCode);</span>
+<span id="src-main-cpp-L81"><a href="#src-main-cpp-L81">  81</a>             payload = http.getString();</span>
+<span id="src-main-cpp-L82"><a href="#src-main-cpp-L82">  82</a>             Serial.println(payload);</span>
+<span id="src-main-cpp-L83"><a href="#src-main-cpp-L83">  83</a>           }</span>
+<span id="src-main-cpp-L84"><a href="#src-main-cpp-L84">  84</a>           else {</span>
+<span id="src-main-cpp-L85"><a href="#src-main-cpp-L85">  85</a>             Serial.print(&quot;Error code: &quot;);</span>
+<span id="src-main-cpp-L86"><a href="#src-main-cpp-L86">  86</a>             Serial.println(httpGetResponseCode);</span>
+<span id="src-main-cpp-L87"><a href="#src-main-cpp-L87">  87</a>           }</span>
+<span id="src-main-cpp-L88"><a href="#src-main-cpp-L88">  88</a>           // Free resources</span>
+<span id="src-main-cpp-L89"><a href="#src-main-cpp-L89">  89</a>           http.end();</span>
+<span id="src-main-cpp-L90"><a href="#src-main-cpp-L90">  90</a>    </span>
+<span id="src-main-cpp-L91"><a href="#src-main-cpp-L91">  91</a>   </span>
+<span id="src-main-cpp-L92"><a href="#src-main-cpp-L92">  92</a>   String pumpStatus = payload.substring(11,12);</span>
+<span id="src-main-cpp-L93"><a href="#src-main-cpp-L93">  93</a>   String lightStatus = payload.substring(23,24);</span>
+<span id="src-main-cpp-L94"><a href="#src-main-cpp-L94">  94</a>   String fanStatus = payload.substring(35,36);</span>
+<span id="src-main-cpp-L95"><a href="#src-main-cpp-L95">  95</a>   String brightLight = payload.substring(47,48);</span>
+<span id="src-main-cpp-L96"><a href="#src-main-cpp-L96">  96</a>   </span>
+<span id="src-main-cpp-L97"><a href="#src-main-cpp-L97">  97</a>   if (! rtc.begin()) {</span>
+<span id="src-main-cpp-L98"><a href="#src-main-cpp-L98">  98</a>     Serial.println(&quot;Couldn't find RTC&quot;);</span>
+<span id="src-main-cpp-L99"><a href="#src-main-cpp-L99">  99</a>     Serial.flush();</span>
+<span id="src-main-cpp-L100"><a href="#src-main-cpp-L100"> 100</a>     while (1) delay(10);</span>
+<span id="src-main-cpp-L101"><a href="#src-main-cpp-L101"> 101</a>   }</span>
+<span id="src-main-cpp-L102"><a href="#src-main-cpp-L102"> 102</a>   DateTime now = rtc.now();</span>
+<span id="src-main-cpp-L103"><a href="#src-main-cpp-L103"> 103</a>     Serial.print(now.hour(), DEC);</span>
+<span id="src-main-cpp-L104"><a href="#src-main-cpp-L104"> 104</a>     Serial.print('hour');</span>
+<span id="src-main-cpp-L105"><a href="#src-main-cpp-L105"> 105</a>     int y = now.hour();</span>
+<span id="src-main-cpp-L106"><a href="#src-main-cpp-L106"> 106</a>     if(y &gt; 7 &amp;&amp; y &lt; 22){</span>
+<span id="src-main-cpp-L107"><a href="#src-main-cpp-L107"> 107</a>       Serial.println(&quot;turn lights on&quot;);</span>
+<span id="src-main-cpp-L108"><a href="#src-main-cpp-L108"> 108</a>     }</span>
+<span id="src-main-cpp-L109"><a href="#src-main-cpp-L109"> 109</a>     Serial.print(y);</span>
+<span id="src-main-cpp-L110"><a href="#src-main-cpp-L110"> 110</a> </span>
+<span id="src-main-cpp-L111"><a href="#src-main-cpp-L111"> 111</a> </span>
+<span id="src-main-cpp-L112"><a href="#src-main-cpp-L112"> 112</a>   if(pumpStatus == String(1)){</span>
+<span id="src-main-cpp-L113"><a href="#src-main-cpp-L113"> 113</a>     digitalWrite(12,HIGH); </span>
+<span id="src-main-cpp-L114"><a href="#src-main-cpp-L114"> 114</a>   }</span>
+<span id="src-main-cpp-L115"><a href="#src-main-cpp-L115"> 115</a>   else{digitalWrite(12,LOW);</span>
+<span id="src-main-cpp-L116"><a href="#src-main-cpp-L116"> 116</a>   }</span>
+<span id="src-main-cpp-L117"><a href="#src-main-cpp-L117"> 117</a>   if(y &gt; 6 &amp;&amp; y &lt; 22){</span>
+<span id="src-main-cpp-L118"><a href="#src-main-cpp-L118"> 118</a>     digitalWrite(14,HIGH); </span>
+<span id="src-main-cpp-L119"><a href="#src-main-cpp-L119"> 119</a>   }</span>
+<span id="src-main-cpp-L120"><a href="#src-main-cpp-L120"> 120</a>   else{digitalWrite(14,LOW);</span>
+<span id="src-main-cpp-L121"><a href="#src-main-cpp-L121"> 121</a>   }</span>
+<span id="src-main-cpp-L122"><a href="#src-main-cpp-L122"> 122</a>   // if(lightStatus == String(1)){</span>
+<span id="src-main-cpp-L123"><a href="#src-main-cpp-L123"> 123</a>   //   digitalWrite(14,HIGH); </span>
+<span id="src-main-cpp-L124"><a href="#src-main-cpp-L124"> 124</a>   // }</span>
+<span id="src-main-cpp-L125"><a href="#src-main-cpp-L125"> 125</a>   // else{digitalWrite(14,LOW);</span>
+<span id="src-main-cpp-L126"><a href="#src-main-cpp-L126"> 126</a>   // }</span>
+<span id="src-main-cpp-L127"><a href="#src-main-cpp-L127"> 127</a>   if(fanStatus == String(1)){</span>
+<span id="src-main-cpp-L128"><a href="#src-main-cpp-L128"> 128</a>     digitalWrite(26,HIGH); </span>
+<span id="src-main-cpp-L129"><a href="#src-main-cpp-L129"> 129</a>   }</span>
+<span id="src-main-cpp-L130"><a href="#src-main-cpp-L130"> 130</a>   else{digitalWrite(26,LOW);</span>
+<span id="src-main-cpp-L131"><a href="#src-main-cpp-L131"> 131</a>   }</span>
+<span id="src-main-cpp-L132"><a href="#src-main-cpp-L132"> 132</a>   if(y &gt; 6 &amp;&amp; y &lt; 22){</span>
+<span id="src-main-cpp-L133"><a href="#src-main-cpp-L133"> 133</a>     digitalWrite(27,HIGH); </span>
+<span id="src-main-cpp-L134"><a href="#src-main-cpp-L134"> 134</a>   }</span>
+<span id="src-main-cpp-L135"><a href="#src-main-cpp-L135"> 135</a>   else{digitalWrite(27,LOW);</span>
+<span id="src-main-cpp-L136"><a href="#src-main-cpp-L136"> 136</a>   }</span>
+<span id="src-main-cpp-L137"><a href="#src-main-cpp-L137"> 137</a>   // if(brightLight == String(1)){</span>
+<span id="src-main-cpp-L138"><a href="#src-main-cpp-L138"> 138</a>   //   digitalWrite(26,HIGH); </span>
+<span id="src-main-cpp-L139"><a href="#src-main-cpp-L139"> 139</a>   // }</span>
+<span id="src-main-cpp-L140"><a href="#src-main-cpp-L140"> 140</a>   // else{digitalWrite(26,LOW);</span>
+<span id="src-main-cpp-L141"><a href="#src-main-cpp-L141"> 141</a>   // }</span>
+<span id="src-main-cpp-L142"><a href="#src-main-cpp-L142"> 142</a> </span>
+<span id="src-main-cpp-L143"><a href="#src-main-cpp-L143"> 143</a>   //send a read command. we use this command instead of RTD.send_cmd(&quot;R&quot;); </span>
+<span id="src-main-cpp-L144"><a href="#src-main-cpp-L144"> 144</a>   //to let the library know to parse the reading</span>
+<span id="src-main-cpp-L145"><a href="#src-main-cpp-L145"> 145</a> </span>
+<span id="src-main-cpp-L146"><a href="#src-main-cpp-L146"> 146</a>   RTD.send_read_cmd();</span>
+<span id="src-main-cpp-L147"><a href="#src-main-cpp-L147"> 147</a>   PH.send_read_cmd();</span>
+<span id="src-main-cpp-L148"><a href="#src-main-cpp-L148"> 148</a>     float temp = htu.readTemperature();</span>
+<span id="src-main-cpp-L149"><a href="#src-main-cpp-L149"> 149</a>     float rel_hum = htu.readHumidity();</span>
+<span id="src-main-cpp-L150"><a href="#src-main-cpp-L150"> 150</a>     Serial.print(&quot;Temp: &quot;); Serial.print(temp); Serial.print(&quot; C&quot;);</span>
+<span id="src-main-cpp-L151"><a href="#src-main-cpp-L151"> 151</a>     Serial.print(&quot;\t\t&quot;);</span>
+<span id="src-main-cpp-L152"><a href="#src-main-cpp-L152"> 152</a>     Serial.print(&quot;Humidity: &quot;); Serial.print(rel_hum); Serial.println(&quot; \%&quot;);</span>
+<span id="src-main-cpp-L153"><a href="#src-main-cpp-L153"> 153</a> }</span>
+<span id="src-main-cpp-L154"><a href="#src-main-cpp-L154"> 154</a> </span>
+<span id="src-main-cpp-L155"><a href="#src-main-cpp-L155"> 155</a> void step2() {</span>
+<span id="src-main-cpp-L156"><a href="#src-main-cpp-L156"> 156</a>   receive_and_print_reading(RTD);             //get the reading from the RTD circuit</span>
+<span id="src-main-cpp-L157"><a href="#src-main-cpp-L157"> 157</a>   receive_and_print_reading(PH);</span>
+<span id="src-main-cpp-L158"><a href="#src-main-cpp-L158"> 158</a>   if ((RTD.get_error() == Ezo_board::SUCCESS) &amp;&amp; (RTD.get_last_received_reading() &gt; -1000.0)) {        //if the temperature reading has been received and it is valid</span>
+<span id="src-main-cpp-L159"><a href="#src-main-cpp-L159"> 159</a>     water_temp = RTD.get_last_received_reading();</span>
+<span id="src-main-cpp-L160"><a href="#src-main-cpp-L160"> 160</a>     EC.send_read_with_temp_comp(RTD.get_last_received_reading());                               //send readings from temp sensor to EC sensor</span>
+<span id="src-main-cpp-L161"><a href="#src-main-cpp-L161"> 161</a>   } else {                                                                                      //if the temperature reading is invalid</span>
+<span id="src-main-cpp-L162"><a href="#src-main-cpp-L162"> 162</a>     EC.send_read_with_temp_comp(25.0);                                                          //send default temp = 25 deg C to EC sensor</span>
+<span id="src-main-cpp-L163"><a href="#src-main-cpp-L163"> 163</a>   }</span>
+<span id="src-main-cpp-L164"><a href="#src-main-cpp-L164"> 164</a>   Serial.print(&quot; &quot;);</span>
+<span id="src-main-cpp-L165"><a href="#src-main-cpp-L165"> 165</a>   pH = PH.get_last_received_reading();</span>
+<span id="src-main-cpp-L166"><a href="#src-main-cpp-L166"> 166</a>   if (PH.get_error() == Ezo_board::SUCCESS){</span>
+<span id="src-main-cpp-L167"><a href="#src-main-cpp-L167"> 167</a>     if (PH.get_last_received_reading() &lt;= 5.5) {                            //test condition against pH reading</span>
+<span id="src-main-cpp-L168"><a href="#src-main-cpp-L168"> 168</a>       Serial.println(&quot;PH LEVEL LOW,PMP_UP = ON&quot;);</span>
+<span id="src-main-cpp-L169"><a href="#src-main-cpp-L169"> 169</a>       PMP_UP.send_cmd_with_num(&quot;d,&quot;, 1);                  //if condition is true, send command to turn on pump (called PMP_UP) and dispense pH up solution, in amounts of 0.5ml. Pump turns clockwise.</span>
+<span id="src-main-cpp-L170"><a href="#src-main-cpp-L170"> 170</a>       ph_up_pump=1;</span>
+<span id="src-main-cpp-L171"><a href="#src-main-cpp-L171"> 171</a>     }</span>
+<span id="src-main-cpp-L172"><a href="#src-main-cpp-L172"> 172</a>     else {</span>
+<span id="src-main-cpp-L173"><a href="#src-main-cpp-L173"> 173</a>       PMP_UP.send_cmd(&quot;x&quot;); </span>
+<span id="src-main-cpp-L174"><a href="#src-main-cpp-L174"> 174</a>       ph_up_pump=0;                                //if condition is false, send command to turn off pump (called PMP_UP)</span>
+<span id="src-main-cpp-L175"><a href="#src-main-cpp-L175"> 175</a>     }</span>
+<span id="src-main-cpp-L176"><a href="#src-main-cpp-L176"> 176</a>   </span>
+<span id="src-main-cpp-L177"><a href="#src-main-cpp-L177"> 177</a>     if (PH.get_last_received_reading() &gt;= 6.3) {                          //test condition against pH reading</span>
+<span id="src-main-cpp-L178"><a href="#src-main-cpp-L178"> 178</a>       Serial.println(&quot;PH LEVEL HIGH,PMP_DOWN = ON&quot;);</span>
+<span id="src-main-cpp-L179"><a href="#src-main-cpp-L179"> 179</a>       PMP_DOWN.send_cmd_with_num(&quot;d,&quot;, 1);               //if condition is true, send command to turn on pump (called PMP_DOWN) and dispense pH down solution, in amounts of 0.5ml. Pump turns clockwise.</span>
+<span id="src-main-cpp-L180"><a href="#src-main-cpp-L180"> 180</a>       ph_down_pump=1;</span>
+<span id="src-main-cpp-L181"><a href="#src-main-cpp-L181"> 181</a>     }</span>
+<span id="src-main-cpp-L182"><a href="#src-main-cpp-L182"> 182</a>     else {</span>
+<span id="src-main-cpp-L183"><a href="#src-main-cpp-L183"> 183</a>       PMP_DOWN.send_cmd(&quot;x&quot;); </span>
+<span id="src-main-cpp-L184"><a href="#src-main-cpp-L184"> 184</a>       ph_down_pump=0;                              //if condition is false, send command to turn off pump (called PMP_DOWN)</span>
+<span id="src-main-cpp-L185"><a href="#src-main-cpp-L185"> 185</a>     }</span>
+<span id="src-main-cpp-L186"><a href="#src-main-cpp-L186"> 186</a>   }</span>
+<span id="src-main-cpp-L187"><a href="#src-main-cpp-L187"> 187</a>    </span>
+<span id="src-main-cpp-L188"><a href="#src-main-cpp-L188"> 188</a> }</span>
+<span id="src-main-cpp-L189"><a href="#src-main-cpp-L189"> 189</a> </span>
+<span id="src-main-cpp-L190"><a href="#src-main-cpp-L190"> 190</a> void step3() {</span>
+<span id="src-main-cpp-L191"><a href="#src-main-cpp-L191"> 191</a>   receive_and_print_reading(EC);               //get the reading from the EC circuit and print it</span>
+<span id="src-main-cpp-L192"><a href="#src-main-cpp-L192"> 192</a>   Serial.println();</span>
+<span id="src-main-cpp-L193"><a href="#src-main-cpp-L193"> 193</a>   ec = EC.get_last_received_reading();</span>
+<span id="src-main-cpp-L194"><a href="#src-main-cpp-L194"> 194</a> // pumps for nutrients</span>
+<span id="src-main-cpp-L195"><a href="#src-main-cpp-L195"> 195</a> if (ec &lt; 1200){</span>
+<span id="src-main-cpp-L196"><a href="#src-main-cpp-L196"> 196</a>   PMP_A.send_cmd_with_num(&quot;d,&quot;, 1);</span>
+<span id="src-main-cpp-L197"><a href="#src-main-cpp-L197"> 197</a>   PMP_B.send_cmd_with_num(&quot;d,&quot;, 1);          </span>
+<span id="src-main-cpp-L198"><a href="#src-main-cpp-L198"> 198</a>   pmp_a =1; //lets database know when pumps were turned on</span>
+<span id="src-main-cpp-L199"><a href="#src-main-cpp-L199"> 199</a>   pmp_b =1;</span>
+<span id="src-main-cpp-L200"><a href="#src-main-cpp-L200"> 200</a> }else{</span>
+<span id="src-main-cpp-L201"><a href="#src-main-cpp-L201"> 201</a>   pmp_a=0;</span>
+<span id="src-main-cpp-L202"><a href="#src-main-cpp-L202"> 202</a>   pmp_b=0;</span>
+<span id="src-main-cpp-L203"><a href="#src-main-cpp-L203"> 203</a> }</span>
+<span id="src-main-cpp-L204"><a href="#src-main-cpp-L204"> 204</a>   //Check WiFi connection status</span>
+<span id="src-main-cpp-L205"><a href="#src-main-cpp-L205"> 205</a>   if(WiFi.status()== WL_CONNECTED){</span>
+<span id="src-main-cpp-L206"><a href="#src-main-cpp-L206"> 206</a>     HTTPClient http;</span>
+<span id="src-main-cpp-L207"><a href="#src-main-cpp-L207"> 207</a> </span>
+<span id="src-main-cpp-L208"><a href="#src-main-cpp-L208"> 208</a>     // Your Domain name with URL path or IP address with path</span>
+<span id="src-main-cpp-L209"><a href="#src-main-cpp-L209"> 209</a>     http.begin(serverName);</span>
+<span id="src-main-cpp-L210"><a href="#src-main-cpp-L210"> 210</a>     </span>
+<span id="src-main-cpp-L211"><a href="#src-main-cpp-L211"> 211</a>     // Specify content-type header</span>
+<span id="src-main-cpp-L212"><a href="#src-main-cpp-L212"> 212</a>     http.addHeader(&quot;Content-Type&quot;, &quot;application/x-www-form-urlencoded&quot;);</span>
+<span id="src-main-cpp-L213"><a href="#src-main-cpp-L213"> 213</a>     </span>
+<span id="src-main-cpp-L214"><a href="#src-main-cpp-L214"> 214</a>     </span>
+<span id="src-main-cpp-L215"><a href="#src-main-cpp-L215"> 215</a>     // Prepare your HTTP POST request data</span>
+<span id="src-main-cpp-L216"><a href="#src-main-cpp-L216"> 216</a>     </span>
+<span id="src-main-cpp-L217"><a href="#src-main-cpp-L217"> 217</a>     float temp = htu.readTemperature();</span>
+<span id="src-main-cpp-L218"><a href="#src-main-cpp-L218"> 218</a>     float rel_hum = htu.readHumidity();</span>
+<span id="src-main-cpp-L219"><a href="#src-main-cpp-L219"> 219</a>     String temp_str = String(temp);</span>
+<span id="src-main-cpp-L220"><a href="#src-main-cpp-L220"> 220</a>     String rel_hum_str = String(rel_hum);</span>
+<span id="src-main-cpp-L221"><a href="#src-main-cpp-L221"> 221</a>     String water_temp_str = String(water_temp);</span>
+<span id="src-main-cpp-L222"><a href="#src-main-cpp-L222"> 222</a>     String pH_str = String(pH);</span>
+<span id="src-main-cpp-L223"><a href="#src-main-cpp-L223"> 223</a>     String ec_str = String(ec);</span>
+<span id="src-main-cpp-L224"><a href="#src-main-cpp-L224"> 224</a>     String ph_up_pump_str = String(ph_up_pump);</span>
+<span id="src-main-cpp-L225"><a href="#src-main-cpp-L225"> 225</a>     String ph_down_pump_str = String(ph_down_pump);</span>
+<span id="src-main-cpp-L226"><a href="#src-main-cpp-L226"> 226</a>     String pmp_a_str = String(pmp_a);</span>
+<span id="src-main-cpp-L227"><a href="#src-main-cpp-L227"> 227</a>     String pmp_b_str = String(pmp_b);</span>
+<span id="src-main-cpp-L228"><a href="#src-main-cpp-L228"> 228</a>     String httpRequestData = &quot;temp_air=&quot;+temp_str+&quot;&amp;humidity=&quot;+rel_hum_str+&quot;&amp;temp_water=&quot;+water_temp_str+&quot;&amp;pH=&quot;+pH_str+&quot;&amp;ec=&quot;+ec_str+&quot;&amp;ph_up_pump=&quot;+ph_up_pump_str+&quot;ph_down_pump=&quot;+ph_down_pump_str+&quot;&amp;pmp_a=&quot;+pmp_a_str+&quot;&amp;pmp_b=&quot;+pmp_b_str;</span>
+<span id="src-main-cpp-L229"><a href="#src-main-cpp-L229"> 229</a>     Serial.print(&quot;httpRequestData: &quot;);</span>
+<span id="src-main-cpp-L230"><a href="#src-main-cpp-L230"> 230</a>     Serial.println(httpRequestData);</span>
+<span id="src-main-cpp-L231"><a href="#src-main-cpp-L231"> 231</a>     </span>
+<span id="src-main-cpp-L232"><a href="#src-main-cpp-L232"> 232</a> </span>
+<span id="src-main-cpp-L233"><a href="#src-main-cpp-L233"> 233</a>  // Send HTTP POST request</span>
+<span id="src-main-cpp-L234"><a href="#src-main-cpp-L234"> 234</a>     int httpResponseCode = http.POST(httpRequestData);</span>
+<span id="src-main-cpp-L235"><a href="#src-main-cpp-L235"> 235</a>      </span>
+<span id="src-main-cpp-L236"><a href="#src-main-cpp-L236"> 236</a>   if (httpResponseCode&gt;0) {</span>
+<span id="src-main-cpp-L237"><a href="#src-main-cpp-L237"> 237</a>       Serial.print(&quot;HTTP Response code: &quot;);</span>
+<span id="src-main-cpp-L238"><a href="#src-main-cpp-L238"> 238</a>       Serial.println(httpResponseCode);</span>
+<span id="src-main-cpp-L239"><a href="#src-main-cpp-L239"> 239</a>     }</span>
+<span id="src-main-cpp-L240"><a href="#src-main-cpp-L240"> 240</a>     else {</span>
+<span id="src-main-cpp-L241"><a href="#src-main-cpp-L241"> 241</a>       Serial.print(&quot;Error code: &quot;);</span>
+<span id="src-main-cpp-L242"><a href="#src-main-cpp-L242"> 242</a>       Serial.println(httpResponseCode);</span>
+<span id="src-main-cpp-L243"><a href="#src-main-cpp-L243"> 243</a>     }</span>
+<span id="src-main-cpp-L244"><a href="#src-main-cpp-L244"> 244</a>     // Free resources</span>
+<span id="src-main-cpp-L245"><a href="#src-main-cpp-L245"> 245</a>     http.end();</span>
+<span id="src-main-cpp-L246"><a href="#src-main-cpp-L246"> 246</a>   }</span>
+<span id="src-main-cpp-L247"><a href="#src-main-cpp-L247"> 247</a>   else {</span>
+<span id="src-main-cpp-L248"><a href="#src-main-cpp-L248"> 248</a>     Serial.println(&quot;WiFi Disconnected&quot;);</span>
+<span id="src-main-cpp-L249"><a href="#src-main-cpp-L249"> 249</a>   }</span>
+<span id="src-main-cpp-L250"><a href="#src-main-cpp-L250"> 250</a> </span>
+<span id="src-main-cpp-L251"><a href="#src-main-cpp-L251"> 251</a>   </span>
+<span id="src-main-cpp-L252"><a href="#src-main-cpp-L252"> 252</a>   delay(300000);</span>
+<span id="src-main-cpp-L253"><a href="#src-main-cpp-L253"> 253</a> }</span>
+<span id="src-main-cpp-L254"><a href="#src-main-cpp-L254"> 254</a> </span></pre></section><section id="index-php"><h2>index.php</h2><p>SHA-256: <code>9b1b3ab310169579bfe6a75039c1e30f024c3da423fabcc030e2aec7a4d10561</code></p><pre><span id="index-php-L1"><a href="#index-php-L1">   1</a> &lt;!DOCTYPE html&gt;</span>
+<span id="index-php-L2"><a href="#index-php-L2">   2</a> &lt;html&gt;</span>
+<span id="index-php-L3"><a href="#index-php-L3">   3</a> &lt;head&gt;</span>
+<span id="index-php-L4"><a href="#index-php-L4">   4</a>     &lt;meta http-equiv=&quot;refresh&quot; content=&quot;300&quot; &gt;</span>
+<span id="index-php-L5"><a href="#index-php-L5">   5</a>     &lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;src/style.css&quot; media=&quot;screen&quot;/&gt;</span>
+<span id="index-php-L6"><a href="#index-php-L6">   6</a> 	&lt;title&gt; Sensor Data &lt;/title&gt;</span>
+<span id="index-php-L7"><a href="#index-php-L7">   7</a> &lt;/head&gt;</span>
+<span id="index-php-L8"><a href="#index-php-L8">   8</a> &lt;body&gt;</span>
+<span id="index-php-L9"><a href="#index-php-L9">   9</a> </span>
+<span id="index-php-L10"><a href="#index-php-L10">  10</a>     &lt;h1&gt;SENSOR DATA&lt;/h1&gt;</span>
+<span id="index-php-L11"><a href="#index-php-L11">  11</a>     &lt;a href=&quot;https://charlies-farm-database.herokuapp.com/src/relay_toggle.php&quot;&gt;Relay Controls&lt;/a&gt;</span>
+<span id="index-php-L12"><a href="#index-php-L12">  12</a> &lt;?php</span>
+<span id="index-php-L13"><a href="#index-php-L13">  13</a> include_once 'src/database.php';    </span>
+<span id="index-php-L14"><a href="#index-php-L14">  14</a> if ($conn-&gt;connect_error) {</span>
+<span id="index-php-L15"><a href="#index-php-L15">  15</a>     die(&quot;Connection failed: &quot; . $conn-&gt;connect_error);</span>
+<span id="index-php-L16"><a href="#index-php-L16">  16</a> }</span>
+<span id="index-php-L17"><a href="#index-php-L17">  17</a> $sql = &quot;SELECT id, temp_air, humidity, temp_water, pH, ec, ph_up_pump, ph_down_pump, pmp_a, pmp_b, date FROM sensor_data ORDER BY id DESC LIMIT 100&quot;; /*select items to display from the sensordata table in the data base*/</span>
+<span id="index-php-L18"><a href="#index-php-L18">  18</a> $result = mysqli_query($conn,$sql);</span>
+<span id="index-php-L19"><a href="#index-php-L19">  19</a> $resultCheck = mysqli_num_rows($result);</span>
+<span id="index-php-L20"><a href="#index-php-L20">  20</a> echo '&lt;table cellspacing=&quot;5&quot; cellpadding=&quot;5&quot;&gt;</span>
+<span id="index-php-L21"><a href="#index-php-L21">  21</a>       &lt;tr&gt; </span>
+<span id="index-php-L22"><a href="#index-php-L22">  22</a>         &lt;th&gt;ID&lt;/th&gt; </span>
+<span id="index-php-L23"><a href="#index-php-L23">  23</a>         &lt;th&gt;Date - Time&lt;/th&gt; </span>
+<span id="index-php-L24"><a href="#index-php-L24">  24</a>         &lt;th&gt;Temperature &amp;deg;C&lt;/th&gt; </span>
+<span id="index-php-L25"><a href="#index-php-L25">  25</a>         &lt;th&gt;Humidity &amp;#37;&lt;/th&gt;</span>
+<span id="index-php-L26"><a href="#index-php-L26">  26</a>         &lt;th&gt;Water Temp &amp;deg;C&lt;/th&gt;</span>
+<span id="index-php-L27"><a href="#index-php-L27">  27</a>         &lt;th&gt;pH&lt;/&gt;</span>
+<span id="index-php-L28"><a href="#index-php-L28">  28</a>         &lt;th&gt;ec&lt;/th&gt;</span>
+<span id="index-php-L29"><a href="#index-php-L29">  29</a>         &lt;th&gt;pH UP Pump&lt;/th&gt;</span>
+<span id="index-php-L30"><a href="#index-php-L30">  30</a>         &lt;th&gt;ph DOWN Pump&lt;/th&gt;</span>
+<span id="index-php-L31"><a href="#index-php-L31">  31</a>         &lt;th&gt;Nutrient A Pump&lt;/th&gt;</span>
+<span id="index-php-L32"><a href="#index-php-L32">  32</a>         &lt;th&gt;Nutrient B Pump&lt;/th&gt;     </span>
+<span id="index-php-L33"><a href="#index-php-L33">  33</a>       &lt;/tr&gt;';</span>
+<span id="index-php-L34"><a href="#index-php-L34">  34</a> if ($resultCheck &gt;0) {</span>
+<span id="index-php-L35"><a href="#index-php-L35">  35</a>     while ($row = mysqli_fetch_assoc($result)) {</span>
+<span id="index-php-L36"><a href="#index-php-L36">  36</a>         $row_id = $row[&quot;id&quot;];</span>
+<span id="index-php-L37"><a href="#index-php-L37">  37</a>         $row_date = $row[&quot;date&quot;];</span>
+<span id="index-php-L38"><a href="#index-php-L38">  38</a>         $row_temp = $row[&quot;temp_air&quot;];</span>
+<span id="index-php-L39"><a href="#index-php-L39">  39</a>         $row_humidity = $row[&quot;humidity&quot;];</span>
+<span id="index-php-L40"><a href="#index-php-L40">  40</a>         $row_water_temp = $row[&quot;temp_water&quot;];</span>
+<span id="index-php-L41"><a href="#index-php-L41">  41</a>         $row_pH = $row[&quot;pH&quot;];</span>
+<span id="index-php-L42"><a href="#index-php-L42">  42</a>         $row_ec = $row[&quot;ec&quot;];</span>
+<span id="index-php-L43"><a href="#index-php-L43">  43</a>         $row_ph_up_pump = $row[&quot;ph_up_pump&quot;];</span>
+<span id="index-php-L44"><a href="#index-php-L44">  44</a>         $row_ph_down_pump = $row[&quot;ph_down_pump&quot;];</span>
+<span id="index-php-L45"><a href="#index-php-L45">  45</a>         $row_pmp_a = $row[&quot;pmp_a&quot;];</span>
+<span id="index-php-L46"><a href="#index-php-L46">  46</a>         $row_pmp_b = $row[&quot;pmp_b&quot;];</span>
+<span id="index-php-L47"><a href="#index-php-L47">  47</a>         echo '&lt;tr&gt; </span>
+<span id="index-php-L48"><a href="#index-php-L48">  48</a>                 &lt;td&gt;' . $row_id . '&lt;/td&gt; </span>
+<span id="index-php-L49"><a href="#index-php-L49">  49</a>                 &lt;td&gt;' . $row_date . '&lt;/td&gt; </span>
+<span id="index-php-L50"><a href="#index-php-L50">  50</a>                 &lt;td&gt;' . $row_temp . '&lt;/td&gt; </span>
+<span id="index-php-L51"><a href="#index-php-L51">  51</a>                 &lt;td&gt;' . $row_humidity . '&lt;/td&gt; </span>
+<span id="index-php-L52"><a href="#index-php-L52">  52</a>                 &lt;td&gt;' . $row_water_temp . '&lt;/td&gt; </span>
+<span id="index-php-L53"><a href="#index-php-L53">  53</a>                 &lt;td&gt;' . $row_pH . '&lt;/td&gt;</span>
+<span id="index-php-L54"><a href="#index-php-L54">  54</a>                 &lt;td&gt;' . $row_ec . '&lt;/td&gt;</span>
+<span id="index-php-L55"><a href="#index-php-L55">  55</a>                 &lt;td&gt;' . $row_ph_up_pump . '&lt;/td&gt;</span>
+<span id="index-php-L56"><a href="#index-php-L56">  56</a>                 &lt;td&gt;' . $row_ph_down_pump . '&lt;/td&gt;</span>
+<span id="index-php-L57"><a href="#index-php-L57">  57</a>                 &lt;td&gt;' . $row_pmp_a . '&lt;/td&gt;</span>
+<span id="index-php-L58"><a href="#index-php-L58">  58</a>                 &lt;td&gt;' . $row_pmp_b . '&lt;/td&gt;</span>
+<span id="index-php-L59"><a href="#index-php-L59">  59</a>               &lt;/tr&gt;';   </span>
+<span id="index-php-L60"><a href="#index-php-L60">  60</a>     }</span>
+<span id="index-php-L61"><a href="#index-php-L61">  61</a>     $result-&gt;free();</span>
+<span id="index-php-L62"><a href="#index-php-L62">  62</a> }</span>
+<span id="index-php-L63"><a href="#index-php-L63">  63</a> $conn-&gt;close();</span>
+<span id="index-php-L64"><a href="#index-php-L64">  64</a> ?&gt; </span>
+<span id="index-php-L65"><a href="#index-php-L65">  65</a> &lt;/body&gt;</span>
+<span id="index-php-L66"><a href="#index-php-L66">  66</a> </span>
+<span id="index-php-L67"><a href="#index-php-L67">  67</a>     </span>
+<span id="index-php-L68"><a href="#index-php-L68">  68</a> &lt;/html&gt;</span>
+<span id="index-php-L69"><a href="#index-php-L69">  69</a> </span></pre></section><section id="src-database-php"><h2>src/database.php</h2><p>SHA-256: <code>96a31afe22276d0bba586cb5536a572b01d7ffa3c592ef4da34b0cdb25108c43</code></p><pre><span id="src-database-php-L1"><a href="#src-database-php-L1">   1</a> &lt;?php</span>
+<span id="src-database-php-L2"><a href="#src-database-php-L2">   2</a> </span>
+<span id="src-database-php-L3"><a href="#src-database-php-L3">   3</a> //Get Heroku ClearDB connection information</span>
+<span id="src-database-php-L4"><a href="#src-database-php-L4">   4</a> $cleardb_url = parse_url(getenv(&quot;CLEARDB_DATABASE_URL&quot;));</span>
+<span id="src-database-php-L5"><a href="#src-database-php-L5">   5</a> $cleardb_server = $cleardb_url[&quot;host&quot;];</span>
+<span id="src-database-php-L6"><a href="#src-database-php-L6">   6</a> $cleardb_username = $cleardb_url[&quot;user&quot;];</span>
+<span id="src-database-php-L7"><a href="#src-database-php-L7">   7</a> $cleardb_password = $cleardb_url[&quot;pass&quot;];</span>
+<span id="src-database-php-L8"><a href="#src-database-php-L8">   8</a> $cleardb_db = substr($cleardb_url[&quot;path&quot;],1);</span>
+<span id="src-database-php-L9"><a href="#src-database-php-L9">   9</a> $active_group = 'default';</span>
+<span id="src-database-php-L10"><a href="#src-database-php-L10">  10</a> $query_builder = TRUE;</span>
+<span id="src-database-php-L11"><a href="#src-database-php-L11">  11</a> // Connect to DB</span>
+<span id="src-database-php-L12"><a href="#src-database-php-L12">  12</a> $conn = mysqli_connect($cleardb_server, $cleardb_username, $cleardb_password, $cleardb_db);</span>
+<span id="src-database-php-L13"><a href="#src-database-php-L13">  13</a> </span>
+<span id="src-database-php-L14"><a href="#src-database-php-L14">  14</a> ?&gt;</span></pre></section><section id="src-GetData-php"><h2>src/GetData.php</h2><p>SHA-256: <code>0265b96d5b2618acdeea5b17de7c30890dd72e3612b3493e55ba5b08a08332fd</code></p><pre><span id="src-GetData-php-L1"><a href="#src-GetData-php-L1">   1</a> &lt;?php</span>
+<span id="src-GetData-php-L2"><a href="#src-GetData-php-L2">   2</a>   include 'database.php';</span>
+<span id="src-GetData-php-L3"><a href="#src-GetData-php-L3">   3</a>   </span>
+<span id="src-GetData-php-L4"><a href="#src-GetData-php-L4">   4</a>   if (!empty($_POST)) {</span>
+<span id="src-GetData-php-L5"><a href="#src-GetData-php-L5">   5</a>     </span>
+<span id="src-GetData-php-L6"><a href="#src-GetData-php-L6">   6</a>         </span>
+<span id="src-GetData-php-L7"><a href="#src-GetData-php-L7">   7</a>     $sql = &quot;SELECT * FROM relays &quot;;</span>
+<span id="src-GetData-php-L8"><a href="#src-GetData-php-L8">   8</a>     $result = mysqli_query($conn,$sql);</span>
+<span id="src-GetData-php-L9"><a href="#src-GetData-php-L9">   9</a>     $resultCheck = mysqli_num_rows($result);</span>
+<span id="src-GetData-php-L10"><a href="#src-GetData-php-L10">  10</a> </span>
+<span id="src-GetData-php-L11"><a href="#src-GetData-php-L11">  11</a>     if($resultCheck &gt;0){</span>
+<span id="src-GetData-php-L12"><a href="#src-GetData-php-L12">  12</a>         while($row = mysqli_fetch_assoc($result)){</span>
+<span id="src-GetData-php-L13"><a href="#src-GetData-php-L13">  13</a>            echo &quot;id:&quot;.$row['id']; </span>
+<span id="src-GetData-php-L14"><a href="#src-GetData-php-L14">  14</a>            echo &quot;status:&quot;.$row['status']; </span>
+<span id="src-GetData-php-L15"><a href="#src-GetData-php-L15">  15</a>         }</span>
+<span id="src-GetData-php-L16"><a href="#src-GetData-php-L16">  16</a>     }</span>
+<span id="src-GetData-php-L17"><a href="#src-GetData-php-L17">  17</a> </span>
+<span id="src-GetData-php-L18"><a href="#src-GetData-php-L18">  18</a>     </span>
+<span id="src-GetData-php-L19"><a href="#src-GetData-php-L19">  19</a>   }</span>
+<span id="src-GetData-php-L20"><a href="#src-GetData-php-L20">  20</a> ?&gt;</span></pre></section><section id="src-post-esp-data-php"><h2>src/post-esp-data.php</h2><p>SHA-256: <code>6f038d31f9dc62a8226f2927f8484d4ac85041b0a1885eeabfda97dd3d905369</code></p><pre><span id="src-post-esp-data-php-L1"><a href="#src-post-esp-data-php-L1">   1</a> </span>
+<span id="src-post-esp-data-php-L2"><a href="#src-post-esp-data-php-L2">   2</a> </span>
+<span id="src-post-esp-data-php-L3"><a href="#src-post-esp-data-php-L3">   3</a> &lt;?php</span>
+<span id="src-post-esp-data-php-L4"><a href="#src-post-esp-data-php-L4">   4</a> </span>
+<span id="src-post-esp-data-php-L5"><a href="#src-post-esp-data-php-L5">   5</a> include 'database.php';</span>
+<span id="src-post-esp-data-php-L6"><a href="#src-post-esp-data-php-L6">   6</a> </span>
+<span id="src-post-esp-data-php-L7"><a href="#src-post-esp-data-php-L7">   7</a> </span>
+<span id="src-post-esp-data-php-L8"><a href="#src-post-esp-data-php-L8">   8</a> if(!$conn){</span>
+<span id="src-post-esp-data-php-L9"><a href="#src-post-esp-data-php-L9">   9</a> 	echo &quot;Error: &quot; . mysqli_connect_error();</span>
+<span id="src-post-esp-data-php-L10"><a href="#src-post-esp-data-php-L10">  10</a> 	exit();</span>
+<span id="src-post-esp-data-php-L11"><a href="#src-post-esp-data-php-L11">  11</a> }</span>
+<span id="src-post-esp-data-php-L12"><a href="#src-post-esp-data-php-L12">  12</a> </span>
+<span id="src-post-esp-data-php-L13"><a href="#src-post-esp-data-php-L13">  13</a> echo &quot;Connection Success!&lt;br&gt;&lt;br&gt;&quot;;</span>
+<span id="src-post-esp-data-php-L14"><a href="#src-post-esp-data-php-L14">  14</a> </span>
+<span id="src-post-esp-data-php-L15"><a href="#src-post-esp-data-php-L15">  15</a> if($_SERVER['REQUEST_METHOD']==='POST'){</span>
+<span id="src-post-esp-data-php-L16"><a href="#src-post-esp-data-php-L16">  16</a>     $temp_air = test_input($_POST[&quot;temp_air&quot;]);</span>
+<span id="src-post-esp-data-php-L17"><a href="#src-post-esp-data-php-L17">  17</a>     $humidity = test_input($_POST[&quot;humidity&quot;]);</span>
+<span id="src-post-esp-data-php-L18"><a href="#src-post-esp-data-php-L18">  18</a>     $temp_water = test_input($_POST[&quot;temp_water&quot;]);</span>
+<span id="src-post-esp-data-php-L19"><a href="#src-post-esp-data-php-L19">  19</a>     $pH = test_input($_POST[&quot;pH&quot;]);</span>
+<span id="src-post-esp-data-php-L20"><a href="#src-post-esp-data-php-L20">  20</a>     $ec= test_input($_POST[&quot;ec&quot;]);</span>
+<span id="src-post-esp-data-php-L21"><a href="#src-post-esp-data-php-L21">  21</a>     $ph_up_pump= test_input($_POST[&quot;ph_up_pump&quot;]);</span>
+<span id="src-post-esp-data-php-L22"><a href="#src-post-esp-data-php-L22">  22</a>     $ph_down_pump= test_input($_POST[&quot;ph_down_pump&quot;]);</span>
+<span id="src-post-esp-data-php-L23"><a href="#src-post-esp-data-php-L23">  23</a>     $pmp_a= test_input($_POST[&quot;pmp_a&quot;]);</span>
+<span id="src-post-esp-data-php-L24"><a href="#src-post-esp-data-php-L24">  24</a>     $pmp_b= test_input($_POST[&quot;pmp_b&quot;]);</span>
+<span id="src-post-esp-data-php-L25"><a href="#src-post-esp-data-php-L25">  25</a> </span>
+<span id="src-post-esp-data-php-L26"><a href="#src-post-esp-data-php-L26">  26</a> </span>
+<span id="src-post-esp-data-php-L27"><a href="#src-post-esp-data-php-L27">  27</a>     $query = &quot;INSERT INTO sensor_data (temp_air, humidity,temp_water,pH,ec,ph_up_pump,ph_down_pump,pmp_a,pmp_b) VALUES ('&quot;.$temp_air.&quot;', '&quot;.$humidity.&quot;','&quot;.$temp_water.&quot;','&quot;.$pH.&quot;','&quot;.$ec.&quot;','&quot;.$ph_up_pump.&quot;','&quot;.$ph_down_pump.&quot;','&quot;.$pmp_a.&quot;','&quot;.$pmp_b.&quot;')&quot;;</span>
+<span id="src-post-esp-data-php-L28"><a href="#src-post-esp-data-php-L28">  28</a>     $result = mysqli_query($conn,$query);</span>
+<span id="src-post-esp-data-php-L29"><a href="#src-post-esp-data-php-L29">  29</a> </span>
+<span id="src-post-esp-data-php-L30"><a href="#src-post-esp-data-php-L30">  30</a>     echo &quot;Insertion Success!&lt;br&gt;&quot;; </span>
+<span id="src-post-esp-data-php-L31"><a href="#src-post-esp-data-php-L31">  31</a> }</span>
+<span id="src-post-esp-data-php-L32"><a href="#src-post-esp-data-php-L32">  32</a> if($_SERVER['REQUEST_METHOD']==='GET'){</span>
+<span id="src-post-esp-data-php-L33"><a href="#src-post-esp-data-php-L33">  33</a>     </span>
+<span id="src-post-esp-data-php-L34"><a href="#src-post-esp-data-php-L34">  34</a>     $SQL = &quot;SELECT * FROM sensor_data;&quot;;</span>
+<span id="src-post-esp-data-php-L35"><a href="#src-post-esp-data-php-L35">  35</a>     echo &quot;GET request!&lt;br&gt;&quot;; </span>
+<span id="src-post-esp-data-php-L36"><a href="#src-post-esp-data-php-L36">  36</a>  }</span>
+<span id="src-post-esp-data-php-L37"><a href="#src-post-esp-data-php-L37">  37</a> </span>
+<span id="src-post-esp-data-php-L38"><a href="#src-post-esp-data-php-L38">  38</a> function test_input($data) {</span>
+<span id="src-post-esp-data-php-L39"><a href="#src-post-esp-data-php-L39">  39</a>     $data = trim($data);</span>
+<span id="src-post-esp-data-php-L40"><a href="#src-post-esp-data-php-L40">  40</a>     $data = stripslashes($data);</span>
+<span id="src-post-esp-data-php-L41"><a href="#src-post-esp-data-php-L41">  41</a>     $data = htmlspecialchars($data);</span>
+<span id="src-post-esp-data-php-L42"><a href="#src-post-esp-data-php-L42">  42</a>     return $data;</span>
+<span id="src-post-esp-data-php-L43"><a href="#src-post-esp-data-php-L43">  43</a> }</span></pre></section><section id="src-Update_Relay_DB-php"><h2>src/Update_Relay_DB.php</h2><p>SHA-256: <code>bbc0941568f8d805116cbba44714f2004aac7f4c578060b7bbe753fb59e5f046</code></p><pre><span id="src-Update_Relay_DB-php-L1"><a href="#src-Update_Relay_DB-php-L1">   1</a> &lt;?php     </span>
+<span id="src-Update_Relay_DB-php-L2"><a href="#src-Update_Relay_DB-php-L2">   2</a>   include_once 'database.php';</span>
+<span id="src-Update_Relay_DB-php-L3"><a href="#src-Update_Relay_DB-php-L3">   3</a>     echo $_SERVER[&quot;REQUEST_METHOD&quot;];</span>
+<span id="src-Update_Relay_DB-php-L4"><a href="#src-Update_Relay_DB-php-L4">   4</a>  </span>
+<span id="src-Update_Relay_DB-php-L5"><a href="#src-Update_Relay_DB-php-L5">   5</a>     $id = $_GET['id'];</span>
+<span id="src-Update_Relay_DB-php-L6"><a href="#src-Update_Relay_DB-php-L6">   6</a>     $status = $_GET['status'];</span>
+<span id="src-Update_Relay_DB-php-L7"><a href="#src-Update_Relay_DB-php-L7">   7</a>     echo $id;</span>
+<span id="src-Update_Relay_DB-php-L8"><a href="#src-Update_Relay_DB-php-L8">   8</a>     $sql = &quot;UPDATE relays SET status = $status WHERE id=$id&quot;; //update status of relay off or on</span>
+<span id="src-Update_Relay_DB-php-L9"><a href="#src-Update_Relay_DB-php-L9">   9</a>     mysqli_query($conn,$sql);</span>
+<span id="src-Update_Relay_DB-php-L10"><a href="#src-Update_Relay_DB-php-L10">  10</a>     header('Location: ./relay_toggle.php')</span>
+<span id="src-Update_Relay_DB-php-L11"><a href="#src-Update_Relay_DB-php-L11">  11</a> ?&gt;</span></pre></section><section id="src-relay_toggle-php"><h2>src/relay_toggle.php</h2><p>SHA-256: <code>5f893da76983030e71d7ee3901f7d857c274421ecc7a3ee9bb1fbce07dfde881</code></p><pre><span id="src-relay_toggle-php-L1"><a href="#src-relay_toggle-php-L1">   1</a> &lt;!DOCTYPE html&gt;</span>
+<span id="src-relay_toggle-php-L2"><a href="#src-relay_toggle-php-L2">   2</a> &lt;html&gt;</span>
+<span id="src-relay_toggle-php-L3"><a href="#src-relay_toggle-php-L3">   3</a>   &lt;head&gt;</span>
+<span id="src-relay_toggle-php-L4"><a href="#src-relay_toggle-php-L4">   4</a>     &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;</span>
+<span id="src-relay_toggle-php-L5"><a href="#src-relay_toggle-php-L5">   5</a>     &lt;meta charset=&quot;utf-8&quot;&gt;</span>
+<span id="src-relay_toggle-php-L6"><a href="#src-relay_toggle-php-L6">   6</a>     &lt;title&gt;Controls&lt;/title&gt;</span>
+<span id="src-relay_toggle-php-L7"><a href="#src-relay_toggle-php-L7">   7</a>     &lt;style&gt;</span>
+<span id="src-relay_toggle-php-L8"><a href="#src-relay_toggle-php-L8">   8</a>       html {</span>
+<span id="src-relay_toggle-php-L9"><a href="#src-relay_toggle-php-L9">   9</a>           font-family: Arial;</span>
+<span id="src-relay_toggle-php-L10"><a href="#src-relay_toggle-php-L10">  10</a>           display: inline-block;</span>
+<span id="src-relay_toggle-php-L11"><a href="#src-relay_toggle-php-L11">  11</a>           margin: 0px auto;</span>
+<span id="src-relay_toggle-php-L12"><a href="#src-relay_toggle-php-L12">  12</a>           text-align: center;</span>
+<span id="src-relay_toggle-php-L13"><a href="#src-relay_toggle-php-L13">  13</a>       }</span>
+<span id="src-relay_toggle-php-L14"><a href="#src-relay_toggle-php-L14">  14</a>       </span>
+<span id="src-relay_toggle-php-L15"><a href="#src-relay_toggle-php-L15">  15</a>       h1 { font-size: 2.5rem; color:black;}</span>
+<span id="src-relay_toggle-php-L16"><a href="#src-relay_toggle-php-L16">  16</a>       h2 { font-size: 1.25rem; color:#2980b9;}</span>
+<span id="src-relay_toggle-php-L17"><a href="#src-relay_toggle-php-L17">  17</a>       </span>
+<span id="src-relay_toggle-php-L18"><a href="#src-relay_toggle-php-L18">  18</a>       .onButton {</span>
+<span id="src-relay_toggle-php-L19"><a href="#src-relay_toggle-php-L19">  19</a>         display: inline-block;</span>
+<span id="src-relay_toggle-php-L20"><a href="#src-relay_toggle-php-L20">  20</a>         padding: 15px 25px;</span>
+<span id="src-relay_toggle-php-L21"><a href="#src-relay_toggle-php-L21">  21</a>         font-size: 24px;</span>
+<span id="src-relay_toggle-php-L22"><a href="#src-relay_toggle-php-L22">  22</a>         font-weight: bold;</span>
+<span id="src-relay_toggle-php-L23"><a href="#src-relay_toggle-php-L23">  23</a>         cursor: pointer;</span>
+<span id="src-relay_toggle-php-L24"><a href="#src-relay_toggle-php-L24">  24</a>         text-align: center;</span>
+<span id="src-relay_toggle-php-L25"><a href="#src-relay_toggle-php-L25">  25</a>         color: #fff;</span>
+<span id="src-relay_toggle-php-L26"><a href="#src-relay_toggle-php-L26">  26</a>         background-color: #4CAF50;</span>
+<span id="src-relay_toggle-php-L27"><a href="#src-relay_toggle-php-L27">  27</a>         border: 2px solid black;</span>
+<span id="src-relay_toggle-php-L28"><a href="#src-relay_toggle-php-L28">  28</a>         border-radius: 15px;</span>
+<span id="src-relay_toggle-php-L29"><a href="#src-relay_toggle-php-L29">  29</a>         margin: 5px;</span>
+<span id="src-relay_toggle-php-L30"><a href="#src-relay_toggle-php-L30">  30</a>         </span>
+<span id="src-relay_toggle-php-L31"><a href="#src-relay_toggle-php-L31">  31</a>       }</span>
+<span id="src-relay_toggle-php-L32"><a href="#src-relay_toggle-php-L32">  32</a>       .onButton:hover {background-color: #3e8e41}</span>
+<span id="src-relay_toggle-php-L33"><a href="#src-relay_toggle-php-L33">  33</a>       .onButton:active {</span>
+<span id="src-relay_toggle-php-L34"><a href="#src-relay_toggle-php-L34">  34</a>         background-color: #3e8e41;</span>
+<span id="src-relay_toggle-php-L35"><a href="#src-relay_toggle-php-L35">  35</a>         box-shadow: 0 1px #666;</span>
+<span id="src-relay_toggle-php-L36"><a href="#src-relay_toggle-php-L36">  36</a>         transform: translateY(4px);</span>
+<span id="src-relay_toggle-php-L37"><a href="#src-relay_toggle-php-L37">  37</a>       }</span>
+<span id="src-relay_toggle-php-L38"><a href="#src-relay_toggle-php-L38">  38</a>         </span>
+<span id="src-relay_toggle-php-L39"><a href="#src-relay_toggle-php-L39">  39</a>       .offButton {</span>
+<span id="src-relay_toggle-php-L40"><a href="#src-relay_toggle-php-L40">  40</a>         display: inline-block;</span>
+<span id="src-relay_toggle-php-L41"><a href="#src-relay_toggle-php-L41">  41</a>         padding: 15px 25px;</span>
+<span id="src-relay_toggle-php-L42"><a href="#src-relay_toggle-php-L42">  42</a>         font-size: 24px;</span>
+<span id="src-relay_toggle-php-L43"><a href="#src-relay_toggle-php-L43">  43</a>         font-weight: bold;</span>
+<span id="src-relay_toggle-php-L44"><a href="#src-relay_toggle-php-L44">  44</a>         cursor: pointer;</span>
+<span id="src-relay_toggle-php-L45"><a href="#src-relay_toggle-php-L45">  45</a>         text-align: center;</span>
+<span id="src-relay_toggle-php-L46"><a href="#src-relay_toggle-php-L46">  46</a>         color: #fff;</span>
+<span id="src-relay_toggle-php-L47"><a href="#src-relay_toggle-php-L47">  47</a>         background-color: #e74c3c;</span>
+<span id="src-relay_toggle-php-L48"><a href="#src-relay_toggle-php-L48">  48</a>         border: 2px solid black;</span>
+<span id="src-relay_toggle-php-L49"><a href="#src-relay_toggle-php-L49">  49</a>         border-radius: 15px;</span>
+<span id="src-relay_toggle-php-L50"><a href="#src-relay_toggle-php-L50">  50</a>         margin: 5px;</span>
+<span id="src-relay_toggle-php-L51"><a href="#src-relay_toggle-php-L51">  51</a>         </span>
+<span id="src-relay_toggle-php-L52"><a href="#src-relay_toggle-php-L52">  52</a>       }</span>
+<span id="src-relay_toggle-php-L53"><a href="#src-relay_toggle-php-L53">  53</a>       .offButton:hover {background-color: #c0392b}</span>
+<span id="src-relay_toggle-php-L54"><a href="#src-relay_toggle-php-L54">  54</a>       .offButton:active {</span>
+<span id="src-relay_toggle-php-L55"><a href="#src-relay_toggle-php-L55">  55</a>         background-color: #c0392b;</span>
+<span id="src-relay_toggle-php-L56"><a href="#src-relay_toggle-php-L56">  56</a>         transform: translateY(4px);</span>
+<span id="src-relay_toggle-php-L57"><a href="#src-relay_toggle-php-L57">  57</a>       }</span>
+<span id="src-relay_toggle-php-L58"><a href="#src-relay_toggle-php-L58">  58</a>     &lt;/style&gt;</span>
+<span id="src-relay_toggle-php-L59"><a href="#src-relay_toggle-php-L59">  59</a>   &lt;/head&gt;</span>
+<span id="src-relay_toggle-php-L60"><a href="#src-relay_toggle-php-L60">  60</a>   &lt;body&gt;</span>
+<span id="src-relay_toggle-php-L61"><a href="#src-relay_toggle-php-L61">  61</a>     &lt;h1&gt;Relay Controls and Status&lt;/h1&gt;</span>
+<span id="src-relay_toggle-php-L62"><a href="#src-relay_toggle-php-L62">  62</a>     </span>
+<span id="src-relay_toggle-php-L63"><a href="#src-relay_toggle-php-L63">  63</a>     &lt;form action=&quot;Update_Relay_DB.php&quot; method=&quot;GET&quot; id=&quot;pumpOn&quot; &gt;</span>
+<span id="src-relay_toggle-php-L64"><a href="#src-relay_toggle-php-L64">  64</a>         &lt;input type=&quot;hidden&quot; name=&quot;id&quot; value=&quot;1&quot;/&gt;  </span>
+<span id="src-relay_toggle-php-L65"><a href="#src-relay_toggle-php-L65">  65</a>         &lt;input type=&quot;hidden&quot; name=&quot;status&quot; value='1'/&gt;</span>
+<span id="src-relay_toggle-php-L66"><a href="#src-relay_toggle-php-L66">  66</a>     &lt;/form&gt;</span>
+<span id="src-relay_toggle-php-L67"><a href="#src-relay_toggle-php-L67">  67</a>     &lt;form action=&quot;Update_Relay_DB.php&quot; method=&quot;GET&quot; id=&quot;pumpOff&quot;&gt;</span>
+<span id="src-relay_toggle-php-L68"><a href="#src-relay_toggle-php-L68">  68</a>         &lt;input type=&quot;hidden&quot; name=&quot;id&quot; value=&quot;1&quot;/&gt;  </span>
+<span id="src-relay_toggle-php-L69"><a href="#src-relay_toggle-php-L69">  69</a>         &lt;input type=&quot;hidden&quot; name=&quot;status&quot; value='0'/&gt;</span>
+<span id="src-relay_toggle-php-L70"><a href="#src-relay_toggle-php-L70">  70</a>     &lt;/form&gt;</span>
+<span id="src-relay_toggle-php-L71"><a href="#src-relay_toggle-php-L71">  71</a>     &lt;form action=&quot;Update_Relay_DB.php&quot; method=&quot;GET&quot; id=&quot;lightsOn&quot; &gt;</span>
+<span id="src-relay_toggle-php-L72"><a href="#src-relay_toggle-php-L72">  72</a>         &lt;input type=&quot;hidden&quot; name=&quot;id&quot; value=&quot;2&quot;/&gt;  </span>
+<span id="src-relay_toggle-php-L73"><a href="#src-relay_toggle-php-L73">  73</a>         &lt;input type=&quot;hidden&quot; name=&quot;status&quot; value='1'/&gt;</span>
+<span id="src-relay_toggle-php-L74"><a href="#src-relay_toggle-php-L74">  74</a>     &lt;/form&gt;</span>
+<span id="src-relay_toggle-php-L75"><a href="#src-relay_toggle-php-L75">  75</a>     &lt;form action=&quot;Update_Relay_DB.php&quot; method=&quot;GET&quot; id=&quot;lightsOff&quot;&gt;</span>
+<span id="src-relay_toggle-php-L76"><a href="#src-relay_toggle-php-L76">  76</a>         &lt;input type=&quot;hidden&quot; name=&quot;id&quot; value=&quot;2&quot;/&gt;  </span>
+<span id="src-relay_toggle-php-L77"><a href="#src-relay_toggle-php-L77">  77</a>         &lt;input type=&quot;hidden&quot; name=&quot;status&quot; value='0'/&gt;</span>
+<span id="src-relay_toggle-php-L78"><a href="#src-relay_toggle-php-L78">  78</a>     &lt;/form&gt;</span>
+<span id="src-relay_toggle-php-L79"><a href="#src-relay_toggle-php-L79">  79</a>     &lt;form action=&quot;Update_Relay_DB.php&quot; method=&quot;GET&quot; id=&quot;fanOn&quot; &gt;</span>
+<span id="src-relay_toggle-php-L80"><a href="#src-relay_toggle-php-L80">  80</a>         &lt;input type=&quot;hidden&quot; name=&quot;id&quot; value=&quot;4&quot;/&gt;  </span>
+<span id="src-relay_toggle-php-L81"><a href="#src-relay_toggle-php-L81">  81</a>         &lt;input type=&quot;hidden&quot; name=&quot;status&quot; value='1'/&gt;</span>
+<span id="src-relay_toggle-php-L82"><a href="#src-relay_toggle-php-L82">  82</a>     &lt;/form&gt;</span>
+<span id="src-relay_toggle-php-L83"><a href="#src-relay_toggle-php-L83">  83</a>     &lt;form action=&quot;Update_Relay_DB.php&quot; method=&quot;GET&quot; id=&quot;fanOff&quot;&gt;</span>
+<span id="src-relay_toggle-php-L84"><a href="#src-relay_toggle-php-L84">  84</a>         &lt;input type=&quot;hidden&quot; name=&quot;id&quot; value=&quot;4&quot;/&gt;  </span>
+<span id="src-relay_toggle-php-L85"><a href="#src-relay_toggle-php-L85">  85</a>         &lt;input type=&quot;hidden&quot; name=&quot;status&quot; value='0'/&gt;</span>
+<span id="src-relay_toggle-php-L86"><a href="#src-relay_toggle-php-L86">  86</a>     &lt;/form&gt;</span>
+<span id="src-relay_toggle-php-L87"><a href="#src-relay_toggle-php-L87">  87</a>     &lt;form action=&quot;Update_Relay_DB.php&quot; method=&quot;GET&quot; id=&quot;brightsOn&quot; &gt;</span>
+<span id="src-relay_toggle-php-L88"><a href="#src-relay_toggle-php-L88">  88</a>         &lt;input type=&quot;hidden&quot; name=&quot;id&quot; value=&quot;3&quot;/&gt;  </span>
+<span id="src-relay_toggle-php-L89"><a href="#src-relay_toggle-php-L89">  89</a>         &lt;input type=&quot;hidden&quot; name=&quot;status&quot; value='1'/&gt;</span>
+<span id="src-relay_toggle-php-L90"><a href="#src-relay_toggle-php-L90">  90</a>     &lt;/form&gt;</span>
+<span id="src-relay_toggle-php-L91"><a href="#src-relay_toggle-php-L91">  91</a>     &lt;form action=&quot;Update_Relay_DB.php&quot; method=&quot;GET&quot; id=&quot;brightsOff&quot;&gt;</span>
+<span id="src-relay_toggle-php-L92"><a href="#src-relay_toggle-php-L92">  92</a>         &lt;input type=&quot;hidden&quot; name=&quot;id&quot; value=&quot;3&quot;/&gt;  </span>
+<span id="src-relay_toggle-php-L93"><a href="#src-relay_toggle-php-L93">  93</a>         &lt;input type=&quot;hidden&quot; name=&quot;status&quot; value='0'/&gt;</span>
+<span id="src-relay_toggle-php-L94"><a href="#src-relay_toggle-php-L94">  94</a>     &lt;/form&gt;</span>
+<span id="src-relay_toggle-php-L95"><a href="#src-relay_toggle-php-L95">  95</a>     &lt;button class=&quot;onButton&quot; name= &quot;subject&quot; type=&quot;submit&quot; form=&quot;pumpOn&quot; value=&quot;pumpOn&quot; &gt;Pump On&lt;/button&gt;</span>
+<span id="src-relay_toggle-php-L96"><a href="#src-relay_toggle-php-L96">  96</a>     &lt;button class=&quot;offButton&quot; name= &quot;subject&quot; type=&quot;submit&quot; form=&quot;pumpOff&quot; value=&quot;pumpOff&quot;&gt;Pump Off&lt;/button&gt;</span>
+<span id="src-relay_toggle-php-L97"><a href="#src-relay_toggle-php-L97">  97</a>     &lt;br&gt;</span>
+<span id="src-relay_toggle-php-L98"><a href="#src-relay_toggle-php-L98">  98</a>     &lt;button class=&quot;onButton&quot; name= &quot;subject&quot; type=&quot;submit&quot; form=&quot;lightsOn&quot; value=&quot;lightsOn&quot; &gt;Lights On&lt;/button&gt;</span>
+<span id="src-relay_toggle-php-L99"><a href="#src-relay_toggle-php-L99">  99</a>     &lt;button class=&quot;offButton&quot; name= &quot;subject&quot; type=&quot;submit&quot; form=&quot;lightsOff&quot; value=&quot;lightsOff&quot;&gt;Lights Off&lt;/button&gt;</span>
+<span id="src-relay_toggle-php-L100"><a href="#src-relay_toggle-php-L100"> 100</a>     &lt;br&gt;</span>
+<span id="src-relay_toggle-php-L101"><a href="#src-relay_toggle-php-L101"> 101</a>     &lt;button class=&quot;onButton&quot; name= &quot;subject&quot; type=&quot;submit&quot; form=&quot;fanOn&quot; value=&quot;fanOn&quot; &gt;Fan On&lt;/button&gt;</span>
+<span id="src-relay_toggle-php-L102"><a href="#src-relay_toggle-php-L102"> 102</a>     &lt;button class=&quot;offButton&quot; name= &quot;subject&quot; type=&quot;submit&quot; form=&quot;fanOff&quot; value=&quot;fanOff&quot;&gt;Fan Off&lt;/button&gt;</span>
+<span id="src-relay_toggle-php-L103"><a href="#src-relay_toggle-php-L103"> 103</a>     &lt;br&gt;</span>
+<span id="src-relay_toggle-php-L104"><a href="#src-relay_toggle-php-L104"> 104</a>     &lt;button class=&quot;onButton&quot; name= &quot;subject&quot; type=&quot;submit&quot; form=&quot;brightsOn&quot; value=&quot;brightsOn&quot; &gt;Brights On&lt;/button&gt;</span>
+<span id="src-relay_toggle-php-L105"><a href="#src-relay_toggle-php-L105"> 105</a>     &lt;button class=&quot;offButton&quot; name= &quot;subject&quot; type=&quot;submit&quot; form=&quot;brightsOff&quot; value=&quot;brightsOff&quot;&gt;Brights Off&lt;/button&gt;</span>
+<span id="src-relay_toggle-php-L106"><a href="#src-relay_toggle-php-L106"> 106</a>   &lt;/body&gt;</span>
+<span id="src-relay_toggle-php-L107"><a href="#src-relay_toggle-php-L107"> 107</a>   &lt;br&gt;&lt;/br&gt;</span>
+<span id="src-relay_toggle-php-L108"><a href="#src-relay_toggle-php-L108"> 108</a>   &lt;a href=&quot;https://charlies-farm-database.herokuapp.com/&quot; &gt;Sensor Data&lt;/a&gt;</span>
+<span id="src-relay_toggle-php-L109"><a href="#src-relay_toggle-php-L109"> 109</a> &lt;/html&gt;</span>
+<span id="src-relay_toggle-php-L110"><a href="#src-relay_toggle-php-L110"> 110</a> </span></pre></section><section id="src-index-js"><h2>src/index.js</h2><p>SHA-256: <code>de7e8fb295c9adfa81d937f87df5340d0186407dfa41dce688ea061a62940786</code></p><pre><span id="src-index-js-L1"><a href="#src-index-js-L1">   1</a> </span>
+<span id="src-index-js-L2"><a href="#src-index-js-L2">   2</a> const x = document.getElementById('relay1')</span>
+<span id="src-index-js-L3"><a href="#src-index-js-L3">   3</a> </span>
+<span id="src-index-js-L4"><a href="#src-index-js-L4">   4</a> </span></pre></section><section id="src-practice-php-forms-php"><h2>src/practice-php-forms.php</h2><p>SHA-256: <code>50644e66b92697976f0945af8a11cb0fae5d305c9c853fde8075fd76460afeba</code></p><pre><span id="src-practice-php-forms-php-L1"><a href="#src-practice-php-forms-php-L1">   1</a> &lt;!DOCTYPE html&gt;</span>
+<span id="src-practice-php-forms-php-L2"><a href="#src-practice-php-forms-php-L2">   2</a> &lt;html&gt;</span>
+<span id="src-practice-php-forms-php-L3"><a href="#src-practice-php-forms-php-L3">   3</a> &lt;head&gt;</span>
+<span id="src-practice-php-forms-php-L4"><a href="#src-practice-php-forms-php-L4">   4</a>     &lt;meta http-equiv=&quot;refresh&quot; content=&quot;5&quot; &gt;</span>
+<span id="src-practice-php-forms-php-L5"><a href="#src-practice-php-forms-php-L5">   5</a>     &lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;style.css&quot; media=&quot;screen&quot;/&gt;</span>
+<span id="src-practice-php-forms-php-L6"><a href="#src-practice-php-forms-php-L6">   6</a> </span>
+<span id="src-practice-php-forms-php-L7"><a href="#src-practice-php-forms-php-L7">   7</a> 	&lt;title&gt; Sensor Data &lt;/title&gt;</span>
+<span id="src-practice-php-forms-php-L8"><a href="#src-practice-php-forms-php-L8">   8</a> </span>
+<span id="src-practice-php-forms-php-L9"><a href="#src-practice-php-forms-php-L9">   9</a> &lt;/head&gt;</span>
+<span id="src-practice-php-forms-php-L10"><a href="#src-practice-php-forms-php-L10">  10</a> </span>
+<span id="src-practice-php-forms-php-L11"><a href="#src-practice-php-forms-php-L11">  11</a> &lt;body&gt;</span>
+<span id="src-practice-php-forms-php-L12"><a href="#src-practice-php-forms-php-L12">  12</a> </span>
+<span id="src-practice-php-forms-php-L13"><a href="#src-practice-php-forms-php-L13">  13</a> </span>
+<span id="src-practice-php-forms-php-L14"><a href="#src-practice-php-forms-php-L14">  14</a> &lt;form method=&quot;GET&quot;&gt;</span>
+<span id="src-practice-php-forms-php-L15"><a href="#src-practice-php-forms-php-L15">  15</a>         &lt;input type=&quot;hidden&quot; name=&quot;id&quot; value=1&gt;</span>
+<span id="src-practice-php-forms-php-L16"><a href="#src-practice-php-forms-php-L16">  16</a>         &lt;button&gt;Submit&lt;/button&gt;</span>
+<span id="src-practice-php-forms-php-L17"><a href="#src-practice-php-forms-php-L17">  17</a>     &lt;/form&gt;</span>
+<span id="src-practice-php-forms-php-L18"><a href="#src-practice-php-forms-php-L18">  18</a> &lt;?php</span>
+<span id="src-practice-php-forms-php-L19"><a href="#src-practice-php-forms-php-L19">  19</a>     $id = $_GET['id'];</span>
+<span id="src-practice-php-forms-php-L20"><a href="#src-practice-php-forms-php-L20">  20</a>     echo $id.&quot;relay number&quot;;</span>
+<span id="src-practice-php-forms-php-L21"><a href="#src-practice-php-forms-php-L21">  21</a>     //echo $_POST['id'];</span>
+<span id="src-practice-php-forms-php-L22"><a href="#src-practice-php-forms-php-L22">  22</a> ?&gt;</span>
+<span id="src-practice-php-forms-php-L23"><a href="#src-practice-php-forms-php-L23">  23</a> </span>
+<span id="src-practice-php-forms-php-L24"><a href="#src-practice-php-forms-php-L24">  24</a> &lt;/body&gt;</span>
+<span id="src-practice-php-forms-php-L25"><a href="#src-practice-php-forms-php-L25">  25</a> &lt;/html&gt;</span></pre></section><section id="src-style-css"><h2>src/style.css</h2><p>SHA-256: <code>3a0b42e27a6f1d07bc27dc890faa2dabe8f68913816b1bd3eec2a083b6cda81f</code></p><pre><span id="src-style-css-L1"><a href="#src-style-css-L1">   1</a> </span>
+<span id="src-style-css-L2"><a href="#src-style-css-L2">   2</a> body {</span>
+<span id="src-style-css-L3"><a href="#src-style-css-L3">   3</a>     background: #f5efe0;</span>
+<span id="src-style-css-L4"><a href="#src-style-css-L4">   4</a>     box-sizing: border-box;</span>
+<span id="src-style-css-L5"><a href="#src-style-css-L5">   5</a>     color: #000;</span>
+<span id="src-style-css-L6"><a href="#src-style-css-L6">   6</a>     font-size: 1.8rem;</span>
+<span id="src-style-css-L7"><a href="#src-style-css-L7">   7</a>     letter-spacing: -0.015em;</span>
+<span id="src-style-css-L8"><a href="#src-style-css-L8">   8</a>     text-align: center;</span>
+<span id="src-style-css-L9"><a href="#src-style-css-L9">   9</a> }</span>
+<span id="src-style-css-L10"><a href="#src-style-css-L10">  10</a> table {</span>
+<span id="src-style-css-L11"><a href="#src-style-css-L11">  11</a> margin-left: auto;</span>
+<span id="src-style-css-L12"><a href="#src-style-css-L12">  12</a> margin-right: auto;</span>
+<span id="src-style-css-L13"><a href="#src-style-css-L13">  13</a> width: 80%;</span>
+<span id="src-style-css-L14"><a href="#src-style-css-L14">  14</a> }</span>
+<span id="src-style-css-L15"><a href="#src-style-css-L15">  15</a> </span>
+<span id="src-style-css-L16"><a href="#src-style-css-L16">  16</a> th {</span>
+<span id="src-style-css-L17"><a href="#src-style-css-L17">  17</a> font-family: Arial, Helvetica, sans-serif;</span>
+<span id="src-style-css-L18"><a href="#src-style-css-L18">  18</a> font-size: 20px;</span>
+<span id="src-style-css-L19"><a href="#src-style-css-L19">  19</a> background: #666;</span>
+<span id="src-style-css-L20"><a href="#src-style-css-L20">  20</a> color: #FFF;</span>
+<span id="src-style-css-L21"><a href="#src-style-css-L21">  21</a> padding: 2px 6px;</span>
+<span id="src-style-css-L22"><a href="#src-style-css-L22">  22</a> border-collapse: separate;</span>
+<span id="src-style-css-L23"><a href="#src-style-css-L23">  23</a> border: 1px solid #000;</span>
+<span id="src-style-css-L24"><a href="#src-style-css-L24">  24</a> }</span>
+<span id="src-style-css-L25"><a href="#src-style-css-L25">  25</a> </span>
+<span id="src-style-css-L26"><a href="#src-style-css-L26">  26</a> td {</span>
+<span id="src-style-css-L27"><a href="#src-style-css-L27">  27</a> font-family: Arial, Helvetica, sans-serif;</span>
+<span id="src-style-css-L28"><a href="#src-style-css-L28">  28</a> font-size: 15px;</span>
+<span id="src-style-css-L29"><a href="#src-style-css-L29">  29</a> text-align: center;</span>
+<span id="src-style-css-L30"><a href="#src-style-css-L30">  30</a> border: 1px solid #DDD;</span>
+<span id="src-style-css-L31"><a href="#src-style-css-L31">  31</a> }</span>
+<span id="src-style-css-L32"><a href="#src-style-css-L32">  32</a> </span></pre></section><section id="package-json"><h2>package.json</h2><p>SHA-256: <code>e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</code></p><pre><span id="package-json-L1"><a href="#package-json-L1">   1</a> </span></pre></section></body></html>

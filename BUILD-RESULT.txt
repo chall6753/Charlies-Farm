@@ -1,0 +1,45 @@
+Firmware build result — November 15, 2026
+
+RESULT: SUCCESS
+Command: .\build-firmware.ps1
+Environment: nodemcu-32s, release mode
+Full compilation, linking, size check and firmware.bin generation completed.
+No upload target was invoked. No serial port was opened. No hardware was tested.
+
+Memory report:
+  RAM:   47,404 / 327,680 bytes (14.5%)
+  Flash: 953,861 / 1,310,720 bytes (72.8% of application partition)
+
+Resolved build packages:
+  PlatformIO Core 6.1.18, Python 3.12.16
+  Espressif32 platform 6.12.0
+  framework-arduinoespressif32 3.20017.241212+sha.dcc1105b
+  toolchain-xtensa-esp32 8.4.0+2021r2-patch5
+  tool-esptoolpy 2.40900.250804 (esptool 4.9.0)
+  tool-scons 4.40801.0
+
+Application dependencies:
+  EZO I2C Library 1.1.0+sha.5140af6
+    Full commit: 5140af60b780123e6b3c5bf0f444ceb0b6c4d4cd
+  RTClib 2.1.4
+  Adafruit HTU21DF Library 1.1.2
+  Adafruit BusIO 1.17.4
+  Adafruit Unified Sensor 1.1.15
+  Framework-provided HTTPClient, SPI, WiFi and Wire 2.0.0
+
+Changes:
+  Declared missing libraries and pinned platform/application dependencies.
+  Corrected two serial-output literals in src/main.cpp.
+  Added compile-only PowerShell wrapper and build instructions.
+  Installed build tools under ../.tools; no global Python setup was changed.
+
+Installation issue resolved:
+  The uv-created environment initially lacked pip, required by the ESP32
+  image-tool installer. Installed pip, removed only the incomplete local
+  tool-esptoolpy package, and retried successfully. One download mirror
+  failed; PlatformIO recovered using another mirror.
+
+Limits:
+  A successful build verifies compilation and linking, not runtime behavior.
+  Wiring inventory, diagnostic mode, sensor checks and control safeguards
+  remain pending. Existing dosing, relay and network defects are unchanged.

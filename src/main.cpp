@@ -101,7 +101,7 @@ void step1() {
   }
   DateTime now = rtc.now();
     Serial.print(now.hour(), DEC);
-    Serial.print('hour');
+    Serial.print("hour");
     int y = now.hour();
     if(y > 7 && y < 22){
       Serial.println("turn lights on");
@@ -149,7 +149,7 @@ void step1() {
     float rel_hum = htu.readHumidity();
     Serial.print("Temp: "); Serial.print(temp); Serial.print(" C");
     Serial.print("\t\t");
-    Serial.print("Humidity: "); Serial.print(rel_hum); Serial.println(" \%");
+    Serial.print("Humidity: "); Serial.print(rel_hum); Serial.println(" %");
 }
 
 void step2() {
