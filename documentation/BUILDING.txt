@@ -23,12 +23,12 @@ parent hydroponics folder in PowerShell:
   .\Charlies-Farm\scripts\build-firmware.ps1
 
 Alternatively, from the repository root with PlatformIO Core installed elsewhere:
-  pio run --project-dir firmware --environment diagnostic
+  pio run --project-dir firmware/esp32 --environment diagnostic
 That command uses the normal PlatformIO package cache instead of the local one.
 Initial dependency installation requires internet access and Git.
 
 DEPENDENCIES
-firmware/platformio.ini pins the application libraries and ESP32 platform:
+firmware/esp32/platformio.ini pins the application libraries and ESP32 platform:
   Espressif32 6.12.0 (Arduino ESP32 2.0.17 family)
   Atlas Ezo_I2c_lib commit 5140af60b780123e6b3c5bf0f444ceb0b6c4d4cd
   Adafruit RTClib 2.1.4
@@ -45,8 +45,8 @@ the build report records the versions actually resolved. This is not a
 byte-for-byte lock of every Python and tool-package transitive dependency.
 
 OUTPUT
-  firmware/.pio/build/diagnostic/firmware.elf
-  firmware/.pio/build/diagnostic/firmware.bin
+  firmware/esp32/.pio/build/diagnostic/firmware.elf
+  firmware/esp32/.pio/build/diagnostic/firmware.bin
 Generated .pio contents are ignored by Git.
 
 SCOPE
@@ -64,3 +64,22 @@ documentation/hydroponics-guide.html. Wiring is not yet verified and
 some components may be disconnected. A separate diagnostic mode is now
 available, but hardware tests remain pending. Do not treat a successful build
 as evidence that this firmware is ready to upload or operate equipment.
+
+SEPARATE CONTROLLERS — November 16, 2026
+  .\scripts\build-firmware.ps1                           # ESP32 diagnostic (default)
+  .\scripts\build-firmware.ps1 -Environment nodemcu-32s   # ESP32 original controller
+  .\scripts\build-firmware.ps1 -Controller uno           # Uno original relay controller
+  .\scripts\build-firmware.ps1 -Controller all           # All three builds, sequentially
+
+-Environment is accepted only with -Controller esp32 (the default).
+All means both ESP32 environments plus Uno. Every command compiles only.
+Independent standard PlatformIO command for Uno:
+  pio run --project-dir firmware/arduino-uno --environment uno
+
+Uno dependencies: atmelavr@5.1.0, board uno, Arduino framework, no third-party
+libraries. The platform selects tool/framework packages; resolved versions are
+recorded in BUILD-RESULT.txt. Serial rate 9600; no upload port has been selected.
+Uno outputs: firmware/arduino-uno/.pio/build/uno/firmware.elf and firmware.hex.
+Open each firmware subfolder separately in PlatformIO IDE. There is no longer
+a platformio.ini directly in firmware/. The original .ino is preserved verbatim;
+PlatformIO generates the C++ translation unit as part of its build.

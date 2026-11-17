@@ -6,7 +6,8 @@ and React/TypeScript application.
 
 ## Repository layout
 
-- `firmware/` — PlatformIO project, C++ source, and locations for headers, private libraries and tests.
+- `firmware/esp32/` — ESP32 controller and sensor-only diagnostic builds.
+- `firmware/arduino-uno/` — independent Uno relay-controller project; preserved upstream sketch.
 - `legacy-web/` — original PHP, CSS and JavaScript application, preserved as a reference.
 - `documentation/` — system guide, modernization roadmap, historical source snapshot and build records.
 - `scripts/` — compile-only build helper.
@@ -22,8 +23,8 @@ From the repository root in PowerShell:
 The helper uses the existing Python/PlatformIO environment in `../.tools` and
 defaults to the sensor-only `diagnostic` build. It does not upload firmware or open a serial port. See
 [build instructions](documentation/BUILDING.txt) for setup or a standard
-PlatformIO command. To use the PlatformIO IDE, open `firmware/` as the project.
-Generated diagnostic output is in `firmware/.pio/build/diagnostic/` and is ignored by Git.
+PlatformIO command. To use the PlatformIO IDE, open `firmware/esp32/` or `firmware/arduino-uno/` as the project.
+Generated diagnostic output is in `firmware/esp32/.pio/build/diagnostic/` and is ignored by Git.
 The original controller remains available via `-Environment nodemcu-32s`;
 its automatic dosing logic is unchanged. See [diagnostic instructions](documentation/DIAGNOSTICS.txt)
 before any future hardware test: relay inputs do not guarantee physical shutdown.
@@ -35,17 +36,31 @@ before any future hardware test: relay inputs do not guarantee physical shutdown
 - [Documentation notes and current path mapping](documentation/README.txt)
 - [Build result](documentation/BUILD-RESULT.txt)
 
-The guide and numbered source snapshot describe the original layout and behavior.
-Current firmware is in `firmware/src/main.cpp`; original web paths now live under
+The guide begins with current build status; its historical sections and the
+numbered source snapshot describe the original layout and behavior.
+Current firmware is in `firmware/esp32/src/main.cpp`; original web paths now live under
 `legacy-web/`. Historical source-line references intentionally remain unchanged.
 
 ## Current status
 
-The firmware compiled successfully before this reorganization; the build record
-also records verification of the new layout. Hardware wiring and operation remain
+The build record lists verification of both firmware projects and the
+ESP32 diagnostic environment. Hardware wiring and operation remain
 unverified. Existing control defects are documented and have not been repaired by
 this structure-only change. Do not infer operating readiness from compilation.
 
 The legacy web application's document root is `legacy-web/`, with `index.php`
 and its existing `src/` directory together. Historical server URLs remain in the
 source; this cleanup does not deploy or restore that service.
+
+## Separate controller builds
+
+```powershell
+.\scripts\build-firmware.ps1 -Controller uno
+.\scripts\build-firmware.ps1 -Controller all
+```
+
+`all` compiles ESP32 diagnostics, the original ESP32 controller, and the Uno
+relay sketch. No upload targets or serial connections are used. The Uno sketch
+is imported unchanged; see [provenance and pin mapping](firmware/arduino-uno/README.md).
+Neither successful compilation nor this import verifies the installed firmware,
+actual wiring, external input biasing, or relay active polarity.

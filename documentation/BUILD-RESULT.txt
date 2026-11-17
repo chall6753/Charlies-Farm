@@ -65,3 +65,39 @@ DIAGNOSTIC MODE VERIFICATION — November 15, 2026
   Ezo_board command API, HTTPClient or WiFiClass symbols present.
   Original main.cpp is unchanged. No upload, serial access or hardware tests.
   See DIAGNOSTICS.txt for expected wiring, reports and physical limitations.
+
+SEPARATE ESP32 / UNO PROJECTS — November 16, 2026
+Command: .\scripts\build-firmware.ps1 -Controller all
+All three environments compiled and linked successfully:
+  firmware/esp32, diagnostic: RAM 21,936 / 327,680 bytes;
+    flash 303,309 / 1,310,720 bytes (unchanged).
+  firmware/esp32, nodemcu-32s: RAM 47,404 / 327,680 bytes;
+    flash 953,861 / 1,310,720 bytes (unchanged).
+  firmware/arduino-uno, uno: RAM 196 / 2,048 bytes (9.6%);
+    flash 2,336 / 32,256 bytes (7.2%). firmware.elf and firmware.hex generated.
+
+Uno resolved packages:
+  Atmel AVR platform 5.1.0
+  framework-arduino-avr 5.2.0
+  toolchain-atmelavr 1.70300.191015 (GCC 7.3.0)
+  No third-party libraries. PlatformIO automatically converts the original .ino.
+  Two package downloads retried another mirror after connection aborts;
+  installation and compilation then completed successfully.
+
+Source preservation:
+  All nine tracked ESP32 project files match the previous commit's content
+  after relocation (allowing Git checkout newline conversion).
+  Uno source bytes exactly match upstream commit
+  4ca5c6859da372f6e95a5a05bd3f02d93a6191a5 in arduino-four-relay-control.
+  Full provenance and SHA-256 are in firmware/arduino-uno/README.md.
+  No controller behavior was changed in this integration.
+
+Other checks:
+  Existing C++17 diagnostic parser tests PASS from relocated paths.
+  HTML local file links, fragment targets and unique IDs verified.
+  Updated field guide rendered and visually inspected in a headless browser.
+  No upload target, device enumeration, serial connection or hardware test.
+  No push. The Uno project is original actuator firmware, NOT diagnostics.
+  Installed Uno firmware, external input biasing, signal mapping and relay
+  active polarity remain unverified; ESP32 diagnostics cannot disable the Uno.
+  Diff whitespace check: one inherited trailing-space line in the verbatim Uno sketch; all other changed files pass.

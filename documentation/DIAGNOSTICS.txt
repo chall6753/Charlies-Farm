@@ -4,10 +4,10 @@ BUILD ONLY — no upload has been performed.
 From the repository root:
   .\scripts\build-firmware.ps1
 or:
-  pio run --project-dir firmware --environment diagnostic
+  pio run --project-dir firmware/esp32 --environment diagnostic
 
 The default PlatformIO environment and build helper now select diagnostic.
-Image: firmware/.pio/build/diagnostic/firmware.bin
+Image: firmware/esp32/.pio/build/diagnostic/firmware.bin
 The old controller remains explicitly available for compile-only comparison:
   .\scripts\build-firmware.ps1 -Environment nodemcu-32s
 That old controller contains automatic dosing; it is not diagnostic firmware.
@@ -69,8 +69,15 @@ change wiring; missing devices are retried on subsequent cycles.
 
 HOST PARSER TESTS (no board needed)
 With a host C++17 compiler on PATH, from the repository root:
-  g++ -std=c++17 -Wall -Wextra -Werror -Ifirmware/include firmware/test/diagnostic_parse_test.cpp -o firmware/.pio/diagnostic-parse-test.exe
-  .\firmware\.pio\diagnostic-parse-test.exe
+  g++ -std=c++17 -Wall -Wextra -Werror -Ifirmware/esp32/include firmware/esp32/test/diagnostic_parse_test.cpp -o firmware/esp32/.pio/diagnostic-parse-test.exe
+  .\firmware\esp32\.pio\diagnostic-parse-test.exe
 Tests cover exact identity matching, empty/malformed/multi-field numbers,
 NaN/infinity/overflow, range boundaries and unchanged output on failure.
 These tests do not exercise real I2C hardware or validate the physical wiring.
+
+SEPARATE UNO CONTROLLER
+firmware/arduino-uno contains the original relay sketch, not a diagnostic build.
+It copies D4->D8, D5->D9, D6->D10 and D7->D11 with a 3000 ms loop delay.
+The ESP32 diagnostic firmware cannot stop the Uno program. Do not assume
+ESP32 high-impedance inputs leave the Uno inputs at a defined level. External
+input biasing, relay polarity and appliance mapping must be verified first.
