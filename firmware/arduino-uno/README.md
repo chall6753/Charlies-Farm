@@ -5,7 +5,14 @@ Upstream commit: `4ca5c6859da372f6e95a5a05bd3f02d93a6191a5`.
 Original path: `Practice_control_relays_from_arduino/Practice_control_relays_from_arduino.ino`.
 SHA-256 of the imported sketch: `086bcdc6d3b54a47220eb3f5000eb7ba74631c91876bc95c416edf92428cc4c1`.
 
-Build from the repository root: `./scripts/build-firmware.ps1 -Controller uno`.
+Build diagnostics: `./scripts/build-firmware.ps1 -Controller uno`.
+Build the preserved relay sketch: `./scripts/build-firmware.ps1 -Controller uno -Environment uno`.
+The `diagnostic` environment is now the default. Explicit source filters keep
+it separate from the original sketch. Diagnostics leave D4-D11 as plain inputs
+and report D4-D7 at 9600 baud with sampled change counts. No pull-ups or relay
+commands are enabled. See [instructions](../../documentation/DIAGNOSTICS.txt).
+
+## Original relay sketch (normal build only)
 This project targets Arduino Uno / ATmega328P using Atmel AVR 5.1.0 and the
 Arduino framework. No third-party libraries are needed. PlatformIO converts
 the preserved `.ino` sketch during compilation. Serial logging is 9600 baud.

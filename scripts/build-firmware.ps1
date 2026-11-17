@@ -2,12 +2,16 @@
 param(
     [ValidateSet('esp32', 'uno', 'all')]
     [string]$Controller = 'esp32',
-    [ValidateSet('diagnostic', 'nodemcu-32s')]
+    [ValidateSet('diagnostic', 'nodemcu-32s', 'uno')]
     [string]$Environment = 'diagnostic'
 )
 $ErrorActionPreference = 'Stop'
-if ($Controller -ne 'esp32' -and $PSBoundParameters.ContainsKey('Environment')) {
-    throw '-Environment applies only to -Controller esp32. Use -Controller all for every build.'
+if ($Controller -eq 'all' -and $PSBoundParameters.ContainsKey('Environment')) {
+    throw '-Controller all selects all four builds; do not specify -Environment.'
+}
+if (($Controller -eq 'esp32' -and $Environment -eq 'uno') -or
+    ($Controller -eq 'uno' -and $Environment -eq 'nodemcu-32s')) {
+    throw "Environment $Environment is not valid for controller $Controller."
 }
 $repositoryRoot = Split-Path $PSScriptRoot -Parent
 $toolsRoot = Join-Path (Split-Path $repositoryRoot -Parent) '.tools'
@@ -18,10 +22,11 @@ if (-not (Test-Path -LiteralPath $pythonPath)) {
 $env:PLATFORMIO_CORE_DIR = Join-Path $toolsRoot 'platformio'
 $builds = switch ($Controller) {
     'esp32' { @{ Project = 'esp32'; Environment = $Environment } }
-    'uno' { @{ Project = 'arduino-uno'; Environment = 'uno' } }
+    'uno' { @{ Project = 'arduino-uno'; Environment = $Environment } }
     'all' {
         @{ Project = 'esp32'; Environment = 'diagnostic' }
         @{ Project = 'esp32'; Environment = 'nodemcu-32s' }
+        @{ Project = 'arduino-uno'; Environment = 'diagnostic' }
         @{ Project = 'arduino-uno'; Environment = 'uno' }
     }
 }

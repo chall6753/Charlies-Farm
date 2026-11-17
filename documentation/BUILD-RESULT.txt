@@ -101,3 +101,25 @@ Other checks:
   Installed Uno firmware, external input biasing, signal mapping and relay
   active polarity remain unverified; ESP32 diagnostics cannot disable the Uno.
   Diff whitespace check: one inherited trailing-space line in the verbatim Uno sketch; all other changed files pass.
+
+UNO INPUT DIAGNOSTIC MODE — November 16, 2026
+Uno diagnostic: SUCCESS; RAM 220 / 2,048 bytes (10.7%);
+  flash 2,910 / 32,256 bytes (9.0%). firmware.hex and firmware.elf generated.
+Uno original controller: SUCCESS; RAM 196 bytes; flash 2,336 bytes, unchanged.
+ESP32 diagnostic and original environments: SUCCESS; memory usage unchanged.
+Build helper now selects diagnostic for either controller by default; all
+selects four builds. Original Uno requires -Controller uno -Environment uno.
+The initial .ino-only filter excluded PlatformIO's generated .ino.cpp;
+including the exact sketch basename with .ino* fixed the original build.
+Diagnostic compilation includes only src/diagnostic.cpp, excluding the sketch.
+
+Host checks PASS: D4-D11 input-only startup, serial baud/banner state report,
+sample timing, independent change counts, periodic reports and millis rollover.
+Fake GPIO tests do not model electrical behavior. Installed Arduino AVR core
+inspection confirms pinMode(INPUT) disables internal pull-ups.
+Diagnostic ELF inspection: no digitalWrite or analogWrite symbols present.
+Build helper rejects invalid controller/environment combinations before build.
+Original Uno sketch verified unchanged against HEAD.
+HTML local links/anchors and unique IDs checked; field guide visually rendered.
+Git diff whitespace check passed. No upload, device enumeration, serial session,
+hardware test or push.

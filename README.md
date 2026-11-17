@@ -7,7 +7,7 @@ and React/TypeScript application.
 ## Repository layout
 
 - `firmware/esp32/` — ESP32 controller and sensor-only diagnostic builds.
-- `firmware/arduino-uno/` — independent Uno relay-controller project; preserved upstream sketch.
+- `firmware/arduino-uno/` — Uno input diagnostics (default) and preserved upstream relay sketch.
 - `legacy-web/` — original PHP, CSS and JavaScript application, preserved as a reference.
 - `documentation/` — system guide, modernization roadmap, historical source snapshot and build records.
 - `scripts/` — compile-only build helper.
@@ -59,8 +59,8 @@ source; this cleanup does not deploy or restore that service.
 .\scripts\build-firmware.ps1 -Controller all
 ```
 
-`all` compiles ESP32 diagnostics, the original ESP32 controller, and the Uno
-relay sketch. No upload targets or serial connections are used. The Uno sketch
+`all` compiles diagnostics and original controller firmware for both boards (four builds).
+`-Controller uno` selects Uno diagnostics; add `-Environment uno` for the original relay sketch. No upload targets or serial connections are used. The Uno sketch
 is imported unchanged; see [provenance and pin mapping](firmware/arduino-uno/README.md).
 Neither successful compilation nor this import verifies the installed firmware,
 actual wiring, external input biasing, or relay active polarity.

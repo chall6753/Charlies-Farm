@@ -68,13 +68,14 @@ as evidence that this firmware is ready to upload or operate equipment.
 SEPARATE CONTROLLERS — November 16, 2026
   .\scripts\build-firmware.ps1                           # ESP32 diagnostic (default)
   .\scripts\build-firmware.ps1 -Environment nodemcu-32s   # ESP32 original controller
-  .\scripts\build-firmware.ps1 -Controller uno           # Uno original relay controller
-  .\scripts\build-firmware.ps1 -Controller all           # All three builds, sequentially
+  .\scripts\build-firmware.ps1 -Controller uno           # Uno diagnostics (default)
+  .\scripts\build-firmware.ps1 -Controller all           # All four builds, sequentially
 
--Environment is accepted only with -Controller esp32 (the default).
-All means both ESP32 environments plus Uno. Every command compiles only.
+-Environment diagnostic works for either controller (the default).
+-Environment nodemcu-32s is ESP32-only; -Environment uno is Uno-only.
+-Controller all accepts no -Environment and builds both modes for both boards. Every command compiles only.
 Independent standard PlatformIO command for Uno:
-  pio run --project-dir firmware/arduino-uno --environment uno
+  pio run --project-dir firmware/arduino-uno --environment diagnostic
 
 Uno dependencies: atmelavr@5.1.0, board uno, Arduino framework, no third-party
 libraries. The platform selects tool/framework packages; resolved versions are
@@ -83,3 +84,7 @@ Uno outputs: firmware/arduino-uno/.pio/build/uno/firmware.elf and firmware.hex.
 Open each firmware subfolder separately in PlatformIO IDE. There is no longer
 a platformio.ini directly in firmware/. The original .ino is preserved verbatim;
 PlatformIO generates the C++ translation unit as part of its build.
+
+Uno original relay build: .\scripts\build-firmware.ps1 -Controller uno -Environment uno
+Uno diagnostic outputs: firmware/arduino-uno/.pio/build/diagnostic/firmware.elf and firmware.hex.
+See DIAGNOSTICS.txt for input-only behavior and disconnected-equipment requirements.
