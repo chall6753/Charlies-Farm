@@ -59,8 +59,11 @@ source; this cleanup does not deploy or restore that service.
 .\scripts\build-firmware.ps1 -Controller all
 ```
 
-`all` compiles diagnostics and original controller firmware for both boards (four builds).
+`all` compiles diagnostics and original controller firmware for both boards (five builds including the explicit manual relay test).
 `-Controller uno` selects Uno diagnostics; add `-Environment uno` for the original relay sketch. No upload targets or serial connections are used. The Uno sketch
 is imported unchanged; see [provenance and pin mapping](firmware/arduino-uno/README.md).
 Neither successful compilation nor this import verifies the installed firmware,
 actual wiring, external input biasing, or relay active polarity.
+
+Manual relay test (compile only): `.\scripts\build-firmware.ps1 -Controller uno -Environment relay-test`
+This is a separate actuator-test image, not the default. See [manual test instructions](documentation/RELAY-TEST.txt).

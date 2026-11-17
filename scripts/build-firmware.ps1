@@ -2,14 +2,14 @@
 param(
     [ValidateSet('esp32', 'uno', 'all')]
     [string]$Controller = 'esp32',
-    [ValidateSet('diagnostic', 'nodemcu-32s', 'uno')]
+    [ValidateSet('diagnostic', 'nodemcu-32s', 'uno', 'relay-test')]
     [string]$Environment = 'diagnostic'
 )
 $ErrorActionPreference = 'Stop'
 if ($Controller -eq 'all' -and $PSBoundParameters.ContainsKey('Environment')) {
-    throw '-Controller all selects all four builds; do not specify -Environment.'
+    throw '-Controller all selects all five builds; do not specify -Environment.'
 }
-if (($Controller -eq 'esp32' -and $Environment -eq 'uno') -or
+if (($Controller -eq 'esp32' -and $Environment -in @('uno', 'relay-test')) -or
     ($Controller -eq 'uno' -and $Environment -eq 'nodemcu-32s')) {
     throw "Environment $Environment is not valid for controller $Controller."
 }
@@ -28,6 +28,7 @@ $builds = switch ($Controller) {
         @{ Project = 'esp32'; Environment = 'nodemcu-32s' }
         @{ Project = 'arduino-uno'; Environment = 'diagnostic' }
         @{ Project = 'arduino-uno'; Environment = 'uno' }
+        @{ Project = 'arduino-uno'; Environment = 'relay-test' }
     }
 }
 foreach ($build in $builds) {

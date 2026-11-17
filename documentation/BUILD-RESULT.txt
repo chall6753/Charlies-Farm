@@ -123,3 +123,21 @@ Original Uno sketch verified unchanged against HEAD.
 HTML local links/anchors and unique IDs checked; field guide visually rendered.
 Git diff whitespace check passed. No upload, device enumeration, serial session,
 hardware test or push.
+
+MANUAL UNO RELAY TEST — November 16, 2026
+Command: .\scripts\build-firmware.ps1 -Controller uno -Environment relay-test
+Result: SUCCESS. RAM 303 / 2,048 bytes (14.8%); flash 3,622 / 32,256 (11.2%).
+Artifacts: firmware/arduino-uno/.pio/build/relay-test/firmware.elf and firmware.hex.
+Uno diagnostic and original environments rebuilt successfully with unchanged
+memory usage. ESP32 source/configuration untouched; its builds were not rerun.
+Manual mode source filter includes only relay_test.cpp. Default remains diagnostic.
+
+Host checks PASS for both active polarities: startup no-drive, inactive latch
+before output enable, single-channel pulses D8-D11, required rearming, STOP,
+busy-command rejection, malformed/oversized lines, polarity locking, arm
+expiration, pulse completion and unsigned millis rollover. Fake hardware only.
+Build helper rejects relay-test for ESP32. Original Uno and input-diagnostic
+source files match HEAD. HTML local links/anchors verified and page visually
+rendered. No upload, serial connection, relay operation or push.
+Relay input polarity and physical outlet mapping remain unverified. Wrong
+polarity may energize multiple relays; software inactive is not measured OFF.

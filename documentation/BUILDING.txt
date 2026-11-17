@@ -69,11 +69,11 @@ SEPARATE CONTROLLERS — November 16, 2026
   .\scripts\build-firmware.ps1                           # ESP32 diagnostic (default)
   .\scripts\build-firmware.ps1 -Environment nodemcu-32s   # ESP32 original controller
   .\scripts\build-firmware.ps1 -Controller uno           # Uno diagnostics (default)
-  .\scripts\build-firmware.ps1 -Controller all           # All four builds, sequentially
+  .\scripts\build-firmware.ps1 -Controller all           # All five builds, sequentially
 
 -Environment diagnostic works for either controller (the default).
 -Environment nodemcu-32s is ESP32-only; -Environment uno is Uno-only.
--Controller all accepts no -Environment and builds both modes for both boards. Every command compiles only.
+-Controller all accepts no -Environment and builds both modes for both boards plus the manual relay test. Every command compiles only.
 Independent standard PlatformIO command for Uno:
   pio run --project-dir firmware/arduino-uno --environment diagnostic
 
@@ -88,3 +88,6 @@ PlatformIO generates the C++ translation unit as part of its build.
 Uno original relay build: .\scripts\build-firmware.ps1 -Controller uno -Environment uno
 Uno diagnostic outputs: firmware/arduino-uno/.pio/build/diagnostic/firmware.elf and firmware.hex.
 See DIAGNOSTICS.txt for input-only behavior and disconnected-equipment requirements.
+
+Manual relay test (compile only): `.\scripts\build-firmware.ps1 -Controller uno -Environment relay-test`
+This is a separate actuator-test image, not the default. See RELAY-TEST.txt for the physical prerequisites and serial commands.

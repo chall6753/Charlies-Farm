@@ -1,0 +1,72 @@
+UNO MANUAL RELAY TEST — PREPARED, NOT UPLOADED
+
+COMPILE ONLY
+  .\scripts\build-firmware.ps1 -Controller uno -Environment relay-test
+  pio run --project-dir firmware/arduino-uno --environment relay-test
+Image: firmware/arduino-uno/.pio/build/relay-test/firmware.hex
+Serial: 115200 baud. Default Uno environment remains input-only diagnostic.
+The normal sketch and diagnostics are excluded by source filtering.
+
+SCOPE AND PHYSICAL GATE
+This is an actuator test, not input-only diagnostics. D4-D7 remain INPUT and
+are never read. D8-D11 begin INPUT without pull-ups. No output drive occurs
+until an explicit ARM command selects a polarity. Unknown polarity is NOT
+detected automatically. Wrong polarity can energize ALL relays even while the
+software calls them inactive. All four channels are assumed to share polarity.
+
+Current user-reported wiring: Uno D4/D5/D6/D7 reach ESP32 right-side positions
+7/8/9/10 with USB at the top, component side facing the observer; continuity
+reported near zero. Candidate GPIOs are 12/14/27/26, still board-dependent.
+Uno D8-D11 enter an unidentified closed outlet enclosure; channel-to-outlet and
+appliance mapping are unknown. Enclosure 5V and GND leads were also identified.
+Do not infer mains isolation, correct voltage or input polarity from the sketch.
+
+Before any future authorized upload or powered test, establish relay input
+polarity and supply arrangement with the enclosure disconnected from mains,
+and review the accessible low-voltage connections. Keep the enclosure closed.
+Initial low-voltage output checks must have the enclosure control leads isolated.
+Actual outlet mapping comes later: unplug all normal loads, isolate dosing
+motor power, and use only a small enclosed plug-in lamp as an indicator.
+Do not reconnect unknown wiring or probe mains sockets based on this document.
+No power-on, reconnection, upload or physical test is authorized by building.
+
+SERIAL COMMANDS (case-sensitive, complete line ending CR, LF or CRLF)
+  STATUS             Reports configuration and armed/pulsing/disarmed state.
+  ARM ACTIVE_HIGH    Select HIGH as active; preloads LOW on D8-D11 then enables
+                     outputs. Arms one pulse for 30 seconds.
+  ARM ACTIVE_LOW     Select LOW as active; preloads HIGH on D8-D11 then enables
+                     outputs. Arms one pulse for 30 seconds.
+  TEST 8             Pulse Uno D8 for approximately 1000 ms.
+  TEST 9             Pulse Uno D9 for approximately 1000 ms.
+  TEST 10            Pulse Uno D10 for approximately 1000 ms.
+  TEST 11            Pulse Uno D11 for approximately 1000 ms.
+  STOP               End a pulse / cancel arming; drive configured inactive.
+
+Select polarity only after verifying it. It is locked until reset; trying the
+other polarity rejects the command and disarms. Reset removes configuration
+and returns pins to INPUT, which is not a guaranteed physical OFF state.
+Each pulse consumes arming; completion sets all four outputs to the configured
+inactive level and disarms. Every next pulse requires a fresh ARM. No sequence,
+toggle, indefinite ON, arbitrary pin selection or automatic repeat exists.
+While pulsing, only STOP/STATUS are accepted; other commands are rejected,
+not queued. Unknown/oversized lines disarm outside an active pulse; oversized
+or invalid-character lines also stop an active pulse. Empty lines are ignored.
+The original relay sketch is unchanged and is not used in this mode.
+
+LIMITATIONS
+Only one GPIO is commanded active at once under the selected polarity; this
+does not prove only one outlet is energized. A missing USB connection does not
+itself trigger a stop; a running pulse expires by its timer, and idle arming
+expires after 30 seconds. Firmware timers are not a hardware emergency stop:
+reset, loss of power, firmware faults, serial-output latency and relay contacts
+are outside a hard real-time guarantee. Outputs stay at configured inactive
+after STOP/timeout, rather than floating. Before ARM, STOP leaves pins INPUT.
+Do not interpret software status as measured relay state or electrical safety.
+
+HOST CHECKS (no board)
+  g++ -std=c++17 -Wall -Wextra -Werror -Ifirmware/arduino-uno/test/relay-host firmware/arduino-uno/test/relay_test_test.cpp -o firmware/arduino-uno/.pio/relay-host-test.exe
+  .\firmware\arduino-uno\.pio\relay-host-test.exe
+Fake serial/GPIO/time tests cover both polarities, one-shot pulses on all four
+pins, startup no-drive, latch-before-output order, STOP, malformed/oversized
+commands, polarity locking, arm expiration, busy rejection and timer rollover.
+They do not validate the external relay hardware.

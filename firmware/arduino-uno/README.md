@@ -34,3 +34,6 @@ startup inactive level. The code has not been confirmed as the installed
 Uno firmware. ESP32 diagnostics cannot disable this separate controller.
 Keep switched loads and dosing motor power isolated before future testing.
 No upload is authorized by a successful build.
+
+Manual relay test (compile only): `.\scripts\build-firmware.ps1 -Controller uno -Environment relay-test`
+This is a separate actuator-test image, not the default. See [manual test instructions](../../documentation/RELAY-TEST.txt).
