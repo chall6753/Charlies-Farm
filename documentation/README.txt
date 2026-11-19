@@ -7,12 +7,12 @@ source snapshot describe the initial review, before firmware build fixes. They a
 historical evidence, not a live rendering of the current firmware.
 See BUILDING.txt and BUILD-RESULT.txt for the successful compilation,
 pinned dependencies and two serial-output corrections made afterward.
-Hardware behavior and wiring have not yet been tested.
+See wiring-map.html for subsequent partial wiring checks and isolated Uno output measurements. Full hardware validation remains pending.
 
 All documentation now lives inside the Charlies-Farm Git repository.
 
 DIAGNOSTICS.txt describes the new default sensor-only firmware build and the
-physical isolation required before future testing. Nothing has been uploaded.
+physical isolation required before future testing. The sensor/input diagnostic images have not been uploaded; the separate Uno manual relay-test image has since been uploaded.
 
 Current repository paths after the structure cleanup:
   Original src/main.cpp -> firmware/esp32/src/main.cpp
@@ -28,3 +28,11 @@ The source-reference.html snapshot, technical-documentation.txt and original
 documentation ZIP remain historical artifacts. Use the standalone HTML guide
 and BUILDING.txt for current instructions; the old ZIP is not a current bundle.
 Uno project: firmware/arduino-uno/; provenance is in its README.md.
+
+Provisional diagrams: wiring-map.html and diagrams/*.svg. Updated November 16, 2026.
+This page records evidence and unknowns; it is not a final electrical schematic.
+
+November 19, 2026: wiring-map.html revision 2 confirms outlets 1=D11, 2=D8,
+3=D10, 4=D9. Only outlet 2 is HIGH-on (mechanical NC). New SSR is active-LOW.
+Updated control-signals.svg, power-paths.svg; added outlet-loads.svg.
+Power drawing distinguishes bench verification from incomplete installed tracing.

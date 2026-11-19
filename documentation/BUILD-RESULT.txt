@@ -141,3 +141,37 @@ source files match HEAD. HTML local links/anchors verified and page visually
 rendered. No upload, serial connection, relay operation or push.
 Relay input polarity and physical outlet mapping remain unverified. Wrong
 polarity may energize multiple relays; software inactive is not measured OFF.
+
+BENCH SESSION UPDATE — November 16, 2026
+Uno USB identified on COM4: VID:PID 2341:0043; AVR signature 0x1e950f.
+relay-test upload SUCCESS: 3,622 flash bytes written and verified by avrdude.
+Startup: UNO MANUAL RELAY TEST - DISARMED; STATUS showed UNCONFIGURED / INPUT.
+Subsequent isolated Uno test, user confirmed USB only and all wiring removed:
+  Uno 5V-to-GND approximately 5 V.
+  D8, D9, D10, D11 each near 0 V, about 5 V during a one-second pulse,
+  then near 0 V. User read the Fluke 115; no automated meter capture.
+Firmware acknowledged pulse completion and STOP. Serial helper was closed.
+Later user reported enclosure checks complete, relay power connected, cover
+closed, and lamp OFF in outlet 1. The next device scan returned no serial ports;
+no ARM/TEST command was sent to the connected enclosure in that attempt.
+Outlet mapping and polarity remain unverified. Testing paused at user request.
+Recommended mains/USB disconnection communicated; physical shutdown unconfirmed.
+See wiring-map.html for diagrams, observations and unresolved measurements.
+No push performed. This record does not certify mains wiring or relay safety.
+
+WIRING RECORD UPDATE — November 19, 2026
+User-confirmed final lamp-test map, superseding earlier partial observations:
+  Outlet 1: D11 -> new active-LOW SSR CH2; LOW ON / HIGH OFF.
+  Outlet 2: D8 -> mechanical IN1 COM-NC; HIGH ON / LOW OFF.
+  Outlet 3: D10 -> new active-LOW SSR CH1; LOW ON / HIGH OFF.
+  Outlet 4: D9 -> mechanical IN2 COM-NO; LOW ON / HIGH OFF.
+Both mechanical channels passed unpowered/energized contact checks and Uno
+pulses. Both new SSR input indicators responded; lamp tests verified outputs.
+The earlier high-trigger SSR is excluded from this installed mapping.
+November 18: manual test pulse increased to 3 seconds, host checks and build
+passed; 3,622 bytes uploaded and verified. This occurred BEFORE the current
+no-upload documentation/firmware task. That duration code is not part of this
+documentation-only commit.
+Guide and SVG maps now distinguish confirmed control paths from partly traced
+power distribution. Appliance assignments, load ratings, protection and startup
+behavior remain pending. No hardware commands or upload for this docs update.

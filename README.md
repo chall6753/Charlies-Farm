@@ -31,6 +31,7 @@ before any future hardware test: relay inputs do not guarantee physical shutdown
 
 ## Documentation
 
+- [Wiring diagrams and confirmed outlet map](documentation/wiring-map.html)
 - [System field guide](documentation/hydroponics-guide.html)
 - [Firmware-first modernization plan](documentation/modernization-plan.html)
 - [Documentation notes and current path mapping](documentation/README.txt)
@@ -44,8 +45,9 @@ Current firmware is in `firmware/esp32/src/main.cpp`; original web paths now liv
 ## Current status
 
 The build record lists verification of both firmware projects and the
-ESP32 diagnostic environment. Hardware wiring and operation remain
-unverified. Existing control defects are documented and have not been repaired by
+ESP32 diagnostic environment. Uno D8–D11 isolated voltage pulses were
+subsequently checked with a multimeter; the four outlet mappings and ON/OFF levels are now confirmed by lamp tests. Full power distribution and sensor wiring
+remain unverified. See the provisional wiring map for the latest bench status. Existing control defects are documented and have not been repaired by
 this structure-only change. Do not infer operating readiness from compilation.
 
 The legacy web application's document root is `legacy-web/`, with `index.php`
@@ -67,3 +69,4 @@ actual wiring, external input biasing, or relay active polarity.
 
 Manual relay test (compile only): `.\scripts\build-firmware.ps1 -Controller uno -Environment relay-test`
 This is a separate actuator-test image, not the default. See [manual test instructions](documentation/RELAY-TEST.txt).
+
