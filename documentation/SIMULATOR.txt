@@ -1,0 +1,147 @@
+CHARLIE'S FARM — LOCAL SIMULATOR AND DASHBOARD
+November 19, 2026
+
+PURPOSE AND BOUNDARY
+Run a Go API and React/TypeScript dashboard without connected hardware. This is
+an executable model of outlet-command behavior, not the compiled C++ firmware
+or a UART emulator. Firmware protocol tests remain separate. No serial, GPIO,
+device transport, database, cloud integration or chemical-dosing executor exists
+in this application. Dosing is always disabled; there is no enable endpoint,
+live-mode flag or saved setting that can change that. Firmware is unchanged.
+
+START HERE (PowerShell, repository root)
+  .\scripts\start-simulator.ps1
+  Open http://127.0.0.1:8080
+  Ctrl+C stops the server. All simulation data is memory-only.
+
+The helper installs locked frontend dependencies if node_modules is absent,
+generates API types, builds the frontend and serves it from Go. Use -SkipBuild
+only when deliberately reusing a current dashboard build; -Port 8081 selects
+another loopback port. This is an HTTP app, not an HTML file to open directly.
+Prerequisites tested here: Go 1.26.4, Node.js 24.14.0 and npm 11.9.0.
+Go uses its standard library only. Frontend dependencies are pinned in
+dashboard/package.json and package-lock.json; use npm ci for reproducibility.
+React 19.3.1 / TypeScript 5.9.3 / Vite 8.3.8 are the tested application versions.
+
+For frontend editing with hot reload, use two terminals from the repository:
+  Terminal 1: go -C backend run ./cmd/simulator
+  Terminal 2: cd dashboard; npm.cmd run dev
+  Open http://127.0.0.1:5173 (Vite proxies /api to port 8080).
+Run the startup helper once first to install dependencies and build assets.
+
+WHAT TO TRY
+1. Read the simulation banner, dosing-disabled badge and synthetic sensor cards.
+2. Connect the simulated Uno. Wait for its acknowledgment, then TEST one outlet
+   for three seconds. ON is limited to 30 seconds. Only one outlet runs at once.
+3. Watch Requested, ACK and Modeled output separately. Actual contact feedback
+   is unavailable; physicalState remains unverified, including after an ACK.
+4. Try the missing/stale sensor and command-link scenarios. Restore healthy
+   readings, explicitly connect again, then issue a fresh command to resume.
+5. STOP all cancels sender intent. During complete link loss, the modeled Uno
+   may remain ON until its own lease expires. The UI preserves that distinction.
+6. Reset simulation returns to a disconnected baseline; no old ON is replayed.
+
+CONFIRMED MAP USED BY THE MODEL
+  Outlet 1: D11, solid-state CH2, LOW means ON.
+  Outlet 2: D8, mechanical IN1, COM-NC, HIGH means ON.
+  Outlet 3: D10, solid-state CH1, LOW means ON.
+  Outlet 4: D9, mechanical IN2, COM-NO, LOW means ON.
+The tests compare an independent map oracle with the shared C++ outlet_map.h.
+Outlets have no assigned appliance policy. In particular, outlet 2's NC contact
+does not guarantee OFF when relay coil power is lost; this simulator cannot
+establish physical shutdown or model every electrical reset/power failure.
+
+API v1 — AUTHORITATIVE CONTRACT: backend/api/openapi.json (OpenAPI 3.1)
+  GET  /api/v1/health        Process/simulation health.
+  GET  /api/v1/state         Current readings, history, outlets, link and events.
+  GET  /api/v1/openapi.json  Machine-readable contract.
+  POST /api/v1/commands     Explicit connect, test, on or stop request.
+  POST /api/v1/scenario     Select a simulated condition with {"id":"normal"}.
+  POST /api/v1/reset        Reset simulation with {}.
+
+Command JSON examples (Content-Type: application/json):
+  {"requestId":"example-connect-001","action":"connect"}
+  {"requestId":"example-test-001","action":"test","outletId":2}
+  {"requestId":"example-stop-001","action":"stop"}
+Use a new requestId for each new action: 8-64 ASCII letters, digits, _ or -.
+test/on require outletId 1..4; connect/stop omit it. Durations are fixed by the
+server, not client-supplied. API acceptance is an HTTP 202 receipt, not an ACK.
+Poll state to observe the simulated acknowledgment and subsequent run outcome.
+
+Same requestId and command returns the original receipt without re-executing.
+Changing the body under an existing ID returns 409. Up to 1,024 accepted request
+receipts are retained without eviction and survive the reset endpoint. At
+capacity, new non-STOP requests fail; STOP stays available. Restart the process
+to clear receipt history. This is process-local deduplication, not durable
+exactly-once delivery. The browser never automatically retries mutations.
+
+Errors have {"error":{"code":"...","message":"..."}}. Malformed/oversized JSON,
+unknown fields and invalid commands return 400; origin/host rejection 403;
+unknown routes 404; unsupported methods 405; busy/not-ready/ID conflict 409;
+unsupported Content-Type 415. Requests are bounded to 4,096 bytes. Consult the
+contract for exact fields, nullability, status codes and enum values.
+
+Snapshot invariant: mode="simulation", hardwareConnected=false, dosing.enabled=false.
+revision and instanceId distinguish updates and server restarts. Timestamps are
+UTC RFC3339 strings. Missing values are null, never a fabricated zero. A valid
+sample older than ten seconds becomes stale. Acknowledged=null means unknown,
+not OFF. controllerCommanded is the simulated Uno's current command, not a
+measurement. remainingMs is its run deadline, not proof of continued link health.
+
+SIMULATED TIME, DATA AND FAILURES
+The engine receives time explicitly; unit tests advance time without sleeping.
+The HTTP service ticks every 100 ms. Synthetic samples arrive every two seconds;
+60 points are retained. Startup/reset seeds a clearly labeled synthetic two-
+minute baseline, not measurements taken before process startup. EC is synthetic
+microsiemens/cm; installed sensor units/calibration remain to be verified.
+The newest 100 events are retained. There is no persistence or data export yet.
+
+ACK delay=120 ms; ACK timeout=500 ms; heartbeat interval=500 ms after the last
+ACK; independent modeled Uno lease=1,500 ms. Expiry is checked before a late
+tick can send a new heartbeat. A run ends after 3 s (test) or 30 s (on), and a
+fresh connection/command is required. ACK loss faults the sender and requests
+OFF. Complete link loss also drops STOP; the receiver expires its own lease.
+
+Scenarios:
+  normal            Synthetic readings and responsive simulated controller.
+  sensor_missing    Latest pH value is absent; no last-good substitution.
+  sensor_stale      Existing samples freeze and their ages increase.
+  lost_ack          Requests arrive but ACK replies are dropped.
+  link_loss         Requests and replies are dropped, including STOP.
+  controller_reset  Uno command/session cleared; explicit reconnection required.
+Returning to normal does not automatically reconnect or repeat a run.
+
+The browser polls every 500 ms, with 3-second request timeouts. Failed requests
+or updates older than four seconds disable command controls and identify cached
+values. It does not infer that outputs went OFF when the API disappears.
+Sensor failures do not invent a sensor-dependent appliance policy: runs here
+are explicit outlet tests, and dosing is absent under every scenario.
+
+VERIFICATION
+  .\scripts\test-simulator.ps1
+  .\scripts\test-simulator.ps1 -Browser
+  .\scripts\test-simulator.ps1 -Race -Browser
+The last command needs a working C compiler for Go race detection. On this PC:
+  $env:CC='C:\msys64\ucrt64\bin\gcc.exe'
+Browser checks use installed Microsoft Edge and their own loopback server on
+port 18080; they never connect to a board. PLAYWRIGHT_CHANNEL=chromium can select
+a separately installed Playwright Chromium. Build/type generation runs first.
+
+Go checks cover command/ACK timing, all outlet mappings/polarities, fixed run
+limits, lost ACK/link/STOP, reset/no replay, deduplication/capacity, concurrent
+snapshots, missing/stale recovery and HTTP input/origin boundaries. Browser
+checks use the real Go API: timed runs, faults/recovery, API outage, STOP,
+chart selection, desktop/mobile overflow and contract availability. They do
+not replace hardware validation, physical feedback or firmware protocol tests.
+
+LOCAL SCOPE AND NEXT STEPS
+The server binds only 127.0.0.1, validates local Host and mutation Origin,
+serves the built dashboard and accepts Vite's loopback development origin.
+This is not production authentication. Do not expose it through a tunnel or
+public reverse proxy. Multi-user accounts, durable storage and a verified
+device telemetry/command adapter are separate future milestones.
+
+Next hardware-free work can add durable telemetry/event storage and richer
+scenario replay. Actual controller integration still needs verified serial
+wiring/voltage levels, coordinated firmware and supervised commissioning.
+The simulator, dashboard, API contract and documentation form one local Git checkpoint. No push, firmware upload or deployment is part of this change.

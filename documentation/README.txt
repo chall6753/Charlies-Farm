@@ -36,3 +36,7 @@ November 19, 2026: wiring-map.html revision 2 confirms outlets 1=D11, 2=D8,
 3=D10, 4=D9. Only outlet 2 is HIGH-on (mechanical NC). New SSR is active-LOW.
 Updated control-signals.svg, power-paths.svg; added outlet-loads.svg.
 Power drawing distinguishes bench verification from incomplete installed tracing.
+
+SIMULATOR.txt describes the current local Go/React simulation app and HTTP API.
+The contract lives in backend/api/openapi.json; generated frontend types are
+tracked in dashboard/src/api-schema.d.ts. Historical source exports are unchanged.

@@ -1,0 +1,35 @@
+<#
+.SYNOPSIS
+Build and run the local Go simulator with its React dashboard.
+.DESCRIPTION
+Serves only 127.0.0.1. No board, serial port, cloud service or dosing executor.
+Uses the pinned dashboard lockfile on first install. Ctrl+C stops the process;
+simulated state is in memory. -SkipBuild reuses the existing compiled dashboard.
+#>
+param([ValidateRange(1024,65535)][int]$Port = 8080, [switch]$SkipBuild)
+$ErrorActionPreference = 'Stop'
+$repositoryRoot = Split-Path $PSScriptRoot -Parent
+$dashboard = Join-Path $repositoryRoot 'dashboard'
+$backend = Join-Path $repositoryRoot 'backend'
+$dist = Join-Path $dashboard 'dist'
+Get-Command go -ErrorAction Stop | Out-Null
+if (-not $SkipBuild) {
+    Get-Command npm.cmd -ErrorAction Stop | Out-Null
+    Push-Location $dashboard
+    try {
+        if (-not (Test-Path -LiteralPath (Join-Path $dashboard 'node_modules'))) {
+            & npm.cmd ci
+            if ($LASTEXITCODE -ne 0) { throw 'Dashboard dependency installation failed.' }
+        }
+        & npm.cmd run api:types
+        if ($LASTEXITCODE -ne 0) { throw 'API type generation failed.' }
+        & npm.cmd run build
+        if ($LASTEXITCODE -ne 0) { throw 'Dashboard build failed.' }
+    } finally { Pop-Location }
+}
+if (-not (Test-Path -LiteralPath (Join-Path $dist 'index.html'))) {
+    throw 'Dashboard is not built. Run without -SkipBuild first.'
+}
+Write-Host "Simulation only. Open http://127.0.0.1:$Port — Ctrl+C stops the server."
+& go -C $backend run ./cmd/simulator -port $Port -web $dist
+if ($LASTEXITCODE -ne 0) { throw 'Simulator stopped with an error.' }

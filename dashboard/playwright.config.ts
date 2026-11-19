@@ -1,0 +1,9 @@
+// Browser tests launch an isolated local simulator. They never contact a board
+// or hosted service. Use an installed Edge, or set PLAYWRIGHT_CHANNEL=chromium.
+import { defineConfig } from '@playwright/test'
+export default defineConfig({
+  testDir: './tests', fullyParallel: false, workers: 1,
+  timeout: 30000, expect: { timeout: 7000 },
+  use: { baseURL: 'http://127.0.0.1:18080', channel: process.env.PLAYWRIGHT_CHANNEL || 'msedge', viewport: { width: 1512, height: 1100 }, trace: 'retain-on-failure' },
+  webServer: { command: 'go -C ../backend run ./cmd/simulator -port 18080 -web ../dashboard/dist', cwd: '.', url: 'http://127.0.0.1:18080/api/v1/health', reuseExistingServer: false, timeout: 120000 },
+})

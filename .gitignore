@@ -7,3 +7,13 @@ firmware/*/.vscode/.browse.c_cpp.db*
 firmware/*/.vscode/c_cpp_properties.json
 firmware/*/.vscode/launch.json
 firmware/*/.vscode/ipch
+
+# Local simulator/dashboard outputs; source, contract and lockfile stay tracked.
+dashboard/node_modules/
+dashboard/dist/
+dashboard/test-results/
+dashboard/playwright-report/
+dashboard/.sites-runtime/
+.local/
+backend/*.exe
+backend/coverage.out

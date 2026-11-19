@@ -1,16 +1,34 @@
 # Charlie's Farm
 
-ESP32 hydroponics controller and its original PHP dashboard. The current work
-focuses on restoring and testing the C++ firmware before building a Go backend
-and React/TypeScript application.
+ESP32 and Uno C++ controllers, a local Go simulator, and a React/TypeScript
+dashboard. The new application runs entirely in simulation with dosing disabled;
+hardware commissioning remains a separate milestone. The original PHP dashboard
+is preserved for reference.
 
 ## Repository layout
 
 - `firmware/esp32/` — ESP32 controller and sensor-only diagnostic builds.
 - `firmware/arduino-uno/` — Uno input diagnostics (default) and preserved upstream relay sketch.
+- `backend/` — Go simulation engine, versioned HTTP API, OpenAPI contract and tests.
+- `dashboard/` — React/TypeScript UI, generated API types and browser tests.
 - `legacy-web/` — original PHP, CSS and JavaScript application, preserved as a reference.
 - `documentation/` — system guide, modernization roadmap, historical source snapshot and build records.
-- `scripts/` — compile-only build helper.
+- `scripts/` — firmware compile/test helpers and local simulator startup/checks.
+
+## Run the simulation dashboard
+
+From the repository root in PowerShell:
+
+```powershell
+.\scripts\start-simulator.ps1
+```
+
+Open http://127.0.0.1:8080. Ctrl+C stops it. Go and Node.js are required;
+the helper installs locked dashboard dependencies when absent. No hardware is
+needed. Dosing is disabled, and all readings, commands and acknowledgments are
+simulated. Use `.\scripts\test-simulator.ps1 -Browser` for API, type/build and
+browser checks. See the [simulator/API guide](documentation/SIMULATOR.txt) for
+scenarios, setup, contract semantics and limitations.
 
 ## Build the firmware
 
@@ -47,8 +65,8 @@ Current firmware is in `firmware/esp32/src/main.cpp`; original web paths now liv
 The build record lists verification of both firmware projects and the
 ESP32 diagnostic environment. Uno D8–D11 isolated voltage pulses were
 subsequently checked with a multimeter; the four outlet mappings and ON/OFF levels are now confirmed by lamp tests. Full power distribution and sensor wiring
-remain unverified. See the provisional wiring map for the latest bench status. Existing control defects are documented and have not been repaired by
-this structure-only change. Do not infer operating readiness from compilation.
+remain unverified. See the provisional wiring map for the latest bench status. Current firmware improvements and remaining limitations are documented in the
+code guide and chronological build record. Do not infer operating readiness from compilation.
 
 The legacy web application's document root is `legacy-web/`, with `index.php`
 and its existing `src/` directory together. Historical server URLs remain in the

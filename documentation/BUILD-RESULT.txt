@@ -296,3 +296,28 @@ HTML guide/roadmap local links and anchors checked. Historical snapshots unchang
 Verification used no push, upload, live controller command or endpoint request.
 UART pins, voltage interface, Uno USB/UART ownership and physical timing remain
 unverified. No software ACK establishes real contact state or NC power-loss safety.
+
+
+GO SIMULATOR + REACT/TYPESCRIPT DASHBOARD — November 19, 2026
+Local checkpoint: simulator, dashboard, API contract and documentation committed together; no push, upload, board access or deployment.
+OpenAPI 3.1 /api/v1 contract, Go explicit-time simulation engine, loopback HTTP
+service, generated TypeScript API types and responsive React dashboard added.
+Dosing is fixed disabled, hardwareConnected=false, physical state unverified.
+Confirmed mixed-polarity outlet map is checked against an independent oracle
+and the shared C++ header. No firmware source or build configuration changed.
+
+PASS: scripts/test-simulator.ps1 -Race -Browser
+  Go tests with race detector and go vet; generated OpenAPI TypeScript types;
+  TypeScript strict checks and Vite production build; five Edge browser tests.
+  Tests cover timings, ACK/lease/STOP loss, limits, missing/stale recovery,
+  reset/no replay, idempotency/cache capacity, concurrent snapshot ownership,
+  API validation, simulated user commands, outage, and mobile/desktop layout.
+  Browser tests run against their own Go server at 127.0.0.1:18080.
+Tested Go 1.26.4, Node 24.14.0, npm 11.9.0, React 19.3.1, TypeScript 5.9.3,
+Vite 8.3.8, Playwright 1.65.1 with installed Microsoft Edge. Windows race checks
+used C:\msys64\ucrt64\bin\gcc.exe. Dependency lockfile supplied with source.
+Desktop and mobile screenshots reviewed; runtime/build artifacts ignored.
+
+Model behavior is not execution of the C++ protocol or validation of electrical
+contacts, mains, sensor calibration or NC startup behavior. Physical integration,
+persistent storage and production authentication remain future work.
