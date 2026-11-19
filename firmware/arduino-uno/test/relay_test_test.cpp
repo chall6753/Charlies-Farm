@@ -1,3 +1,11 @@
+/**
+ * @file relay_test_test.cpp
+ * @brief Host-only regression checks for relay.
+ *
+ * Run on the development computer; no board or serial port is opened.
+ * Assertions encode expected behavior using simulated readings, time or GPIO.
+ * They do not validate physical wiring, sensor calibration or actual relay state.
+ */
 #include <Arduino.h>
 #include <cassert>
 #include <iostream>

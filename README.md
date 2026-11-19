@@ -74,3 +74,17 @@ The local `relay-test` build now provides per-outlet manual control (`ARM`,
 `ON n`, `OFF n`, `TEST n`, `ALL OFF`, `STOP`, `STATUS`) with the confirmed map.
 It is built/tested but not uploaded. ON is limited to 30 seconds, TEST to three;
 only one outlet runs at a time. See the command reference for NC startup limits.
+
+## ESP32 logic without hardware
+
+Run `./scripts/test-esp32-logic.ps1` for simulated sensor validation and dosing
+preview tests (optional `-Compiler <g++ path>`). See
+[sensor logic and limitations](documentation/SENSOR-LOGIC.txt).
+The explicit `nodemcu-32s` controller now uses pure decision modules and has no
+pump command path. Dosing stays disabled; default diagnostics remain unchanged.
+Legacy relay/network behavior in `nodemcu-32s` is still present. No upload.
+
+## Understanding and documenting the code
+
+Start with the [code reading guide](documentation/CODE-GUIDE.txt) and follow
+[commenting conventions](CONTRIBUTING.md) when editing project-owned code.

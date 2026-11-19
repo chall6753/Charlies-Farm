@@ -1,0 +1,91 @@
+CHARLIE'S FARM — CODE READING GUIDE
+
+START HERE
+1. Read README.md for repository layout and current build choices.
+2. Read firmware/<controller>/platformio.ini: source filters select ONE entry
+   point per image. All .cpp files in a folder do not run together.
+3. For sensor decisions, follow the ESP32 path below. For outlet commands,
+   follow the Uno path. These are separate microcontrollers and protocols.
+4. Read the host tests alongside each module to see executable examples.
+5. Use wiring-map.html for physical mapping and evidence, not firmware guesses.
+Comment conventions are in ../CONTRIBUTING.md. Paths below are repo-relative.
+
+ESP32 — PURE LOGIC FIRST
+  firmware/esp32/include/sensor_validation.h
+    Reading represents the LATEST ATTEMPT: value, status and timestamp.
+    validate() classifies policy/status/number/range/age. A valid zero is not a
+    failed read. decodeEzoResponse() requires a complete single numeric field.
+  firmware/esp32/include/dosing_decisions.h
+    DosingPolicy holds comparison assumptions, not calibrated operating settings.
+    evaluateDosing() consumes a snapshot and explicit time and produces a NEW
+    DosingPreview every call. It is pure: same inputs, same outputs, no hardware.
+    pH and nutrient branches have independent validity gates. Nutrient preview
+    also needs fresh temperature and confirmed EC units. No executor exists.
+  firmware/esp32/include/water_sensor_io.h
+    Hardware boundary: only pH/EC/RTD addresses receive fixed read commands.
+    Request success is passed to receiveReading(); failed requests cannot reuse
+    an old response. Conversion waits are controlled by the caller.
+  firmware/esp32/src/main.cpp (explicit nodemcu-32s build)
+    setup: buses, libraries, legacy networking and relay-pin setup.
+    loop: run the three-step sequencer.
+    step1: clear snapshot; legacy HTTP/relay scheduling; request pH and RTD.
+    step2: receive pH/RTD; request compensated EC only with valid temperature.
+    step3: receive EC; evaluate/log preview; post only valid telemetry; delay.
+    Dosing commands are absent. Legacy relay writes, HTTP/RTC handling and the
+    five-minute blocking delay remain. Do not mistake this for diagnostics.
+  firmware/esp32/src/diagnostic.cpp (DEFAULT diagnostic build)
+    Separate entry point: inventory -> identity -> sensor reading -> repeat.
+    Includes clock and air reporting, no relay writes or network operations.
+    diagnostic_parse.h provides its pure identity/numeric parsing helpers.
+
+ESP32 TESTS
+  scripts/test-esp32-logic.ps1 compiles/runs three host-only executables.
+  diagnostic_parse_test.cpp checks identity and numeric parsing.
+  dosing_decisions_test.cpp supplies simulated values, failures and timestamps.
+  water_sensor_io_test.cpp supplies fake Wire replies and inspects bus requests.
+  test/host/Wire.h is selected only by the host compiler include path. It does
+  not model real I2C timing or electrical failure. See SENSOR-LOGIC.txt for
+  examples, thresholds, freshness rules and work still required before dosing.
+
+UNO — PER-OUTLET CONTROL
+  firmware/arduino-uno/src/relay_test.cpp (explicit relay-test build)
+    Start with outlets[]: array index 0 represents physical outlet 1, not D0.
+    Outlet 1=D11 LOW-on; 2=D8 HIGH-on; 3=D10 LOW-on; 4=D9 LOW-on.
+    offLevel()/setOutlet() translate semantic state into an electrical level.
+    allOff() applies the mixed OFF levels and cancels authorization/run state.
+    setup() preloads latches before enabling output drivers.
+    loop() services deadlines, accumulates bounded serial input, then execute().
+    execute() handles OFF/STOP first; ARM authorizes one ON or TEST, not a queue.
+    serviceTimers() ends a run or expires arming. STATUS never renews deadlines.
+    Outlet 2's NC contact requires an energized coil to stay OFF. Firmware
+    cannot guarantee OFF during reset, bootloader time or loss of coil power.
+    RELAY-TEST.txt contains exact protocol, durations and deployment status.
+  firmware/arduino-uno/src/diagnostic.cpp (DEFAULT diagnostic build)
+    Observes D4-D7 every 20ms, reports every second; D8-D11 stay inputs.
+    It cannot switch or prove the state of an outlet.
+  Practice_control_relays_from_arduino.ino (historical explicit uno build)
+    Raw input mirror D4->D8, D5->D9, D6->D10, D7->D11, then 3-second delay.
+    No per-outlet logic or timeout. Comments were added; upstream executable
+    behavior is preserved. Its original-source hash is in the Uno README.
+  test/relay_test_test.cpp and test/diagnostic_test.cpp
+    Fake serial/GPIO/time drive real controller functions. Checks verify intended
+    commands, boundaries, cancellation and rollover, not actual contact state.
+
+LEGACY WEB — REFERENCE, NOT THE FUTURE GO/REACT APP
+  legacy-web/src/database.php: reads CLEARDB_DATABASE_URL, creates $conn.
+  post-esp-data.php: POST -> sensor_data insert; legacy validation/SQL limitations.
+  index.php: renders latest 100 rows; browser refreshes every 300 seconds.
+  relay_toggle.php -> Update_Relay_DB.php: UI GET -> relays database update.
+  GetData.php: POST -> concatenated id/status rows -> ESP32 positional parser.
+  This path changes stored intent, not immediate or acknowledged outlet state.
+  style.css controls appearance; index.js and practice-php-forms.php are old
+  experiments, not the control path. Source comments identify known weaknesses;
+  comments are not repairs. No database migration or production API is supplied.
+
+BUILD / REVIEW WITHOUT HARDWARE
+  scripts/build-firmware.ps1: compile-only environment selection and errors.
+  scripts/test-esp32-logic.ps1: portable tests, compiler override, no device I/O.
+  documentation/BUILD-RESULT.txt: chronological verification/deployment record.
+  documentation/source-reference.html: frozen historical code, not current source.
+  Default diagnostic images and explicit controllers have different side effects.
+  No compile/test result means firmware was uploaded or equipment was verified.

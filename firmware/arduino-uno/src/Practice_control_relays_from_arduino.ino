@@ -1,5 +1,14 @@
+/**
+ * @file Practice_control_relays_from_arduino.ino
+ * @brief Historical input-mirroring Uno sketch retained for comparison.
+ *
+ * Behavior is unchanged from the imported sketch; explanatory comments were added.
+ * D4->D8, D5->D9, D6->D10, D7->D11 copy electrical levels every loop, then wait
+ * three seconds. There is no per-outlet mapping, timeout or explicit OFF startup.
+ * Use relay_test.cpp to understand the newer manual outlet controller.
+ */
+// Historical startup configures directions but does not preload an inactive relay level.
 void setup() {
-  // put your setup code here, to run once:
   pinMode(4,INPUT);
   pinMode(5,INPUT);
   pinMode(6,INPUT);
@@ -11,8 +20,8 @@ void setup() {
   Serial.begin(9600);
 }
 
+// Copy raw inputs, not semantic ON/OFF states. Contact wiring determines load behavior.
 void loop() {
-  // put your main code here, to run repeatedly:
   if(digitalRead(4) == HIGH){
     digitalWrite(8,HIGH);
     Serial.println("high");

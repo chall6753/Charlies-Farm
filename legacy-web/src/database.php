@@ -1,4 +1,8 @@
 <?php
+/**
+ * Legacy shared database connection. Reads CLEARDB_DATABASE_URL and exposes $conn.
+ * No secret should be hard-coded here. Connection failure handling belongs to callers.
+ */
 
 //Get Heroku ClearDB connection information
 $cleardb_url = parse_url(getenv("CLEARDB_DATABASE_URL"));

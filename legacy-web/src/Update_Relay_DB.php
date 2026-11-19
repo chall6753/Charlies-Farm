@@ -1,4 +1,10 @@
-<?php     
+<?php
+/**
+ * Legacy GET-based database mutation, not a direct hardware command.
+ * Known limitations: no authentication/CSRF protection or parameterized SQL;
+ * request text is interpolated. Echo before redirect may also affect headers.
+ * Do not treat this as a deployment-ready control endpoint.
+ */
   include_once 'database.php';
     echo $_SERVER["REQUEST_METHOD"];
  

@@ -1,3 +1,12 @@
+/**
+ * @file diagnostic.cpp
+ * @brief Sensor-only ESP32 entry point selected by default.
+ *
+ * Idle -> Identity -> Reading -> Idle uses millis-based conversion waits.
+ * Only matched sensor identities receive read commands; pump addresses get ACK
+ * probes without payload. No relay writes, dosing, Wi-Fi or serial commands.
+ * INPUT pins do not establish physical OFF; diagnostics cannot stop another board.
+ */
 // Sensor/wiring diagnostics only. No pump commands, relay drive or networking.
 #include <Arduino.h>
 #include <Wire.h>
@@ -33,11 +42,13 @@ uint32_t stageStarted = 0;
 uint32_t cycleStarted = 0;
 bool firstCycle = true;
 
+// Address-only probe: ACK confirms a responder, not device identity or valid wiring.
 bool ack(uint8_t address) {
   Wire.beginTransmission(address);
   return Wire.endTransmission() == 0; // Address only: no command payload.
 }
 
+// Include original pump addresses for visibility but never send them command payloads.
 void inventory() {
   Serial.println("I2C inventory (ACK means address responds, not verified wiring/model):");
   for (uint8_t address = 1; address < 127; ++address) {
@@ -54,6 +65,7 @@ void inventory() {
                   ack(address) ? "ACK" : "MISSING / BUS ERROR");
 }
 
+// Identity is requested before reading; only fixed sensor requests are allowed.
 bool sendSensorCommand(Instrument& sensor, bool identity) {
   // Only these two literal requests can be sent; there is no serial command passthrough.
   Wire.beginTransmission(sensor.address);
@@ -63,6 +75,7 @@ bool sendSensorCommand(Instrument& sensor, bool identity) {
   return error == 0;
 }
 
+// Drain the bounded reply; reject failed status or missing termination instead of reusing data.
 bool receive(Instrument& sensor, char* text, size_t capacity) {
   const size_t count = Wire.requestFrom(sensor.address, static_cast<uint8_t>(32));
   if (count == 0 || !Wire.available()) {
@@ -93,6 +106,7 @@ bool receive(Instrument& sensor, char* text, size_t capacity) {
   return true;
 }
 
+// Move the register pointer and read bytes; do not modify clock configuration registers.
 bool readRegisters(uint8_t address, uint8_t reg, uint8_t* data, uint8_t count) {
   Wire.beginTransmission(address);
   Wire.write(reg); // Register pointer only, no register value written.
@@ -102,11 +116,13 @@ bool readRegisters(uint8_t address, uint8_t reg, uint8_t* data, uint8_t count) {
   return true;
 }
 
+// DS3231 uses packed decimal; reject impossible nibbles before decoding.
 int bcd(uint8_t value) {
   if ((value & 15) > 9 || (value >> 4) > 9) return -1;
   return (value >> 4) * 10 + (value & 15);
 }
 
+// Inspect time and oscillator-stop status without setting time or clearing the flag.
 void reportClock() {
   uint8_t data[7], status;
   if (!readRegisters(0x68, 0, data, 7) || !readRegisters(0x68, 0x0F, &status, 1)) {
@@ -132,6 +148,7 @@ void reportClock() {
                 status & 0x80 ? "UNTRUSTED: oscillator-stop flag" : "check against actual time");
 }
 
+// Retry a missing sensor; reject gross failures. The selected driver does not check CRC.
 void reportAir() {
   if (!ack(0x40)) { airReady = false; Serial.println("HTU21DF: missing/bus error"); return; }
   if (!airReady) airReady = air.begin(&Wire);
@@ -147,6 +164,7 @@ void reportAir() {
 }
 } // namespace
 
+// Leave relay signals high-impedance and initialize only local diagnostics.
 void setup() {
   for (uint8_t pin : RELAY_PINS) pinMode(pin, INPUT);
   Serial.begin(115200);
@@ -158,6 +176,7 @@ void setup() {
   if (!busReady) Serial.println("I2C initialization failed; restart after checking wiring");
 }
 
+// Advance one acquisition stage when its unsigned elapsed-time deadline is reached.
 void loop() {
   const uint32_t now = millis();
   if (!busReady) { delay(10); return; }

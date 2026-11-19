@@ -1,3 +1,11 @@
+/**
+ * @file diagnostic.cpp
+ * @brief Observe Uno D4-D7 inputs without controlling relay outputs.
+ *
+ * A 20 ms sample interval counts observed level changes; 1 s reports summarize
+ * them. Short pulses between samples can be missed. D8-D11 remain plain INPUT.
+ * This is the default build; relay_test.cpp is a separate explicit selection.
+ */
 #include <Arduino.h>
 
 namespace {
@@ -10,6 +18,7 @@ uint32_t changes[4] = {};
 uint32_t lastSample = 0;
 uint32_t lastReport = 0;
 
+// Print sampled levels and counts; changes are observations, not complete edge capture.
 void report(uint32_t now) {
     Serial.print(F("ms="));
     Serial.print(now);
@@ -43,6 +52,7 @@ void setup() {
     report(lastReport);
 }
 
+// Sample/report independently using rollover-safe elapsed times; never drive outputs.
 void loop() {
     const uint32_t now = millis();
     if (static_cast<uint32_t>(now - lastSample) >= sampleIntervalMs) {

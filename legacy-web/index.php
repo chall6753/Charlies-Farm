@@ -10,6 +10,11 @@
     <h1>SENSOR DATA</h1>
     <a href="https://charlies-farm-database.herokuapp.com/src/relay_toggle.php">Relay Controls</a>
 <?php
+/**
+ * Legacy dashboard: latest 100 database rows, refreshed every 300 seconds.
+ * Displayed values are stored telemetry, not live hardware feedback. Historical
+ * absolute URLs and output escaping require review before deployment.
+ */
 include_once 'src/database.php';    
 if ($conn->connect_error) {
     die("Connection failed: " . $conn->connect_error);

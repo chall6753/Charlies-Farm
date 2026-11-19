@@ -1,3 +1,10 @@
+<#
+.SYNOPSIS
+Compile the selected controller/environment without uploading.
+.DESCRIPTION
+Defaults to ESP32 diagnostics. -Controller all builds five isolated images.
+Uses project-local PlatformIO; errors stop the script. Never opens serial.
+#>
 # Compile only: never uploads firmware or opens a serial port.
 param(
     [ValidateSet('esp32', 'uno', 'all')]

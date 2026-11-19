@@ -1,4 +1,7 @@
 <!DOCTYPE html>
+<!-- Legacy UI writes relay database rows through Update_Relay_DB.php.
+Buttons do not directly switch outlets or confirm physical state. UI IDs are
+legacy roles and must not be equated with the confirmed outlet numbers. -->
 <html>
   <head>
     <meta name="viewport" content="width=device-width, initial-scale=1">

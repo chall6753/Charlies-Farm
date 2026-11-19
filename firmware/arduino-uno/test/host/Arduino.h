@@ -1,3 +1,11 @@
+/**
+ * @file Arduino.h
+ * @brief Minimal host-test substitute for Arduino.h.
+ *
+ * Used only via the test compiler include path; never selected by firmware builds.
+ * Records calls and supplies controlled inputs. Real timing, bus faults and electrical
+ * behavior are not modeled. Missing APIs deliberately expose unexpected dependencies.
+ */
 #pragma once
 #include <cstdint>
 #include <sstream>

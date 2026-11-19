@@ -10,7 +10,9 @@ The default PlatformIO environment and build helper now select diagnostic.
 Image: firmware/esp32/.pio/build/diagnostic/firmware.bin
 The old controller remains explicitly available for compile-only comparison:
   .\scripts\build-firmware.ps1 -Environment nodemcu-32s
-That old controller contains automatic dosing; it is not diagnostic firmware.
+That controller now contains preview-only dosing logic with no pump commands;
+it still drives legacy relay GPIOs and uses networking, so it is not diagnostic
+firmware. See SENSOR-LOGIC.txt for the November 19 refactor.
 
 DESIGN
 The diagnostic environment includes only src/diagnostic.cpp, excluding main.cpp.

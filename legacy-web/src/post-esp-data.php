@@ -1,6 +1,11 @@
 
 
 <?php
+/**
+ * Legacy telemetry endpoint. POST fields become one sensor_data row.
+ * Pump fields describe requests, not observed delivery. SQL is concatenated and
+ * the success message is unconditional; no authenticated or validated contract exists.
+ */
 
 include 'database.php';
 
@@ -35,6 +40,7 @@ if($_SERVER['REQUEST_METHOD']==='GET'){
     echo "GET request!<br>"; 
  }
 
+// Text cleanup only: htmlspecialchars is NOT SQL parameterization or numeric validation.
 function test_input($data) {
     $data = trim($data);
     $data = stripslashes($data);

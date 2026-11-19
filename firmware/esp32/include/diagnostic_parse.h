@@ -1,3 +1,11 @@
+/**
+ * @file diagnostic_parse.h
+ * @brief Pure parsing helpers for the sensor-only diagnostic image.
+ *
+ * Identity matching prevents reading a device whose type does not match.
+ * Numeric parsing accepts a single complete finite field and caller-supplied bounds.
+ * These helpers do not communicate with devices or establish calibration.
+ */
 #pragma once
 #include <cmath>
 #include <cstdlib>

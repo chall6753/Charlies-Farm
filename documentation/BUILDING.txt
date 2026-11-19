@@ -91,3 +91,7 @@ See DIAGNOSTICS.txt for input-only behavior and disconnected-equipment requireme
 
 Manual relay test (compile only): `.\scripts\build-firmware.ps1 -Controller uno -Environment relay-test`
 This is a separate actuator-test image, not the default. See RELAY-TEST.txt for the physical prerequisites and serial commands.
+
+November 19: nodemcu-32s now uses extracted sensor validation/dosing previews.
+Pump commands are removed, but relay/network behavior remains. See SENSOR-LOGIC.txt.
+Run .\scripts\test-esp32-logic.ps1 for hardware-free host checks.

@@ -1,3 +1,9 @@
+/**
+ * @file style.css
+ * @brief Presentation for the historical sensor table.
+ *
+ * Contains only layout and appearance; no control or data-fetch behavior.
+ */
 
 body {
     background: #f5efe0;

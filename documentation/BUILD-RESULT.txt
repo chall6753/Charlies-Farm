@@ -197,3 +197,33 @@ PlatformIO Uno builds PASS (atmelavr 5.1.0, Arduino AVR 5.2.0):
   uno: RAM 196/2048 bytes; flash 2336/32256 bytes.
 No upload, serial connection, device command, or push in this task.
 Firmware and associated v2 documentation are committed separately from the documentation checkpoint; this revision remains not uploaded.
+
+ESP32 PURE SENSOR / DOSING PREVIEW REFACTOR — November 19, 2026
+Committed locally with explanatory comments and the code guide; no upload, serial access, hardware commands or push.
+New sensor_validation.h and dosing_decisions.h are hardware-independent C++.
+water_sensor_io.h is a restricted three-sensor I2C adapter, tested with fake Wire.
+main.cpp now resets sample snapshots, validates latest read status/format/age/
+range, skips invalid temperature compensation and reports advisory decisions.
+All pump objects and pump commands removed; dosingEnabled=false asserted.
+EC units unconfirmed by default, so nutrient previews remain blocked outside
+simulations. No dose volumes or execution interface exists. Legacy telemetry
+pump flags stay zero; invalid samples skip telemetry instead of reusing values.
+Default diagnostic behavior is unchanged (comments added). Legacy controller GPIO/network/RTC
+behavior and five-minute delay remain; this is not commissioning approval.
+Host tests: scripts/test-esp32-logic.ps1 PASS with C++17 -Wall -Wextra -Werror.
+  Existing diagnostic parser regression checks.
+  Simulated threshold endpoints, invalid/missing/stale readings, failed reads
+  after valid cycles, independent decision branches, invalid policy and rollover.
+  Strict EZO framing/numeric validation, plus sensor-only adapter payloads,
+  forbidden addresses and no response reuse after failed requests.
+ESP32 builds PASS, espressif32@6.12.0 / Arduino 3.20017.241212+sha.dcc1105b:
+  nodemcu-32s: RAM 47,252 / 327,680 bytes; flash 954,305 / 1,310,720 bytes.
+  diagnostic: RAM 21,936 / 327,680 bytes; flash 303,309 / 1,310,720 bytes.
+See SENSOR-LOGIC.txt for assumptions, module boundaries and reproducible tests.
+
+COMMENTING / CODE GUIDE VERIFICATION — November 19, 2026
+Added repository commenting conventions, a cross-file reading guide, and
+purpose/contracts/invariant notes in 28 project-owned source/script files.
+Executable tokens were unchanged by the commenting pass. ESP32 host suites
+and both Uno host suites passed afterward. Frozen source snapshots and
+third-party libraries were not edited. Dosing remains disabled.

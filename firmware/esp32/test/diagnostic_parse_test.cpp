@@ -1,3 +1,11 @@
+/**
+ * @file diagnostic_parse_test.cpp
+ * @brief Host-only regression checks for diagnostic parse.
+ *
+ * Run on the development computer; no board or serial port is opened.
+ * Assertions encode expected behavior using simulated readings, time or GPIO.
+ * They do not validate physical wiring, sensor calibration or actual relay state.
+ */
 #include "diagnostic_parse.h"
 #include <cassert>
 #include <iostream>

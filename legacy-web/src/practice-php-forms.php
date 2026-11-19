@@ -16,6 +16,10 @@
         <button>Submit</button>
     </form>
 <?php
+/**
+ * Historical standalone form experiment. Echoes GET id and is not part of
+ * the controller protocol or modern application; retained for source context.
+ */
     $id = $_GET['id'];
     echo $id."relay number";
     //echo $_POST['id'];

@@ -1,7 +1,19 @@
+/**
+ * @file relay_test.cpp
+ * @brief Per-outlet manual commissioning controller, not production automation.
+ *
+ * Physical outlets 1..4 map to D11,D8,D10,D9. The NC contact on outlet 2 inverts
+ * its outlet-level polarity, though all board inputs trigger LOW.
+ * State flow: all-OFF -> ARM (30s window) -> one ON (30s) or TEST (3s) -> all-OFF.
+ * OFF/STOP are always allowed. Reports describe commanded states, not feedback.
+ * Reset/coil power loss can energize NC outlet 2; firmware cannot isolate mains.
+ * Protocol and limits: documentation/RELAY-TEST.txt.
+ */
 #include <Arduino.h>
 #include <string.h>
 
 namespace {
+/// Electrical mapping for one physical outlet, including contact-induced inversion.
 struct Outlet {
     uint8_t pin;
     uint8_t onLevel;
@@ -27,11 +39,15 @@ uint8_t offLevel(const Outlet &outlet) {
     return outlet.onLevel == HIGH ? LOW : HIGH;
 }
 
+// index is zero-based internally; serial commands are 1-based. This records a
+// commanded level only; no contact or load-current feedback is available.
 void setOutlet(uint8_t index, bool on) {
     commandedOn[index] = on;
     digitalWrite(outlets[index].pin, on ? outlets[index].onLevel : offLevel(outlets[index]));
 }
 
+// Apply each outlet's OFF level and cancel authorization/deadlines. D8 must be
+// LOW to energize the NC coil and interrupt outlet 2; uniform HIGH is not all-OFF.
 void allOff() {
     for (uint8_t i = 0; i < outletCount; ++i) setOutlet(i, false);
     armed = false;
@@ -39,6 +55,8 @@ void allOff() {
     activeLimitMs = 0;
 }
 
+// Deadlines use unsigned subtraction across millis rollover. Serial traffic
+// cannot renew a running outlet; these are software, not hard real-time limits.
 void serviceTimers() {
     const uint32_t now = millis();
     if (activeOutlet && static_cast<uint32_t>(now - activeAt) >= activeLimitMs) {
@@ -50,6 +68,7 @@ void serviceTimers() {
     }
 }
 
+// Read-only report: must neither write outputs nor extend arm/run deadlines.
 void status() {
     Serial.println(F("COMMAND STATUS ONLY - no physical outlet feedback"));
     Serial.println(activeOutlet ? F("RUNNING; arming consumed") : armed ? F("ARMED") : F("DISARMED"));
@@ -84,6 +103,8 @@ uint8_t parseOutlet(const char *prefix) {
     return static_cast<uint8_t>(command[length] - '0');
 }
 
+// Dispatch a complete validated line. Stop commands take priority; a new run
+// consumes one ARM. Invalid/old-protocol commands command all outlets OFF.
 void execute() {
     if (strcmp(command, "ALL OFF") == 0 || strcmp(command, "STOP") == 0) {
         allOff();
@@ -146,6 +167,8 @@ void execute() {
 }
 } // namespace
 
+// OFF latches are loaded before output drivers to avoid an unintended ON write.
+// Bootloader/reset time before setup and loss of coil power are not controlled here.
 void setup() {
     used = 0;
     invalidLine = false;
@@ -159,6 +182,8 @@ void setup() {
     Serial.println(F("Outlet 2 uses NC: reset/power loss can energize it. OFF is not isolation."));
 }
 
+// Service deadlines around bounded input processing; incomplete serial lines
+// cannot block timing, and corrupt-line suffixes are discarded.
 void loop() {
     serviceTimers();
     // Bounded input work keeps run deadlines serviced, even without a newline.

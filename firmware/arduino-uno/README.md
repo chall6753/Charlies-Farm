@@ -1,9 +1,9 @@
 # Arduino Uno relay controller
 
-Imported without source changes from [arduino-four-relay-control](https://github.com/chall6753/arduino-four-relay-control).
+Imported with executable behavior preserved from [arduino-four-relay-control](https://github.com/chall6753/arduino-four-relay-control).
 Upstream commit: `4ca5c6859da372f6e95a5a05bd3f02d93a6191a5`.
 Original path: `Practice_control_relays_from_arduino/Practice_control_relays_from_arduino.ino`.
-SHA-256 of the imported sketch: `086bcdc6d3b54a47220eb3f5000eb7ba74631c91876bc95c416edf92428cc4c1`.
+SHA-256 of the original upstream sketch before explanatory comments were added: `086bcdc6d3b54a47220eb3f5000eb7ba74631c91876bc95c416edf92428cc4c1`.
 
 Build diagnostics: `./scripts/build-firmware.ps1 -Controller uno`.
 Build the preserved relay sketch: `./scripts/build-firmware.ps1 -Controller uno -Environment uno`.
