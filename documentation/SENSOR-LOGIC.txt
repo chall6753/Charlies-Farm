@@ -75,7 +75,7 @@ ignored firmware/esp32/.pio/host-tests/, then executes them locally:
   water_sensor_io_test: fake Wire transport checks only sensor-address payloads,
     compensation syntax, malformed replies and no reads after failed requests.
   controller_schedule_test: simulated conversion deadlines, cycle timeout,
-    retry/recovery, freshness, rollover and independent sensor/network timing.
+    cycle recovery, freshness, rollover and independent timing.
 No serial port, hardware, Wi-Fi, remote server or upload tool is used by tests.
 
 ESP32 compile-only checks:
@@ -84,10 +84,12 @@ ESP32 compile-only checks:
 
 SCOPE LIMITS
 Default diagnostic remains sensor-only and unchanged. The explicit nodemcu-32s
-controller is NOT a hardware-safe diagnostic image: its legacy GPIO relay
-control remains. The five-minute delay and startup/RTC waits have since been
-replaced with independent schedules and an isolated network task. See
-CONTROL-LOOP.txt for timing, fallback levels and remaining synchronous calls.
+controller is not the sensor-only diagnostic image: it retains telemetry
+and can optionally include the new UART outlet client in the outlet-link build.
+Legacy GPIO relay writes and PHP/clock outlet policy are retired. The five-minute
+delay and startup/RTC waits have been replaced with independent schedules and
+an isolated network task. See CONTROL-LOOP.txt and OUTLET-LINK.txt for timing,
+build gating, protocol behavior and remaining synchronous calls.
 It is no longer a verbatim original dosing implementation; historical
 source snapshots and Git preserve the old version. Neither ESP32 image has
-been uploaded in this task. Uno firmware and hardware state are untouched.
+been uploaded in this task. Hardware state is untouched; the new Uno UART image is a separate, not-uploaded build.

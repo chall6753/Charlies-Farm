@@ -69,11 +69,11 @@ SEPARATE CONTROLLERS — November 16, 2026
   .\scripts\build-firmware.ps1                           # ESP32 diagnostic (default)
   .\scripts\build-firmware.ps1 -Environment nodemcu-32s   # ESP32 original controller
   .\scripts\build-firmware.ps1 -Controller uno           # Uno diagnostics (default)
-  .\scripts\build-firmware.ps1 -Controller all           # All five builds, sequentially
+  .\scripts\build-firmware.ps1 -Controller all           # All seven builds, sequentially
 
 -Environment diagnostic works for either controller (the default).
 -Environment nodemcu-32s is ESP32-only; -Environment uno is Uno-only.
--Controller all accepts no -Environment and builds both modes for both boards plus the manual relay test. Every command compiles only.
+-Controller all accepts no -Environment and builds both diagnostics/controllers, Uno manual test and both outlet-link images. Every command compiles only.
 Independent standard PlatformIO command for Uno:
   pio run --project-dir firmware/arduino-uno --environment diagnostic
 
@@ -93,5 +93,13 @@ Manual relay test (compile only): `.\scripts\build-firmware.ps1 -Controller uno 
 This is a separate actuator-test image, not the default. See RELAY-TEST.txt for the physical prerequisites and serial commands.
 
 November 19: nodemcu-32s now uses extracted sensor validation/dosing previews.
-Pump commands are removed, but relay/network behavior remains. See SENSOR-LOGIC.txt.
+Pump commands are removed; legacy relay GPIO policy is retired. See SENSOR-LOGIC.txt.
 Run .\scripts\test-esp32-logic.ps1 for hardware-free host checks.
+
+ESP32 -> UNO UART LINK (explicit opt-in, not uploaded)
+  .\scripts\build-firmware.ps1 -Controller esp32 -Environment outlet-link
+  .\scripts\build-firmware.ps1 -Controller uno -Environment outlet-link
+  .\scripts\test-outlet-link.ps1
+Both projects include ../shared/include for one protocol/map source. This needs
+the repository layout, not a copied standalone controller folder. No new library
+dependency was added. See OUTLET-LINK.txt before future hardware commissioning.

@@ -11,17 +11,14 @@
  */
 #include <Arduino.h>
 #include <string.h>
+#include "../../shared/include/outlet_map.h"
 
 namespace {
-/// Electrical mapping for one physical outlet, including contact-induced inversion.
-struct Outlet {
-    uint8_t pin;
-    uint8_t onLevel;
-};
-// Physical outlet numbers 1..4, confirmed by user lamp tests on 2026-11-19.
-// All boards trigger LOW; outlet 2 uses a normally-closed mechanical contact.
-constexpr Outlet outlets[] = {{11, LOW}, {8, HIGH}, {10, LOW}, {9, LOW}};
-constexpr uint8_t outletCount = sizeof(outlets) / sizeof(outlets[0]);
+// Manual and UART controllers share the same confirmed physical map.
+using farm::Outlet;
+using farm::outlets;
+using farm::outletCount;
+using farm::offLevel;
 constexpr uint32_t armWindowMs = 30000;
 constexpr uint32_t onLimitMs = 30000;
 constexpr uint32_t testMs = 3000;
@@ -34,10 +31,6 @@ uint32_t activeLimitMs = 0;
 char command[24] = {};
 uint8_t used = 0;
 bool invalidLine = false;
-
-uint8_t offLevel(const Outlet &outlet) {
-    return outlet.onLevel == HIGH ? LOW : HIGH;
-}
 
 // index is zero-based internally; serial commands are 1-based. This records a
 // commanded level only; no contact or load-current feedback is available.

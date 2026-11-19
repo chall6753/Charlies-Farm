@@ -2,19 +2,19 @@
 .SYNOPSIS
 Compile the selected controller/environment without uploading.
 .DESCRIPTION
-Defaults to ESP32 diagnostics. -Controller all builds five isolated images.
+Defaults to ESP32 diagnostics. -Controller all builds seven isolated images.
 Uses project-local PlatformIO; errors stop the script. Never opens serial.
 #>
 # Compile only: never uploads firmware or opens a serial port.
 param(
     [ValidateSet('esp32', 'uno', 'all')]
     [string]$Controller = 'esp32',
-    [ValidateSet('diagnostic', 'nodemcu-32s', 'uno', 'relay-test')]
+    [ValidateSet('diagnostic', 'nodemcu-32s', 'uno', 'relay-test', 'outlet-link')]
     [string]$Environment = 'diagnostic'
 )
 $ErrorActionPreference = 'Stop'
 if ($Controller -eq 'all' -and $PSBoundParameters.ContainsKey('Environment')) {
-    throw '-Controller all selects all five builds; do not specify -Environment.'
+    throw '-Controller all selects all seven builds; do not specify -Environment.'
 }
 if (($Controller -eq 'esp32' -and $Environment -in @('uno', 'relay-test')) -or
     ($Controller -eq 'uno' -and $Environment -eq 'nodemcu-32s')) {
@@ -36,6 +36,8 @@ $builds = switch ($Controller) {
         @{ Project = 'arduino-uno'; Environment = 'diagnostic' }
         @{ Project = 'arduino-uno'; Environment = 'uno' }
         @{ Project = 'arduino-uno'; Environment = 'relay-test' }
+        @{ Project = 'esp32'; Environment = 'outlet-link' }
+        @{ Project = 'arduino-uno'; Environment = 'outlet-link' }
     }
 }
 foreach ($build in $builds) {

@@ -26,18 +26,18 @@ ESP32 — PURE LOGIC FIRST
     Request success is passed to receiveReading(); failed requests cannot reuse
     an old response. Conversion waits are controlled by the caller.
   firmware/esp32/include/controller_schedule.h
-    Pure sensor state machine, periodic/network schedules and freshness rules.
+    Pure sensor state machine, periodic timers and telemetry freshness rules.
     poll(now) returns one sensor action; complete(action, nowAfterIo) starts
     the next conversion wait. Missed periods coalesce; stale cycles abort.
-    Legacy relay levels and strict response parsing are separate pure functions.
   firmware/esp32/src/main.cpp (explicit nodemcu-32s build)
-    setup: preload legacy GPIO levels, initialize bus, allocate queues/worker.
-    loop: consume remote update; service sensors, RTC/outputs and telemetry.
-    networkTask: Wi-Fi/HTTP only, isolated by two capacity-one value queues.
+    setup: release legacy GPIOs, initialize optional UART/bus/telemetry worker.
+    loop: service UART around sensors, RTC health and telemetry.
+    networkTask: telemetry-only Wi-Fi/HTTP, isolated by one capacity-one queue.
     Five-second sensor cycles and five-minute publication run independently.
     No long startup/RTC/network wait or pump commands in the control loop.
-    Short driver calls remain synchronous. This still writes legacy relay GPIOs;
-    it is not the diagnostic image or integrated Uno per-outlet controller.
+    Short driver calls remain synchronous. nodemcu-32s disables UART control;
+    outlet-link explicitly enables the client. Old PHP/clock relay actions are
+    retired; no appliance policy is inferred from historical GPIO labels.
     Read CONTROL-LOOP.txt for timing, failure behavior and test limitations.
   firmware/esp32/src/diagnostic.cpp (DEFAULT diagnostic build)
     Separate entry point: inventory -> identity -> sensor reading -> repeat.
@@ -50,14 +50,36 @@ ESP32 TESTS
   dosing_decisions_test.cpp supplies simulated values, failures and timestamps.
   water_sensor_io_test.cpp supplies fake Wire replies and inspects bus requests.
   controller_schedule_test.cpp advances virtual time through conversions,
-    retries, expiry, clock schedules and an 11-minute run without sleeping.
+    cycle recovery, telemetry expiry and an 11-minute run without sleeping.
   test/host/Wire.h is selected only by the host compiler include path. It does
   not model real I2C timing or electrical failure. See SENSOR-LOGIC.txt for
   examples, thresholds, freshness rules and work still required before dosing.
 
+ESP32 -> UNO — SHARED SERIAL PROTOCOL
+  firmware/shared/include/outlet_map.h
+    Confirmed pin/polarity map shared by both Uno actuator images; outlet IDs
+    are physical 1..4, not appliance labels, GPIO numbers or database IDs.
+  firmware/shared/include/outlet_protocol.h
+    Fixed 37-byte frame, CRC, bounded parser and first-byte timeout.
+  firmware/shared/include/outlet_client.h
+    ESP32 connection/run state; only matching ACK advances a pending command.
+    No uncertain ON retry. Fault/STOP/reboot requires fresh explicit authorization.
+  firmware/shared/include/outlet_receiver.h
+    Uno session/sequence checks, one-outlet run and independent link/run expiry.
+    Duplicate frames acknowledge current intent without renewing deadlines.
+  firmware/esp32/include/outlet_link_io.h
+    Build-gated UART2 adapter and bounded human USB console. No automated ON.
+  firmware/arduino-uno/src/outlet_link.cpp (explicit outlet-link image)
+    Preload OFF, apply mapped intent before ACK, service deadlines despite UART
+    congestion. D0/D1 is exclusively machine traffic; D4-D7 are unused inputs.
+  scripts/test-outlet-link.ps1
+    Portable client -> real Uno loop -> fake GPIO; independent mapping oracle.
+    Also checks existing manual control and the real ESP32 adapter enabled/disabled.
+  Read OUTLET-LINK.txt for protocol, proposed wiring, reset/NC/USB limitations.
+
 UNO — PER-OUTLET CONTROL
   firmware/arduino-uno/src/relay_test.cpp (explicit relay-test build)
-    Start with outlets[]: array index 0 represents physical outlet 1, not D0.
+    Start with shared outlet_map.h: array index 0 is physical outlet 1, not D0.
     Outlet 1=D11 LOW-on; 2=D8 HIGH-on; 3=D10 LOW-on; 4=D9 LOW-on.
     offLevel()/setOutlet() translate semantic state into an electrical level.
     allOff() applies the mixed OFF levels and cancels authorization/run state.
@@ -84,9 +106,9 @@ LEGACY WEB — REFERENCE, NOT THE FUTURE GO/REACT APP
   post-esp-data.php: POST -> sensor_data insert; legacy validation/SQL limitations.
   index.php: renders latest 100 rows; browser refreshes every 300 seconds.
   relay_toggle.php -> Update_Relay_DB.php: UI GET -> relays database update.
-  GetData.php: POST -> concatenated id/status rows -> ESP32 strict ID parser.
-  The controller still uses legacy fan ID 3; the UI role mismatch is unresolved.
-  This path changes stored intent, not immediate or acknowledged outlet state.
+  GetData.php: POST -> concatenated id/status rows. The current ESP32 no
+  longer polls this legacy relay endpoint; its role mismatch is not a source
+  of outlet commands. The old web UI only changes stored legacy intent.
   style.css controls appearance; index.js and practice-php-forms.php are old
   experiments, not the control path. Source comments identify known weaknesses;
   comments are not repairs. No database migration or production API is supplied.

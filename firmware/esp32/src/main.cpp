@@ -2,8 +2,8 @@
  * @file main.cpp
  * @brief Cooperative sensor controller with isolated network work; dosing disabled.
  *
- * loop() owns I2C, RTC, samples and legacy relay GPIOs. networkTask() alone owns
- * Wi-Fi/HTTP. Fixed-size queues copy data across that boundary; neither task
+ * loop() owns I2C, RTC, samples and the optional outlet UART client. networkTask() alone owns
+ * Wi-Fi/HTTP. A fixed-size queue copies data across that boundary; neither task
  * shares mutable samples or String objects. See documentation/CONTROL-LOOP.txt.
  * Short bounded I2C/driver calls remain synchronous; this is not hard real time.
  */
@@ -20,6 +20,7 @@
 #include "controller_schedule.h"
 #include "dosing_decisions.h"
 #include "water_sensor_io.h"
+#include "outlet_link_io.h"
 
 namespace {
 static_assert(!hydro::dosingEnabled, "Dosing must remain disabled");
@@ -27,8 +28,7 @@ static_assert(!hydro::dosingEnabled, "Dosing must remain disabled");
 const char *ssid = "";
 const char *password = "";
 const char *telemetryUrl = "https://charlies-farm-database.herokuapp.com/src/post-esp-data.php";
-const char *relayUrl = "https://charlies-farm-database.herokuapp.com/src/GetData.php";
-constexpr uint8_t relayPins[] = {12, 14, 27, 26};
+constexpr uint8_t retiredRelayPins[] = {12, 14, 27, 26};
 constexpr uint32_t telemetryPeriodMs = 300000;
 struct TelemetryJob {
     char body[384];
@@ -36,12 +36,10 @@ struct TelemetryJob {
 };
 // Capacity one: producers overwrite old pending work, never wait or grow a backlog.
 QueueHandle_t telemetryQueue = nullptr;
-QueueHandle_t remoteQueue = nullptr;
 hydro::AcquisitionSchedule acquisition;
 hydro::Periodic telemetryTimer(telemetryPeriodMs), clockTimer(1000), rtcRetry(30000), airRetry(30000);
 hydro::WaterReadings samples;
 const hydro::DosingPolicy policy;
-hydro::RemoteState remote;
 RTC_DS3231 rtc;
 Adafruit_HTU21DF air;
 bool busReady = false, rtcReady = false, airReady = false;
@@ -51,7 +49,7 @@ hydro::Reading airTemperature, humidity;
 
 /// One synchronous request, used ONLY by the network task. Limits are best-effort:
 /// DNS/TLS can exceed HTTPClient timeouts, but cannot block the sensor task.
-int post(const char *url, const char *body, String *response = nullptr) {
+int post(const char *url, const char *body) {
     HTTPClient http;
     http.setConnectTimeout(1000);
     http.setTimeout(1500);
@@ -59,39 +57,23 @@ int post(const char *url, const char *body, String *response = nullptr) {
     if (!http.begin(url)) return -1;
     http.addHeader("Content-Type", "application/x-www-form-urlencoded");
     const int code = http.POST(String(body));
-    // Only the tiny known legacy format is read. Unknown/chunked/oversized bodies
-    // are rejected rather than dynamically allocating an arbitrary error page.
-    if (response && code == 200 && http.getSize() == 48) *response = http.getString();
     http.end();
     return code;
 }
 
-/// Slow work lives here. No I2C/GPIO access; failed requests publish invalid state.
+/// Telemetry-only worker. Legacy PHP intent cannot authorize outlet commands.
 void networkTask(void *) {
     // Blank credentials must not reconnect using credentials retained by the SDK.
     if (!ssid[0]) {
         vTaskDelete(nullptr);
         return;
     }
-    hydro::NetworkSchedule schedule;
+    hydro::Periodic reconnect(30000);
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(false); // retries are scheduled, not an unbounded startup wait
     for (;;) {
         const bool connected = WiFi.status() == WL_CONNECTED;
-        const auto actions = schedule.poll(millis(), connected, ssid[0] != '\0');
-        if (actions.connect) WiFi.begin(ssid, password);
-        if (actions.invalidate) {
-            hydro::RemoteState invalid;
-            xQueueOverwrite(remoteQueue, &invalid);
-        }
-        if (actions.fetch) {
-            const uint32_t requestedAt = millis();
-            String response;
-            const int code = post(relayUrl, "id", &response);
-            // Age starts at request, so a slow response cannot renew old intent.
-            const auto state = code == 200 ? hydro::decodeRemoteState(response.c_str(), requestedAt) : hydro::RemoteState{};
-            xQueueOverwrite(remoteQueue, &state);
-        }
+        if (!connected && reconnect.due(millis())) WiFi.begin(ssid, password);
         TelemetryJob job;
         if (xQueueReceive(telemetryQueue, &job, 0) == pdTRUE &&
             WiFi.status() == WL_CONNECTED && hydro::telemetryFresh(millis(), job.oldestSampleAtMs)) {
@@ -104,9 +86,9 @@ void networkTask(void *) {
     }
 }
 
-/// Preserve the legacy relay roles, but missing/untrusted RTC does not halt sampling.
-/// LOW fallback is an electrical level, not a universal physical OFF guarantee.
-void serviceClockAndRelays(uint32_t now) {
+/// Observe clock health only. Appliance assignments/schedules are not yet approved,
+/// so neither the old light/heater schedule nor PHP roles may request a UART run.
+void serviceClock(uint32_t now) {
     if (!clockTimer.due(now)) return;
     bool clockValid = false;
     uint8_t hour = 0;
@@ -120,11 +102,10 @@ void serviceClockAndRelays(uint32_t now) {
             hour = time.hour();
         }
     }
-    const auto levels = hydro::relayLevels(remote, millis(), clockValid, hour);
-    digitalWrite(12, levels.pumpHigh ? HIGH : LOW);
-    digitalWrite(26, levels.fanHigh ? HIGH : LOW);
-    digitalWrite(14, levels.scheduleHigh ? HIGH : LOW);
-    digitalWrite(27, levels.scheduleHigh ? HIGH : LOW); // legacy heater output still follows the light schedule
+    // Log only health transitions; no output policy is inferred from clock time.
+    static bool previousValid = false;
+    if (clockValid != previousValid) Serial.printf("RTC valid=%u hour=%u; outlet scheduling disabled\n", clockValid, hour);
+    previousValid = clockValid;
 }
 
 void resetSnapshot() {
@@ -200,28 +181,25 @@ void serviceTelemetry(uint32_t now) {
 void setup() {
     Serial.begin(115200);
     Serial.println("SCHEDULED SENSOR CONTROL: dosing disabled; no pump commands");
-    // Preserve legacy LOW startup/fallback, not a claim of all-outlets-OFF.
-    for (uint8_t pin : relayPins) digitalWrite(pin, LOW);
-    for (uint8_t pin : relayPins) pinMode(pin, OUTPUT);
+    // Retire raw-level mirroring. This firmware requires the new Uno protocol;
+    // floating legacy wires are not a safe control interface to the old Uno sketch.
+    for (uint8_t pin : retiredRelayPins) pinMode(pin, INPUT);
+    outlet_io::begin();
     busReady = Wire.begin(21, 22, 100000);
     Wire.setTimeOut(50);
     telemetryQueue = xQueueCreate(1, sizeof(TelemetryJob));
-    remoteQueue = xQueueCreate(1, sizeof(hydro::RemoteState));
-    if (!telemetryQueue || !remoteQueue || xTaskCreate(networkTask, "farm-network", 8192, nullptr, 1, nullptr) != pdPASS) {
+    if (!telemetryQueue || xTaskCreate(networkTask, "farm-network", 8192, nullptr, 1, nullptr) != pdPASS) {
         if (telemetryQueue) vQueueDelete(telemetryQueue);
-        if (remoteQueue) vQueueDelete(remoteQueue);
-        telemetryQueue = remoteQueue = nullptr;
+        telemetryQueue = nullptr;
         Serial.println("Network worker unavailable; local sampling continues");
     }
 }
 
 void loop() {
-    if (remoteQueue) {
-        hydro::RemoteState update;
-        if (xQueueReceive(remoteQueue, &update, 0) == pdTRUE) remote = update;
-    }
+    outlet_io::service();
     serviceSensors(millis());
-    serviceClockAndRelays(millis());
+    serviceClock(millis());
     serviceTelemetry(millis());
+    outlet_io::service();
     delay(1); // cooperative RTOS yield, not a sensor/network wait
 }

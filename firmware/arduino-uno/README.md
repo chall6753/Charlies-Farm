@@ -63,3 +63,12 @@ mirror and should not be treated as the updated controller.
 
 The last uploaded image still uses the old global-polarity commands. The local
 v2 build is not deployed, and the old serial helper is incompatible with v2.
+
+## UART outlet receiver (local, not uploaded)
+
+The explicit `outlet-link` environment accepts the new ESP32 machine protocol
+on D0/D1 at 9600 baud. It shares the confirmed map with `relay-test`, enforces
+one timed outlet and communication expiry, and does not mirror D4–D7.
+Default diagnostics and the historical sketch remain separate.
+See [protocol and commissioning limits](../../documentation/OUTLET-LINK.txt).
+Run `./scripts/test-outlet-link.ps1` from the repository root for host simulations.

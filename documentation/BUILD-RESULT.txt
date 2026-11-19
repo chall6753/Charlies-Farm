@@ -255,3 +255,44 @@ before adding that guard. Runtime worker/queue heap costs are not static RAM.
 Verification used no serial port, live endpoint, device command, upload or push.
 See CONTROL-LOOP.txt for architecture, changes in fallback behavior and pending
 hardware timing, endpoint compatibility and ESP32-to-Uno integration checks.
+
+ESP32 -> UNO UART OUTLET LINK — November 19, 2026
+Local checkpoint: serial-link implementation, tests and documentation committed together; no push or upload.
+Confirmed outlet map moved to shared/include/outlet_map.h and reused by both
+Uno actuator images. New portable frame/parser/client/receiver modules use
+session/sequence correlation, CRC, bounded buffers, ACK/heartbeat expiry and
+independent run limits. One outlet, TEST=3s, ON<=30s; no automatic ON retries.
+Real UART adapters have bounded RX work and capacity checks before TX.
+Protocol/core comments and OUTLET-LINK.txt document semantics and limits.
+
+Old ESP32 four-wire writes, PHP relay fetch and RTC light/heater action removed.
+Retired PHP parsing/relay helpers and tests removed; acquisition, telemetry and
+sensor validation coverage remains. Default diagnostics unchanged. nodemcu-32s
+disables UART control; separate outlet-link images opt in. No appliance policy
+or chemical dosing path introduced. Existing manual relay-test behavior passes
+regression after sharing the confirmed pin/polarity map.
+
+PASS: scripts/test-outlet-link.ps1 (four C++17 host executables, -Wall -Wextra -Werror).
+  Portable ESP32 client -> encoded UART frames -> actual Uno loop -> fake GPIO.
+  Independent pin/polarity oracle; startup latch order and all four outlets.
+  Run/lease/ACK boundaries, dropped replies/STOP, CRC, malformed/oversized/partial
+  traffic, duplicates/gaps/stale sessions, resets, backpressure and clock rollover.
+  Existing manual-relay regression; actual ESP32 UART/console adapter with fake
+  ports both enabled and disabled, explicit connect/run, reconnect boundary,
+  invalid console input, priority STOP and congested-transmit cancellation.
+PASS: scripts/test-esp32-logic.ps1 (four host executables).
+  Parser, validation/preview, sensor-only adapter and nonblocking schedule regressions.
+No tests used real hardware, serial ports, network endpoints or sleeping clocks.
+
+PASS: all seven PlatformIO selections through scripts/build-firmware.ps1 -Controller all:
+  ESP32 diagnostic, nodemcu-32s, outlet-link.
+  Uno diagnostic, uno, relay-test, outlet-link.
+Both ESP32 controller selections rebuilt after final recovery/status refinements.
+Final explicit link images:
+  ESP32 outlet-link: RAM 22,208 / 327,680; flash 322,581 / 1,310,720 bytes.
+  Uno outlet-link: RAM 299 / 2,048; flash 4,416 / 32,256 bytes.
+No new library dependency; shared headers build against existing pinned platforms.
+HTML guide/roadmap local links and anchors checked. Historical snapshots unchanged.
+Verification used no push, upload, live controller command or endpoint request.
+UART pins, voltage interface, Uno USB/UART ownership and physical timing remain
+unverified. No software ACK establishes real contact state or NC power-loss safety.

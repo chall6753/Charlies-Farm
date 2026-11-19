@@ -3,7 +3,7 @@
  * @brief Deterministic timing acceptance checks, with no sleeps or hardware.
  *
  * Exercises production scheduling/decision functions with a simulated clock.
- * Network stalls mean withholding worker polls; this does not emulate FreeRTOS,
+ * No network worker is serviced here; this does not emulate FreeRTOS,
  * HTTPClient, I2C duration or electrical outputs. Firmware builds cover adapters.
  */
 #include "controller_schedule.h"
@@ -48,61 +48,13 @@ static void stalledCycles(uint32_t start) {
     }
 }
 
-static void remoteAndClock(uint32_t start) {
-    const auto remote = decodeRemoteState("id:4status:0id:2status:0id:1status:1id:3status:1", start);
-    assert(remote.valid && remote.pump && remote.fan);
-    assert(remote.fresh(start + 59999) && !remote.fresh(start + 60000));
-    assert(!RemoteState{}.fresh(start));
-    // Preserve the legacy ID-3 interpretation; do not quietly adopt the web UI's ID 4.
-    assert(!decodeRemoteState("id:1status:0id:2status:0id:3status:0id:4status:1", start).fan);
-    for (const char *bad : {static_cast<const char *>(nullptr), "", "<html>server failure</html>",
-             "id:1status:1id:1status:0id:3status:0id:4status:0",
-             "id:1status:1id:2status:0id:3status:0id:5status:0",
-             "id:1status:1id:2status:0id:3status:2id:4status:0",
-             "id:1status:1id:2status:0id:3status:0",
-             "id:1status:1id:2status:0id:3status:0id:4status:0x"})
-        assert(!decodeRemoteState(bad, start).valid);
-    std::string malformed = "id:1status:1id:2status:0id:3status:0id:4status:0";
-    malformed[0] = 'X';
-    assert(!decodeRemoteState(malformed.c_str(), start).valid);
-    auto levels = relayLevels(remote, start, false, 12);
-    assert(levels.pumpHigh && levels.fanHigh && !levels.scheduleHigh);
-    for (uint8_t hour : {0, 6, 22, 23, 255}) assert(!relayLevels(remote, start, true, hour).scheduleHigh);
-    for (uint8_t hour : {7, 12, 21}) assert(relayLevels(remote, start, true, hour).scheduleHigh);
-    levels = relayLevels(remote, start + 60000, true, 12);
-    assert(!levels.pumpHigh && !levels.fanHigh && levels.scheduleHigh);
-    assert(telemetryFresh(start + 10000, start));
-    assert(!telemetryFresh(start + 10001, start));
-}
-
-static void networkRecovery(uint32_t start) {
-    NetworkSchedule schedule;
-    auto action = schedule.poll(start, false, false);
-    assert(!action.connect && !action.fetch && !action.invalidate);
-    action = schedule.poll(start, false, true);
-    assert(action.connect && !action.fetch);
-    assert(!schedule.poll(start + 29999, false, true).connect);
-    assert(schedule.poll(start + 30000, false, true).connect);
-    assert(schedule.poll(start + 31000, true, true).fetch);
-    assert(!schedule.poll(start + 60999, true, true).fetch);
-    assert(schedule.poll(start + 61000, true, true).fetch);
-    action = schedule.poll(start + 61001, false, true);
-    assert(action.invalidate && action.connect);
-    assert(!schedule.poll(start + 61002, false, true).invalidate);
-    assert(schedule.poll(start + 61003, true, true).fetch); // immediate fetch after reconnect
-    // A late worker does one fetch, not every missed 30-second request.
-    assert(schedule.poll(start + 300000, true, true).fetch);
-    assert(!schedule.poll(start + 300000, true, true).fetch);
-}
-
 static void independentCadences() {
     AcquisitionSchedule sensors;
     Periodic publication(300000), clock(1000);
-    NetworkSchedule network;
     unsigned completed = 0, published = 0, clockTicks = 0;
     uint32_t lastCompleted = 0;
-    // Eleven minutes of simulated controller polling. Worker is entirely stalled
-    // for the first ten; sensor/clock schedules still service their own deadlines.
+    // Eleven minutes of simulated controller polling with no network services;
+    // sensor/clock schedules still service their own deadlines.
     for (uint32_t now = 0; now <= 660000; now += 10) {
         const auto action = sensors.poll(now);
         if (action != SensorAction::None) {
@@ -127,9 +79,7 @@ static void independentCadences() {
         }
         if (clock.due(now)) {
             ++clockTicks;
-            assert(!relayLevels(RemoteState{}, now, false, 12).scheduleHigh);
         }
-        if (now >= 600000) network.poll(now, true, true);
     }
     assert(completed == 132 && published == 3 && clockTicks == 661);
     Periodic late(300000);
@@ -142,8 +92,8 @@ int main() {
     for (uint32_t start : {0U, 0xFFFFFF00U}) {
         acquisitionBoundaries(start);
         stalledCycles(start);
-        remoteAndClock(start);
-        networkRecovery(start);
+        assert(telemetryFresh(start + 10000, start));
+        assert(!telemetryFresh(start + 10001, start));
         Periodic timer(300000);
         assert(timer.due(start));
         assert(!timer.due(start + 299999));
@@ -151,6 +101,6 @@ int main() {
     }
     independentCadences();
     std::cout << "Schedule checks passed: conversion waits, timeout/recovery, rollover,\n"
-                 "network retry/expiry, clock boundaries, 132 cycles / 3 publications\n"
+                 "telemetry expiry, independent cadences, 132 cycles / 3 publications\n"
                  "in 11 simulated minutes. DOSING DISABLED. No hardware accessed.\n";
 }

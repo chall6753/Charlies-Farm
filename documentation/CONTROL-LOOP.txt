@@ -4,9 +4,9 @@ November 19, 2026 — LOCAL IMPLEMENTATION; NOT UPLOADED
 PURPOSE AND OWNERSHIP
 The explicit nodemcu-32s controller replaces Sequencer3 and delay(300000)
 with a cooperative acquisition state machine. Default diagnostics are unchanged.
-loop() owns the I2C bus, samples, preview decisions, RTC and legacy relay GPIOs.
+loop() owns I2C, samples, preview decisions, RTC and the optional outlet UART.
 networkTask() owns Wi-Fi and all synchronous HTTP requests. Neither task waits
-for the other: two capacity-one FreeRTOS queues copy fixed-size value objects.
+for the other: one capacity-one FreeRTOS queue copies telemetry value objects.
 No shared mutable sensor snapshots or Arduino String objects cross tasks.
 Queue/task allocation failure leaves local sampling running without networking.
 
@@ -25,10 +25,9 @@ TIMING (MONOTONIC MILLISECONDS, NOT RTC WALL TIME)
            collect air data, evaluate and log previews.
   Cycle timeout: 8,000 ms since phase 1 finished. On the next loop, discard
                  incomplete data instead of completing an overdue cycle.
-  RTC and legacy GPIO levels: service every 1,000 ms.
+  RTC health: service every 1,000 ms; no automatic relay schedule.
   Missing RTC / failed air initialization: retry every 30,000 ms.
   Wi-Fi connection attempts: at most every 30,000 ms while disconnected.
-  Remote relay fetch: immediately on connection, then every 30,000 ms.
   Telemetry: first completed snapshot opportunity, then every 300,000 ms.
 
 The five-minute publication schedule is independent of five-second sampling.
@@ -56,33 +55,23 @@ HTTPClient uses 1,000 ms connect / 1,500 ms read timeouts in the network worker.
 DNS/TLS or library behavior can exceed these limits; isolating HTTP keeps those
 waits out of loop(). The worker yields 20 ms between iterations. Runtime task
 stack/heap usage, watchdog behavior and actual timing require ESP32 bench tests.
-The 8,192-byte worker stack and queues use heap, beyond the reported static RAM.
+The 8,192-byte worker stack and queue use heap, beyond the reported static RAM.
 Blank credentials exit the worker before Wi-Fi initialization; retained SDK
 credentials must not unexpectedly start networking. No endpoint was contacted.
 
-REMOTE DATA AND OUTPUT FALLBACKS
-Remote state expires 60,000 ms after its request began. Starting age at request
-time prevents a slow response renewing old intent. Disconnect/error/malformed
-response invalidates remote state; a stalled worker cannot stop local expiry.
-GPIO12 and GPIO26 fall back to LOW at the next one-second service tick.
+TELEMETRY AND OUTLET CONTROL
 Queued telemetry is checked before HTTP begins and discarded when its oldest
 sample exceeds 10,000 ms. This does not guarantee freshness at server arrival.
+The network worker no longer fetches PHP relay intent. Historical fan/pump/light
+roles and RTC output schedules are retired instead of assigning appliances
+implicitly to the newly confirmed physical outlet numbers.
 
-The legacy relay parser now requires exactly four unique id/status records,
-IDs 1..4, states 0/1, and a declared HTTP body length of 48 bytes. Unknown-length,
-chunked, oversized or malformed responses are rejected. Compatibility with the
-historical host has not been tested. Records may arrive in any order.
-ID 1 controls the legacy pump signal; ID 3 preserves the old third-row fan
-interpretation. The web UI's conflicting role assignment is STILL unresolved.
-These IDs are not physical outlet numbers or the Uno per-outlet protocol.
-
-GPIO14 and GPIO27 preserve the legacy HIGH schedule, 07:00 through 21:59 on
-the RTC. A missing RTC, lost-power flag or invalid date selects LOW instead
-of halting the controller. No clock setting, timezone handling or thermostat
-has been introduced. GPIO27 still shares the light schedule despite its label.
-Startup preloads all four ESP32 GPIO latches LOW before enabling outputs.
-LOW is an electrical fallback, NOT a verified all-outlets-OFF state. The new
-Uno per-outlet manual image is separate; ESP32-to-Uno integration is pending.
+Old GPIO12/14/26/27 are plain inputs. nodemcu-32s does not enable outlet UART;
+the explicit outlet-link build services its client before and after sensor work.
+The new Uno UART image owns the confirmed relay polarity map. Timed requests,
+acknowledgments and communication-loss behavior are detailed in OUTLET-LINK.txt.
+This is not compatible with the original Uno raw-input mirror. Hardware/wiring
+commissioning is pending; no firmware has been uploaded for this change.
 
 DOSING IS STILL DISABLED
 static_assert checks dosingEnabled=false. The controller has no pump executor,
@@ -95,14 +84,14 @@ VERIFICATION WITHOUT HARDWARE
   .\scripts\build-firmware.ps1 -Environment nodemcu-32s
   .\scripts\build-firmware.ps1
 
-Four host suites cover parsers, sensor validation/decisions, restricted I2C
-commands and scheduling. Timing checks cover exact conversion/timeout boundaries,
-request latency, recovery in both waiting phases, rollover, coalescing, network
-retry/reconnection, response validation, remote/telemetry expiry and clock bounds.
-An 11-minute virtual run completes 132 acquisitions, 661 clock service ticks
-and 3 publication opportunities while network polling is withheld for ten
-minutes and RTC validity is false. Alternating valid/missing samples remain
-preview-only. These test production portable functions, not FreeRTOS execution,
-HTTPClient transport, real driver timing, calibration or physical contact state.
-The firmware build checks integration with the pinned ESP32/Arduino libraries.
+Four ESP32 host suites cover parsers, sensor validation/decisions, restricted
+I2C commands and scheduling. Timing checks cover exact conversion/timeout
+boundaries, request latency, recovery in both waiting phases, rollover,
+coalescing and telemetry expiry. An 11-minute virtual run completes 132
+acquisitions, 661 clock service ticks and 3 publication opportunities without
+servicing a network worker. Alternating valid/missing samples remain preview-only.
+The separate test-outlet-link.ps1 runner tests protocol, real UART adapters and
+the shared map without hardware. Retired PHP parser/relay helpers were removed.
+These simulations do not prove FreeRTOS timing, HTTP transport, calibration or
+physical contact state. Builds check integration with pinned Arduino libraries.
 No serial port, upload, push or hardware actuation is part of these checks.

@@ -1,0 +1,75 @@
+/**
+ * @file outlet_client.h
+ * @brief ESP32 stop-and-wait command policy, independent of UART and wall clock.
+ * Explicit connect + fresh run request required after faults/reset/STOP. Never
+ * replays an uncertain ON. ACKs describe commanded state, not physical feedback.
+ */
+#pragma once
+#include "outlet_protocol.h"
+namespace farm {
+enum class LinkState { Disconnected, Handshaking, Ready, Running, Fault };
+class OutletClient {
+public:
+    LinkState state() const { return state_; }
+    uint8_t acknowledgedMask() const { return acknowledged_; }
+    bool hasAcknowledgement() const { return ackKnown_; }
+    bool waiting() const { return waiting_; }
+    /// Caller supplies a fresh nonzero session token per explicit connection attempt.
+    bool connect(uint32_t session, uint32_t now) {
+        if (!session || session == session_) return false;
+        session_ = session; sequence_ = 0; intended_ = acknowledged_ = 0; ackKnown_ = false;
+        state_ = LinkState::Handshaking;
+        send('H', 0, 0, now); return true;
+    }
+    bool run(uint8_t outlet, uint16_t durationMs, uint32_t now) {
+        const uint8_t mask = outletMask(outlet);
+        if (state_ != LinkState::Ready || waiting_ || !mask || !durationMs || durationMs > maxRunMs) return false;
+        intended_ = mask; runAt_ = now; duration_ = durationMs;
+        state_ = LinkState::Running;
+        send('R', mask, durationMs, now); return true;
+    }
+    /// Priority STOP overwrites unsent work, disconnects and cancels pending ON intent.
+    void stop() { cancel(LinkState::Disconnected); }
+    void fault() { cancel(LinkState::Fault); }
+    void tick(uint32_t now) {
+        if (state_ == LinkState::Running && static_cast<uint32_t>(now - runAt_) >= duration_) { stop(); return; }
+        if (waiting_ && static_cast<uint32_t>(now - sentAt_) >= ackTimeoutMs) { fault(); return; }
+        if (!waiting_ && (state_ == LinkState::Ready || state_ == LinkState::Running) &&
+            static_cast<uint32_t>(now - ackAt_) >= heartbeatMs) send('K', 0, 0, now);
+    }
+    /// Late/wrong-session ACKs cannot authorize a run or extend a timeout.
+    void receive(const Frame &frame, uint32_t now) {
+        tick(now);
+        if (!waiting_ || frame.session != session_ || frame.sequence != pending_.sequence) return;
+        if (frame.kind != 'A' || frame.mask != intended_ ||
+            (!intended_ && frame.durationMs) || (intended_ && (!frame.durationMs || frame.durationMs > duration_))) {
+            fault(); return;
+        }
+        waiting_ = false; acknowledged_ = frame.mask; ackAt_ = now; ackKnown_ = true;
+        if (state_ == LinkState::Handshaking) state_ = LinkState::Ready;
+    }
+    /// At most one queued frame; adapter copies it only when UART has room for all 37 bytes.
+    bool takeTx(Frame &frame) {
+        if (!tx_) return false;
+        frame = pending_; tx_ = false; return true;
+    }
+private:
+    LinkState state_ = LinkState::Disconnected;
+    uint32_t session_ = 0, sequence_ = 0, sentAt_ = 0, ackAt_ = 0, runAt_ = 0;
+    uint16_t duration_ = 0;
+    uint8_t intended_ = 0, acknowledged_ = 0;
+    bool waiting_ = false, tx_ = false, ackKnown_ = false;
+    Frame pending_;
+    void send(char kind, uint8_t mask, uint16_t duration, uint32_t now) {
+        if (sequence_ == UINT32_MAX) { fault(); return; }
+        pending_.kind = kind; pending_.session = session_; pending_.sequence = ++sequence_;
+        pending_.mask = mask; pending_.durationMs = duration;
+        waiting_ = tx_ = true; sentAt_ = now;
+    }
+    void cancel(LinkState next) {
+        state_ = next; waiting_ = false; intended_ = acknowledged_ = 0; ackKnown_ = false;
+        pending_ = Frame{}; pending_.session = session_; // X / sequence 0 / no payload
+        tx_ = true;
+    }
+};
+} // namespace farm

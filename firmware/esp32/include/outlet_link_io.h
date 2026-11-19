@@ -1,0 +1,100 @@
+/**
+ * @file outlet_link_io.h
+ * @brief ESP32 UART/USB-console adapter for the portable outlet client.
+ * FARM_LINK_ENABLE defaults to 0. Only the explicit outlet-link build enables
+ * GPIO16 RX / GPIO17 TX, a PROPOSED UART allocation, not verified wiring.
+ * loop() is the sole owner. No Wi-Fi/RTC/dosing code can request an outlet run.
+ */
+#pragma once
+#include <Arduino.h>
+#include <string.h>
+#include "outlet_client.h"
+#ifndef FARM_LINK_ENABLE
+#define FARM_LINK_ENABLE 0
+#endif
+namespace outlet_io {
+#if FARM_LINK_ENABLE
+HardwareSerial peer(2);
+farm::OutletClient client;
+farm::FrameParser replies;
+char command[16] = {};
+uint8_t used = 0;
+bool discard = false;
+uint32_t commandAt = 0;
+
+/// Human commands are accepted only on USB Serial, never on the machine UART.
+void execute(uint32_t now) {
+    if (strcmp(command, "STOP") == 0) client.stop();
+    else if (strcmp(command, "CONNECT") == 0) {
+        const uint32_t session = esp_random();
+        if (!client.connect(session, now)) Serial.println("Connection token rejected; retry CONNECT");
+    } else if (strcmp(command, "STATUS") == 0) {
+        Serial.printf("Link state=%u awaiting_ack=%u ack_valid=%u last_ack_mask=%u; commanded state only\n",
+            static_cast<unsigned>(client.state()), client.waiting(), client.hasAcknowledgement(), client.acknowledgedMask());
+    } else {
+        uint8_t outlet = 0;
+        uint16_t duration = 0;
+        if (strncmp(command, "TEST ", 5) == 0 && strlen(command) == 6) {
+            outlet = static_cast<uint8_t>(command[5] - '0'); duration = 3000;
+        } else if (strncmp(command, "ON ", 3) == 0 && strlen(command) == 4) {
+            outlet = static_cast<uint8_t>(command[3] - '0'); duration = farm::maxRunMs;
+        }
+        if (!outlet || outlet > 4 || !duration) {
+            client.fault(); Serial.println("Invalid command; STOP queued; reconnect required");
+        } else if (!client.run(outlet, duration, now)) {
+            Serial.println("Run rejected: CONNECT/ACK first, idle link required; no run queued");
+        }
+    }
+}
+void begin() {
+    peer.begin(9600, SERIAL_8N1, 16, 17);
+    Serial.println("OUTLET LINK enabled: CONNECT | TEST n | ON n | STOP | STATUS; n=1..4");
+    Serial.println("One outlet; TEST=3s, ON<=30s; no automatic replay or physical feedback");
+    client.stop(); // first frame requests OFF; no automatic handshake/ON after reboot
+}
+/// Bounded serial work; the main loop calls this around synchronous sensor work.
+void service() {
+    const auto previous = client.state();
+    client.tick(millis());
+    if (replies.expire(millis())) client.fault();
+    for (uint8_t count = 0; count < 48 && peer.available(); ++count) {
+        farm::Frame frame;
+        const auto parsed = replies.push(static_cast<char>(peer.read()), millis(), frame);
+        if (parsed == farm::ParseResult::Invalid) client.fault();
+        else if (parsed == farm::ParseResult::Complete) client.receive(frame, millis());
+    }
+    if (used && static_cast<uint32_t>(millis() - commandAt) >= 1000) {
+        used = 0; discard = true; client.fault();
+    }
+    for (uint8_t count = 0; count < 32 && Serial.available(); ++count) {
+        const char c = static_cast<char>(Serial.read());
+        if (c == '\r' || c == '\n') {
+            if (!discard && used) { command[used] = '\0'; execute(millis()); }
+            used = 0; discard = false; break;
+        }
+        if (discard) continue;
+        if (c < 32 || c > 126 || used >= sizeof(command) - 1) {
+            used = 0; discard = true; client.fault();
+        } else {
+            if (!used) commandAt = millis();
+            command[used++] = c;
+        }
+    }
+    client.tick(millis());
+    if (peer.availableForWrite() >= static_cast<int>(farm::frameBytes + 1)) {
+        farm::Frame frame;
+        if (client.takeTx(frame)) {
+            char bytes[farm::frameBytes]; farm::encode(frame, bytes);
+            // Flush any leftover partial frame boundary before explicit reconnect.
+            if (frame.kind == 'H') peer.write(static_cast<uint8_t>('\n'));
+            peer.write(reinterpret_cast<const uint8_t *>(bytes), sizeof(bytes));
+        }
+    }
+    if (previous != client.state()) Serial.printf("Outlet link state=%u (0=disconnected,1=connecting,2=ready,3=running,4=fault)\n",
+        static_cast<unsigned>(client.state()));
+}
+#else
+inline void begin() { Serial.println("Outlet UART disabled; legacy relay GPIOs released; dosing disabled"); }
+inline void service() {}
+#endif
+} // namespace outlet_io

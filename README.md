@@ -61,7 +61,7 @@ source; this cleanup does not deploy or restore that service.
 .\scripts\build-firmware.ps1 -Controller all
 ```
 
-`all` compiles diagnostics and original controller firmware for both boards (five builds including the explicit manual relay test).
+`all` compiles seven images: both diagnostics, both controllers, Uno manual relay-test, and both explicit outlet-link images.
 `-Controller uno` selects Uno diagnostics; add `-Environment uno` for the original relay sketch. No upload targets or serial connections are used. The Uno sketch
 is imported unchanged; see [provenance and pin mapping](firmware/arduino-uno/README.md).
 Neither successful compilation nor this import verifies the installed firmware,
@@ -82,11 +82,26 @@ preview tests (optional `-Compiler <g++ path>`). See
 [sensor logic and limitations](documentation/SENSOR-LOGIC.txt).
 The explicit `nodemcu-32s` controller now uses pure decision modules and has no
 pump command path. Dosing stays disabled; default diagnostics remain unchanged.
-The controller uses five-second sensor cycles, one-second RTC/output service
+The controller uses five-second sensor cycles, one-second RTC health service
 and five-minute telemetry scheduling. HTTP runs in an isolated task; short
-sensor-driver calls remain synchronous. Legacy relay roles still apply.
+sensor-driver calls remain synchronous. Old relay GPIO writes and PHP/clock
+outlet actions have been retired; UART control requires explicit opt-in.
 See [control-loop timing and failure behavior](documentation/CONTROL-LOOP.txt)
 for simulated-time checks and deployment limits. No upload.
+
+## ESP32-to-Uno outlet link
+
+The new `outlet-link` environment exists for both controllers. It sends physical
+outlet requests over UART with checksummed frames, acknowledgments, heartbeat
+expiry and independent Uno run limits. Only one outlet runs at a time: TEST is
+three seconds, ON at most 30. Dosing remains disabled and appliances unassigned.
+
+Run `./scripts/test-outlet-link.ps1` for host-only protocol, adapter and mapped
+GPIO tests. [Protocol, build commands and deployment limits](documentation/OUTLET-LINK.txt)
+explain the proposed wiring, voltage-interface check and Uno USB/UART ownership.
+Both diagnostic defaults are unchanged; `nodemcu-32s` has UART control disabled.
+This is a coordinated replacement for old GPIO mirroring, not a drop-in upgrade
+for either installed image. Nothing has been uploaded.
 
 ## Understanding and documenting the code
 
