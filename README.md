@@ -70,3 +70,7 @@ actual wiring, external input biasing, or relay active polarity.
 Manual relay test (compile only): `.\scripts\build-firmware.ps1 -Controller uno -Environment relay-test`
 This is a separate actuator-test image, not the default. See [manual test instructions](documentation/RELAY-TEST.txt).
 
+The local `relay-test` build now provides per-outlet manual control (`ARM`,
+`ON n`, `OFF n`, `TEST n`, `ALL OFF`, `STOP`, `STATUS`) with the confirmed map.
+It is built/tested but not uploaded. ON is limited to 30 seconds, TEST to three;
+only one outlet runs at a time. See the command reference for NC startup limits.

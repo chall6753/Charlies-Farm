@@ -2,141 +2,185 @@
 #include <string.h>
 
 namespace {
-constexpr uint8_t relayPins[] = {8, 9, 10, 11};
+struct Outlet {
+    uint8_t pin;
+    uint8_t onLevel;
+};
+// Physical outlet numbers 1..4, confirmed by user lamp tests on 2026-11-19.
+// All boards trigger LOW; outlet 2 uses a normally-closed mechanical contact.
+constexpr Outlet outlets[] = {{11, LOW}, {8, HIGH}, {10, LOW}, {9, LOW}};
+constexpr uint8_t outletCount = sizeof(outlets) / sizeof(outlets[0]);
 constexpr uint32_t armWindowMs = 30000;
-constexpr uint32_t pulseMs = 1000;
-bool configured = false;
+constexpr uint32_t onLimitMs = 30000;
+constexpr uint32_t testMs = 3000;
+bool commandedOn[outletCount] = {};
 bool armed = false;
-bool pulsing = false;
-uint8_t activeLevel = LOW;
-uint8_t pulsePin = 0;
+uint8_t activeOutlet = 0; // 1-based; zero means none
 uint32_t armedAt = 0;
-uint32_t pulseAt = 0;
+uint32_t activeAt = 0;
+uint32_t activeLimitMs = 0;
 char command[24] = {};
 uint8_t used = 0;
-bool overflow = false;
+bool invalidLine = false;
 
-void inactive() {
-    if (!configured) return;
-    for (uint8_t pin : relayPins) digitalWrite(pin, activeLevel == HIGH ? LOW : HIGH);
+uint8_t offLevel(const Outlet &outlet) {
+    return outlet.onLevel == HIGH ? LOW : HIGH;
 }
 
-void stop() {
-    inactive();
+void setOutlet(uint8_t index, bool on) {
+    commandedOn[index] = on;
+    digitalWrite(outlets[index].pin, on ? outlets[index].onLevel : offLevel(outlets[index]));
+}
+
+void allOff() {
+    for (uint8_t i = 0; i < outletCount; ++i) setOutlet(i, false);
     armed = false;
-    pulsing = false;
+    activeOutlet = 0;
+    activeLimitMs = 0;
 }
 
 void serviceTimers() {
     const uint32_t now = millis();
-    if (pulsing && static_cast<uint32_t>(now - pulseAt) >= pulseMs) {
-        stop();
-        Serial.println(F("Pulse ended; disarmed."));
+    if (activeOutlet && static_cast<uint32_t>(now - activeAt) >= activeLimitMs) {
+        allOff();
+        Serial.println(F("Run ended; all outlets commanded OFF; disarmed."));
     } else if (armed && static_cast<uint32_t>(now - armedAt) >= armWindowMs) {
-        stop();
-        Serial.println(F("Arm expired; disarmed."));
+        allOff();
+        Serial.println(F("Arm expired; all outlets commanded OFF; disarmed."));
     }
 }
 
+void status() {
+    Serial.println(F("COMMAND STATUS ONLY - no physical outlet feedback"));
+    Serial.println(activeOutlet ? F("RUNNING; arming consumed") : armed ? F("ARMED") : F("DISARMED"));
+    for (uint8_t i = 0; i < outletCount; ++i) {
+        Serial.print(F("Outlet "));
+        Serial.print(static_cast<uint8_t>(i + 1));
+        Serial.print(F(" D"));
+        Serial.print(outlets[i].pin);
+        Serial.print(F(" commanded "));
+        const uint8_t level = commandedOn[i] ? outlets[i].onLevel : offLevel(outlets[i]);
+        Serial.print(level == HIGH ? F("HIGH") : F("LOW"));
+        Serial.print(F(" / intended "));
+        Serial.println(commandedOn[i] ? F("ON") : F("OFF"));
+    }
+    if (activeOutlet) {
+        const uint32_t elapsed = static_cast<uint32_t>(millis() - activeAt);
+        Serial.print(F("Run remaining ms: "));
+        Serial.println(elapsed >= activeLimitMs ? 0UL : activeLimitMs - elapsed);
+    }
+    if (armed) {
+        const uint32_t elapsed = static_cast<uint32_t>(millis() - armedAt);
+        Serial.print(F("Arm remaining ms: "));
+        Serial.println(elapsed >= armWindowMs ? 0UL : armWindowMs - elapsed);
+    }
+}
+
+// Strict single outlet number, not a pin number; reject suffixes and extra spaces.
+uint8_t parseOutlet(const char *prefix) {
+    const size_t length = strlen(prefix);
+    if (strncmp(command, prefix, length) != 0) return 0;
+    if (command[length] < '1' || command[length] > '4' || command[length + 1] != '\0') return 0;
+    return static_cast<uint8_t>(command[length] - '0');
+}
+
 void execute() {
-    if (strcmp(command, "STOP") == 0) {
-        stop();
-        Serial.println(F("Stopped; disarmed."));
+    if (strcmp(command, "ALL OFF") == 0 || strcmp(command, "STOP") == 0) {
+        allOff();
+        Serial.println(F("All outlets commanded OFF; disarmed."));
         return;
     }
     if (strcmp(command, "STATUS") == 0) {
-        Serial.println(!configured ? F("UNCONFIGURED: D8-D11 INPUT") :
-                       activeLevel == HIGH ? F("POLARITY: ACTIVE_HIGH") : F("POLARITY: ACTIVE_LOW"));
-        Serial.println(pulsing ? F("PULSING") : armed ? F("ARMED") : F("DISARMED"));
+        status();
         return;
     }
-    if (pulsing) {
-        Serial.println(F("Busy; only STOP or STATUS accepted."));
+    const uint8_t off = parseOutlet("OFF ");
+    if (off) {
+        setOutlet(off - 1, false);
+        armed = false;
+        if (activeOutlet == off) {
+            activeOutlet = 0;
+            activeLimitMs = 0;
+        }
+        Serial.print(F("Outlet "));
+        Serial.print(off);
+        Serial.println(F(" commanded OFF; pending arm cancelled."));
         return;
     }
-    const bool high = strcmp(command, "ARM ACTIVE_HIGH") == 0;
-    const bool low = strcmp(command, "ARM ACTIVE_LOW") == 0;
-    if (high || low) {
-        const uint8_t requested = high ? HIGH : LOW;
-        if (configured && requested != activeLevel) {
-            stop();
-            Serial.println(F("Polarity locked until reset; disarmed."));
+    if (strcmp(command, "ARM") == 0) {
+        if (activeOutlet) {
+            Serial.println(F("Busy; stop the running outlet before arming."));
             return;
         }
-        activeLevel = requested;
-        configured = true;
-        // Preload the chosen inactive latch before enabling output drivers.
-        // Wrong polarity can energize ALL relays. Confirm it before arming.
-        inactive();
-        for (uint8_t pin : relayPins) pinMode(pin, OUTPUT);
         armed = true;
         armedAt = millis();
-        Serial.println(F("Armed 30s; one TEST allowed. STOP cancels."));
+        Serial.println(F("Armed 30s for one ON or TEST; outlet numbers 1-4."));
         return;
     }
-    uint8_t requestedPin = 0;
-    if (strcmp(command, "TEST 8") == 0) requestedPin = 8;
-    else if (strcmp(command, "TEST 9") == 0) requestedPin = 9;
-    else if (strcmp(command, "TEST 10") == 0) requestedPin = 10;
-    else if (strcmp(command, "TEST 11") == 0) requestedPin = 11;
-    if (requestedPin != 0) {
-        if (!armed) {
-            Serial.println(F("Rejected: arm first."));
+    const uint8_t on = parseOutlet("ON ");
+    const uint8_t test = parseOutlet("TEST ");
+    if (on || test) {
+        if (activeOutlet) {
+            Serial.println(F("Busy; use OFF, ALL OFF or STOP. No run queued or extended."));
             return;
         }
-        inactive();
-        armed = false; // one-shot authorization consumed immediately
-        pulsePin = requestedPin;
-        pulseAt = millis();
-        pulsing = true;
-        digitalWrite(pulsePin, activeLevel);
-        Serial.print(F("Pulse D"));
-        Serial.print(pulsePin);
-        Serial.println(F(" ~1000ms; then inactive/disarmed."));
+        if (!armed) {
+            Serial.println(F("Rejected: ARM first. No output change."));
+            return;
+        }
+        allOff(); // consume arm and ensure other outlets are commanded OFF
+        activeOutlet = on ? on : test;
+        activeLimitMs = on ? onLimitMs : testMs;
+        activeAt = millis();
+        setOutlet(activeOutlet - 1, true);
+        Serial.print(F("Outlet "));
+        Serial.print(activeOutlet);
+        Serial.print(F(" commanded ON for up to "));
+        Serial.print(activeLimitMs);
+        Serial.println(F(" ms; then all OFF. No physical feedback."));
         return;
     }
-    // Malformed commands fail closed once a polarity has been configured.
-    stop();
-    Serial.println(F("Invalid command; disarmed."));
+    // Old ARM ACTIVE_* / TEST pin commands are deliberately not supported.
+    allOff();
+    Serial.println(F("Invalid command; all outlets commanded OFF; disarmed."));
 }
 } // namespace
 
 void setup() {
-    for (uint8_t pin : relayPins) pinMode(pin, INPUT);
-    for (uint8_t pin = 4; pin <= 7; ++pin) pinMode(pin, INPUT);
-    configured = armed = pulsing = false;
     used = 0;
-    overflow = false;
+    invalidLine = false;
+    allOff(); // preload every OFF latch before enabling any output driver
+    for (const Outlet &outlet : outlets) pinMode(outlet.pin, OUTPUT);
+    for (uint8_t pin = 4; pin <= 7; ++pin) pinMode(pin, INPUT);
     Serial.begin(115200);
-    Serial.println(F("UNO MANUAL RELAY TEST - DISARMED"));
-    Serial.println(F("Unknown polarity! Wrong ARM can energize all relays."));
-    Serial.println(F("ARM ACTIVE_HIGH | ARM ACTIVE_LOW (verify first)"));
-    Serial.println(F("TEST 8 | TEST 9 | TEST 10 | TEST 11 | STOP | STATUS"));
+    Serial.println(F("UNO OUTLET CONTROL v2 - ALL OFF COMMANDED - DISARMED"));
+    Serial.println(F("ARM | ON n | OFF n | TEST n | ALL OFF | STOP | STATUS (n=1..4)"));
+    Serial.println(F("TEST=3s; ON limit=30s; one outlet at a time; command state only."));
+    Serial.println(F("Outlet 2 uses NC: reset/power loss can energize it. OFF is not isolation."));
 }
 
 void loop() {
     serviceTimers();
-    // Bounded serial work prevents sustained input from starving pulse timing.
-    // No blocking readString/readBytes, delay, input mirroring, or test sequence.
+    // Bounded input work keeps run deadlines serviced, even without a newline.
     for (uint8_t count = 0; count < 32 && Serial.available() > 0; ++count) {
         const char c = static_cast<char>(Serial.read());
         if (c == '\r' || c == '\n') {
-            if (overflow) {
-                stop();
-                Serial.println(F("Line too long; disarmed."));
+            if (invalidLine) {
+                allOff();
+                Serial.println(F("Invalid serial line; all outlets commanded OFF; disarmed."));
             } else if (used > 0) {
                 command[used] = '\0';
                 execute();
             }
             used = 0;
-            overflow = false;
-            break; // at most one completed line per loop
+            invalidLine = false;
+            break;
         }
-        if (overflow) continue;
+        if (invalidLine) continue;
         if (c < 32 || c > 126 || used >= sizeof(command) - 1) {
-            overflow = true; // discard whole line, including any valid suffix
+            invalidLine = true;
             used = 0;
-            stop();
+            allOff();
         } else {
             command[used++] = c;
         }

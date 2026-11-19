@@ -175,3 +175,25 @@ documentation-only commit.
 Guide and SVG maps now distinguish confirmed control paths from partly traced
 power distribution. Appliance assignments, load ratings, protection and startup
 behavior remain pending. No hardware commands or upload for this docs update.
+
+LOCAL PER-OUTLET CONTROL v2 — November 19, 2026 — NOT UPLOADED
+Documentation checkpoint: 556bf05 (documentation and diagrams only).
+Updated only the explicit Uno relay-test implementation; original sketch and
+input diagnostic remain separate. Commands now address outlets 1-4, with
+confirmed mapping 1=D11 LOW-on, 2=D8 HIGH-on, 3=D10 LOW-on, 4=D9 LOW-on.
+Startup preloads all OFF latches before enabling outputs. NC outlet 2 still
+requires coil power to stay OFF; reset/bootloader and physical faults are not
+covered by a firmware guarantee. One outlet at a time, ARM for each ON/TEST.
+TEST=3s; ON=30s maximum. OFF / ALL OFF / STOP need no arming. STATUS reports
+commanded levels, intended states and remaining time, not measured load state.
+Host acceptance checks PASS with g++ -std=c++17 -Wall -Wextra -Werror:
+  independent outlet map; ON/TEST for every outlet; startup latch order;
+  status without writes; exact timing boundaries; OFF and unrelated OFF;
+  STOP/ALL OFF; arm expiry; busy/no renewal; no restoration after reset;
+  corrupt/oversized/partial lines; old-protocol rejection; timer rollover.
+PlatformIO Uno builds PASS (atmelavr 5.1.0, Arduino AVR 5.2.0):
+  relay-test: RAM 278/2048 bytes; flash 4682/32256 bytes.
+  diagnostic: RAM 220/2048 bytes; flash 2910/32256 bytes.
+  uno: RAM 196/2048 bytes; flash 2336/32256 bytes.
+No upload, serial connection, device command, or push in this task.
+Firmware and associated v2 documentation are committed separately from the documentation checkpoint; this revision remains not uploaded.
