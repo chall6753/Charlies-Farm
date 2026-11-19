@@ -25,24 +25,32 @@ ESP32 — PURE LOGIC FIRST
     Hardware boundary: only pH/EC/RTD addresses receive fixed read commands.
     Request success is passed to receiveReading(); failed requests cannot reuse
     an old response. Conversion waits are controlled by the caller.
+  firmware/esp32/include/controller_schedule.h
+    Pure sensor state machine, periodic/network schedules and freshness rules.
+    poll(now) returns one sensor action; complete(action, nowAfterIo) starts
+    the next conversion wait. Missed periods coalesce; stale cycles abort.
+    Legacy relay levels and strict response parsing are separate pure functions.
   firmware/esp32/src/main.cpp (explicit nodemcu-32s build)
-    setup: buses, libraries, legacy networking and relay-pin setup.
-    loop: run the three-step sequencer.
-    step1: clear snapshot; legacy HTTP/relay scheduling; request pH and RTD.
-    step2: receive pH/RTD; request compensated EC only with valid temperature.
-    step3: receive EC; evaluate/log preview; post only valid telemetry; delay.
-    Dosing commands are absent. Legacy relay writes, HTTP/RTC handling and the
-    five-minute blocking delay remain. Do not mistake this for diagnostics.
+    setup: preload legacy GPIO levels, initialize bus, allocate queues/worker.
+    loop: consume remote update; service sensors, RTC/outputs and telemetry.
+    networkTask: Wi-Fi/HTTP only, isolated by two capacity-one value queues.
+    Five-second sensor cycles and five-minute publication run independently.
+    No long startup/RTC/network wait or pump commands in the control loop.
+    Short driver calls remain synchronous. This still writes legacy relay GPIOs;
+    it is not the diagnostic image or integrated Uno per-outlet controller.
+    Read CONTROL-LOOP.txt for timing, failure behavior and test limitations.
   firmware/esp32/src/diagnostic.cpp (DEFAULT diagnostic build)
     Separate entry point: inventory -> identity -> sensor reading -> repeat.
     Includes clock and air reporting, no relay writes or network operations.
     diagnostic_parse.h provides its pure identity/numeric parsing helpers.
 
 ESP32 TESTS
-  scripts/test-esp32-logic.ps1 compiles/runs three host-only executables.
+  scripts/test-esp32-logic.ps1 compiles/runs four host-only executables.
   diagnostic_parse_test.cpp checks identity and numeric parsing.
   dosing_decisions_test.cpp supplies simulated values, failures and timestamps.
   water_sensor_io_test.cpp supplies fake Wire replies and inspects bus requests.
+  controller_schedule_test.cpp advances virtual time through conversions,
+    retries, expiry, clock schedules and an 11-minute run without sleeping.
   test/host/Wire.h is selected only by the host compiler include path. It does
   not model real I2C timing or electrical failure. See SENSOR-LOGIC.txt for
   examples, thresholds, freshness rules and work still required before dosing.
@@ -76,7 +84,8 @@ LEGACY WEB — REFERENCE, NOT THE FUTURE GO/REACT APP
   post-esp-data.php: POST -> sensor_data insert; legacy validation/SQL limitations.
   index.php: renders latest 100 rows; browser refreshes every 300 seconds.
   relay_toggle.php -> Update_Relay_DB.php: UI GET -> relays database update.
-  GetData.php: POST -> concatenated id/status rows -> ESP32 positional parser.
+  GetData.php: POST -> concatenated id/status rows -> ESP32 strict ID parser.
+  The controller still uses legacy fan ID 3; the UI role mismatch is unresolved.
   This path changes stored intent, not immediate or acknowledged outlet state.
   style.css controls appearance; index.js and practice-php-forms.php are old
   experiments, not the control path. Source comments identify known weaknesses;

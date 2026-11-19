@@ -66,7 +66,7 @@ From the repository root:
   .\scripts\test-esp32-logic.ps1
 Optional compiler override:
   .\scripts\test-esp32-logic.ps1 -Compiler C:\msys64\ucrt64\bin\g++.exe
-The runner compiles three C++17 executables with -Wall -Wextra -Werror into
+The runner compiles four C++17 executables with -Wall -Wextra -Werror into
 ignored firmware/esp32/.pio/host-tests/, then executes them locally:
   diagnostic_parse_test: existing diagnostic parser regression checks.
   dosing_decisions_test: simulated success/failure/boundaries/staleness,
@@ -74,6 +74,8 @@ ignored firmware/esp32/.pio/host-tests/, then executes them locally:
     Prints illustrative scenarios; every row explicitly says DOSING DISABLED.
   water_sensor_io_test: fake Wire transport checks only sensor-address payloads,
     compensation syntax, malformed replies and no reads after failed requests.
+  controller_schedule_test: simulated conversion deadlines, cycle timeout,
+    retry/recovery, freshness, rollover and independent sensor/network timing.
 No serial port, hardware, Wi-Fi, remote server or upload tool is used by tests.
 
 ESP32 compile-only checks:
@@ -83,7 +85,9 @@ ESP32 compile-only checks:
 SCOPE LIMITS
 Default diagnostic remains sensor-only and unchanged. The explicit nodemcu-32s
 controller is NOT a hardware-safe diagnostic image: its legacy GPIO relay
-control, Wi-Fi/HTTP behavior, RTC handling and five-minute blocking delay
-remain. It is no longer a verbatim original dosing implementation; historical
+control remains. The five-minute delay and startup/RTC waits have since been
+replaced with independent schedules and an isolated network task. See
+CONTROL-LOOP.txt for timing, fallback levels and remaining synchronous calls.
+It is no longer a verbatim original dosing implementation; historical
 source snapshots and Git preserve the old version. Neither ESP32 image has
 been uploaded in this task. Uno firmware and hardware state are untouched.

@@ -1,0 +1,108 @@
+ESP32 SCHEDULED CONTROL LOOP
+November 19, 2026 — LOCAL IMPLEMENTATION; NOT UPLOADED
+
+PURPOSE AND OWNERSHIP
+The explicit nodemcu-32s controller replaces Sequencer3 and delay(300000)
+with a cooperative acquisition state machine. Default diagnostics are unchanged.
+loop() owns the I2C bus, samples, preview decisions, RTC and legacy relay GPIOs.
+networkTask() owns Wi-Fi and all synchronous HTTP requests. Neither task waits
+for the other: two capacity-one FreeRTOS queues copy fixed-size value objects.
+No shared mutable sensor snapshots or Arduino String objects cross tasks.
+Queue/task allocation failure leaves local sampling running without networking.
+
+Reading order:
+  include/controller_schedule.h — portable scheduling and freshness policy.
+  src/main.cpp — hardware adapters and queue/task ownership.
+  test/controller_schedule_test.cpp — executable simulated-time examples.
+  SENSOR-LOGIC.txt — reading validation and preview-only dosing rules.
+
+TIMING (MONOTONIC MILLISECONDS, NOT RTC WALL TIME)
+  Water sampling: first loop, then a new cycle every 5,000 ms when idle.
+  Phase 1: clear snapshot, request RTD and pH.
+  Phase 2: at least 1,000 ms AFTER requests finish, receive RTD/pH;
+           request compensated EC only when temperature is valid.
+  Phase 3: at least 1,000 ms AFTER phase 2 finishes, receive EC;
+           collect air data, evaluate and log previews.
+  Cycle timeout: 8,000 ms since phase 1 finished. On the next loop, discard
+                 incomplete data instead of completing an overdue cycle.
+  RTC and legacy GPIO levels: service every 1,000 ms.
+  Missing RTC / failed air initialization: retry every 30,000 ms.
+  Wi-Fi connection attempts: at most every 30,000 ms while disconnected.
+  Remote relay fetch: immediately on connection, then every 30,000 ms.
+  Telemetry: first completed snapshot opportunity, then every 300,000 ms.
+
+The five-minute publication schedule is independent of five-second sampling.
+Invalid samples skip that publication opportunity; no old sample is substituted.
+Offline or expired queued telemetry is dropped; the next scheduled opportunity
+uses a new snapshot. There is no immediate upload-on-reconnect or retry backlog.
+A response with uncertain delivery is not retried automatically.
+
+Periodic deadlines coalesce missed work; they never replay all missed periods.
+Only one sensor transition is performed per loop. Conversion deadlines use time
+AFTER actual request traffic, so bus latency cannot shorten a conversion wait.
+Unsigned elapsed-time subtraction supports millis() rollover. Poll frequently;
+timestamps are from one boot only, not persisted across reboot or a full wrap.
+The 8-second timeout is detected between driver calls; it cannot interrupt one.
+
+WHAT CAN STILL TAKE TIME
+No sensor conversion or network connection is awaited with a long loop delay.
+loop() retains delay(1) solely to yield to the RTOS. The pinned HTU21DF driver
+still waits 50 ms per temperature/humidity read and 15 ms on reset. I2C has a
+50 ms transaction timeout; an operation may contain multiple transactions.
+RTC operations and serial logging remain synchronous. This is not hard real time.
+Wire initialization failure leaves samples invalid until restart.
+
+HTTPClient uses 1,000 ms connect / 1,500 ms read timeouts in the network worker.
+DNS/TLS or library behavior can exceed these limits; isolating HTTP keeps those
+waits out of loop(). The worker yields 20 ms between iterations. Runtime task
+stack/heap usage, watchdog behavior and actual timing require ESP32 bench tests.
+The 8,192-byte worker stack and queues use heap, beyond the reported static RAM.
+Blank credentials exit the worker before Wi-Fi initialization; retained SDK
+credentials must not unexpectedly start networking. No endpoint was contacted.
+
+REMOTE DATA AND OUTPUT FALLBACKS
+Remote state expires 60,000 ms after its request began. Starting age at request
+time prevents a slow response renewing old intent. Disconnect/error/malformed
+response invalidates remote state; a stalled worker cannot stop local expiry.
+GPIO12 and GPIO26 fall back to LOW at the next one-second service tick.
+Queued telemetry is checked before HTTP begins and discarded when its oldest
+sample exceeds 10,000 ms. This does not guarantee freshness at server arrival.
+
+The legacy relay parser now requires exactly four unique id/status records,
+IDs 1..4, states 0/1, and a declared HTTP body length of 48 bytes. Unknown-length,
+chunked, oversized or malformed responses are rejected. Compatibility with the
+historical host has not been tested. Records may arrive in any order.
+ID 1 controls the legacy pump signal; ID 3 preserves the old third-row fan
+interpretation. The web UI's conflicting role assignment is STILL unresolved.
+These IDs are not physical outlet numbers or the Uno per-outlet protocol.
+
+GPIO14 and GPIO27 preserve the legacy HIGH schedule, 07:00 through 21:59 on
+the RTC. A missing RTC, lost-power flag or invalid date selects LOW instead
+of halting the controller. No clock setting, timezone handling or thermostat
+has been introduced. GPIO27 still shares the light schedule despite its label.
+Startup preloads all four ESP32 GPIO latches LOW before enabling outputs.
+LOW is an electrical fallback, NOT a verified all-outlets-OFF state. The new
+Uno per-outlet manual image is separate; ESP32-to-Uno integration is pending.
+
+DOSING IS STILL DISABLED
+static_assert checks dosingEnabled=false. The controller has no pump executor,
+pump objects, dosing command path or dose volumes. Faster sampling only creates
+more preview observations. EC units remain unconfirmed; nutrient previews stay
+inhibited by default. Legacy telemetry pump-request flags remain constant zero.
+
+VERIFICATION WITHOUT HARDWARE
+  .\scripts\test-esp32-logic.ps1
+  .\scripts\build-firmware.ps1 -Environment nodemcu-32s
+  .\scripts\build-firmware.ps1
+
+Four host suites cover parsers, sensor validation/decisions, restricted I2C
+commands and scheduling. Timing checks cover exact conversion/timeout boundaries,
+request latency, recovery in both waiting phases, rollover, coalescing, network
+retry/reconnection, response validation, remote/telemetry expiry and clock bounds.
+An 11-minute virtual run completes 132 acquisitions, 661 clock service ticks
+and 3 publication opportunities while network polling is withheld for ten
+minutes and RTC validity is false. Alternating valid/missing samples remain
+preview-only. These test production portable functions, not FreeRTOS execution,
+HTTPClient transport, real driver timing, calibration or physical contact state.
+The firmware build checks integration with the pinned ESP32/Arduino libraries.
+No serial port, upload, push or hardware actuation is part of these checks.

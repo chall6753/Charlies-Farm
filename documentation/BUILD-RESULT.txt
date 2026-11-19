@@ -227,3 +227,31 @@ purpose/contracts/invariant notes in 28 project-owned source/script files.
 Executable tokens were unchanged by the commenting pass. ESP32 host suites
 and both Uno host suites passed afterward. Frozen source snapshots and
 third-party libraries were not edited. Dosing remains disabled.
+
+ESP32 SCHEDULED CONTROL LOOP — November 19, 2026
+Local checkpoint: control-loop changes, tests and documentation committed together; no push or upload.
+Replaced Sequencer3 / five-minute delay with portable acquisition timing and
+independent RTC/relay and publication schedules. Wi-Fi/HTTP run in a separate
+FreeRTOS task with capacity-one copy queues and best-effort request timeouts.
+Missing RTC/network no longer halt local sampling. Short HTU/I2C calls remain
+synchronous. Default diagnostic source and Uno firmware are unchanged.
+Dosing remains disabled; there are no chemical pump objects or commands.
+
+Host checks PASS: scripts/test-esp32-logic.ps1, C++17 -Wall -Wextra -Werror.
+All four suites passed, including new simulated conversion/timeout boundaries,
+recovery, rollover, network retries, strict remote parsing, expiry and clock
+schedule boundaries. Eleven simulated minutes: 132 completed sensor cycles,
+661 clock ticks, three telemetry opportunities; missing RTC and ten minutes
+without worker polling do not stop portable local schedules. No real sleeps,
+network calls or hardware access. Tests do not emulate FreeRTOS/HTTPClient.
+
+Final PlatformIO builds PASS, espressif32@6.12.0:
+  nodemcu-32s: RAM 22,024 / 327,680; flash 320,037 / 1,310,720 bytes.
+  diagnostic: RAM 21,936 / 327,680; flash 303,309 / 1,310,720 bytes.
+Blank credentials exit the worker before Wi-Fi initialization; optimization
+removes unused networking code from this default binary. The network-linked
+version also built during implementation (RAM 47,316; flash 952,233 bytes),
+before adding that guard. Runtime worker/queue heap costs are not static RAM.
+Verification used no serial port, live endpoint, device command, upload or push.
+See CONTROL-LOOP.txt for architecture, changes in fallback behavior and pending
+hardware timing, endpoint compatibility and ESP32-to-Uno integration checks.

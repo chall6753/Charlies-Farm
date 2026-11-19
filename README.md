@@ -25,8 +25,8 @@ defaults to the sensor-only `diagnostic` build. It does not upload firmware or o
 [build instructions](documentation/BUILDING.txt) for setup or a standard
 PlatformIO command. To use the PlatformIO IDE, open `firmware/esp32/` or `firmware/arduino-uno/` as the project.
 Generated diagnostic output is in `firmware/esp32/.pio/build/diagnostic/` and is ignored by Git.
-The original controller remains available via `-Environment nodemcu-32s`;
-its automatic dosing logic is unchanged. See [diagnostic instructions](documentation/DIAGNOSTICS.txt)
+The refactored controller is available via `-Environment nodemcu-32s`;
+dosing is disabled and pump commands are removed. See [diagnostic instructions](documentation/DIAGNOSTICS.txt)
 before any future hardware test: relay inputs do not guarantee physical shutdown.
 
 ## Documentation
@@ -82,7 +82,11 @@ preview tests (optional `-Compiler <g++ path>`). See
 [sensor logic and limitations](documentation/SENSOR-LOGIC.txt).
 The explicit `nodemcu-32s` controller now uses pure decision modules and has no
 pump command path. Dosing stays disabled; default diagnostics remain unchanged.
-Legacy relay/network behavior in `nodemcu-32s` is still present. No upload.
+The controller uses five-second sensor cycles, one-second RTC/output service
+and five-minute telemetry scheduling. HTTP runs in an isolated task; short
+sensor-driver calls remain synchronous. Legacy relay roles still apply.
+See [control-loop timing and failure behavior](documentation/CONTROL-LOOP.txt)
+for simulated-time checks and deployment limits. No upload.
 
 ## Understanding and documenting the code
 
