@@ -145,3 +145,15 @@ Next hardware-free work can add durable telemetry/event storage and richer
 scenario replay. Actual controller integration still needs verified serial
 wiring/voltage levels, coordinated firmware and supervised commissioning.
 The simulator, dashboard, API contract and documentation form one local Git checkpoint. No push, firmware upload or deployment is part of this change.
+
+## Simulated climate decisions
+
+The Fan and heater decisions panel shows demand and the quality of the inputs.
+Choose Cold water, Hot air, Missing air temperature, Stale humidity, Missing
+water temperature, or Stale water temperature in the Simulation lab. Missing
+or stale water temperature clears heat demand. The fan uses air temperature
+and humidity independently. Freeze sensor readings makes all inputs stale.
+
+The state API reports climate demand separately from outlet state. The Go
+policy mirrors the example thresholds in the ESP32 climate_rules.h and uses
+the same 10-second freshness limit. Climate demand does not command an outlet.

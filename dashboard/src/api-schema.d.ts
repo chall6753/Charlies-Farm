@@ -183,11 +183,19 @@ export interface components {
         };
         Scenario: {
             /** @enum {string} */
-            id: "normal" | "sensor_missing" | "sensor_stale" | "lost_ack" | "link_loss" | "controller_reset";
+            id: "normal" | "sensor_missing" | "sensor_stale" | "climate_cold" | "climate_missing_water" | "climate_stale_water" | "climate_hot" | "climate_missing_air" | "climate_stale_humidity" | "lost_ack" | "link_loss" | "controller_reset";
             name: string;
             description: string;
         };
+        /** @description Simulated demand only. Never issues outlet commands. */
+        ClimateDemand: {
+            heater: boolean;
+            fan: boolean;
+            fanForTemperature: boolean;
+            fanForHumidity: boolean;
+        };
         Snapshot: {
+            climate: components["schemas"]["ClimateDemand"];
             /** @constant */
             mode: "simulation";
             /** @constant */
@@ -199,7 +207,7 @@ export interface components {
             dosing: components["schemas"]["Dosing"];
             link: components["schemas"]["Link"];
             /** @enum {string} */
-            scenario: "normal" | "sensor_missing" | "sensor_stale" | "lost_ack" | "link_loss" | "controller_reset";
+            scenario: "normal" | "sensor_missing" | "sensor_stale" | "climate_cold" | "climate_missing_water" | "climate_stale_water" | "climate_hot" | "climate_missing_air" | "climate_stale_humidity" | "lost_ack" | "link_loss" | "controller_reset";
             scenarios: components["schemas"]["Scenario"][];
             readings: components["schemas"]["Reading"][];
             history: components["schemas"]["Point"][];
@@ -226,7 +234,7 @@ export interface components {
         };
         ScenarioRequest: {
             /** @enum {string} */
-            id: "normal" | "sensor_missing" | "sensor_stale" | "lost_ack" | "link_loss" | "controller_reset";
+            id: "normal" | "sensor_missing" | "sensor_stale" | "climate_cold" | "climate_missing_water" | "climate_stale_water" | "climate_hot" | "climate_missing_air" | "climate_stale_humidity" | "lost_ack" | "link_loss" | "controller_reset";
         };
         Empty: Record<string, never>;
         OK: {

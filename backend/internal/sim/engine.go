@@ -31,6 +31,8 @@ type Engine struct {
 	instance                            string
 	revision, eventID                   uint64
 	now, lastSample                     time.Time
+	climate                             ClimateDemand
+	climateFaultAt                      time.Time
 	scenario, state                     string
 	requested, acknowledged, uno        int // physical outlet number, zero means none
 	ackKnown, unoSession                bool
@@ -63,6 +65,7 @@ func (e *Engine) event(at time.Time, level, kind, message string) {
 func (e *Engine) reset(now time.Time) {
 	e.now = now
 	e.scenario = "normal"
+	e.climate = ClimateDemand{}
 	e.state = "disconnected"
 	e.requested = 0
 	e.acknowledged = 0
@@ -99,6 +102,16 @@ func rounded(v float64) *float64 { x := math.Round(v*100) / 100; return &x }
 func (e *Engine) sample(at time.Time) {
 	phase := float64(at.UnixMilli()%120000) / 120000 * math.Pi * 2
 	values := []*float64{rounded(6.02 + .13*math.Sin(phase)), rounded(1420 + 55*math.Sin(phase+.8)), rounded(21.6 + .35*math.Sin(phase+1.1)), rounded(24.1 + .6*math.Sin(phase+.4)), rounded(62 + 2.5*math.Sin(phase+2))}
+	switch e.scenario {
+	case "climate_cold", "climate_stale_humidity":
+		values[2], values[4] = rounded(17), rounded(50)
+	case "climate_missing_water":
+		values[2], values[3] = nil, rounded(28)
+	case "climate_stale_water", "climate_hot":
+		values[3], values[4] = rounded(28), rounded(50)
+	case "climate_missing_air":
+		values[3], values[4] = nil, rounded(80)
+	}
 	ids := []string{"ph", "ec", "water", "air", "humidity"}
 	names := []string{"pH", "Conductivity", "Water temperature", "Air temperature", "Humidity"}
 	units := []string{"pH", "µS/cm", "°C", "°C", "%"}
@@ -112,6 +125,22 @@ func (e *Engine) sample(at time.Time) {
 		e.readings[0].SampledAt = nil
 		e.readings[0].Quality = "missing"
 		values[0] = nil
+	}
+	for _, i := range []int{2, 3} {
+		if values[i] == nil {
+			e.readings[i].Quality, e.readings[i].SampledAt = "missing", nil
+		}
+	}
+	if e.scenario == "climate_stale_water" {
+		stamp := e.climateFaultAt
+		e.readings[2].Value, e.readings[2].SampledAt = rounded(17), &stamp
+		values[2] = nil
+	}
+	if e.scenario == "climate_stale_humidity" {
+		// Inject an old reading on entry, then keep its timestamp fixed.
+		stamp := e.climateFaultAt
+		e.readings[4].Value, e.readings[4].SampledAt = rounded(80), &stamp
+		values[4] = nil // No fresh humidity sample for the chart.
 	}
 	e.history = append(e.history, Point{at, values[0], values[1], values[2], values[3], values[4]})
 	if len(e.history) > 60 {
@@ -164,6 +193,7 @@ func (e *Engine) advance(now time.Time) {
 	if e.scenario != "sensor_stale" && now.Sub(e.lastSample) >= 2*time.Second {
 		e.sample(now)
 	}
+	e.updateClimate(now)
 	if e.unoSession && now.Sub(e.contactAt) >= lease {
 		e.uno = 0
 		e.unoSession = false
@@ -215,7 +245,7 @@ func (e *Engine) View(now time.Time) Snapshot {
 	defer e.mu.Unlock()
 	e.advance(now)
 	now = e.now
-	s := Snapshot{Mode: "simulation", HardwareConnected: false, InstanceID: e.instance, Revision: e.revision, ServerNow: now,
+	s := Snapshot{Climate: e.climate, Mode: "simulation", HardwareConnected: false, InstanceID: e.instance, Revision: e.revision, ServerNow: now,
 		Dosing:   Dosing{false, "Dosing is disabled. This simulator has no chemical dosing or hardware interface."},
 		Link:     Link{State: e.state, AwaitingAck: e.pending != nil, AckKnown: e.ackKnown, AckTimeoutMs: 500, WatchdogMs: 1500},
 		Scenario: e.scenario, Scenarios: append([]Scenario(nil), scenarios...), Readings: append([]Reading(nil), e.readings...),
@@ -353,6 +383,7 @@ func (e *Engine) Scenario(id string, now time.Time) *Error {
 		return &Error{"invalid_scenario", "Unknown simulation scenario.", 400}
 	}
 	e.scenario = id
+	e.climateFaultAt = now.Add(-15 * time.Second)
 	if id == "sensor_stale" {
 		stamp := now.Add(-15 * time.Second)
 		for i := range e.readings {
@@ -363,6 +394,7 @@ func (e *Engine) Scenario(id string, now time.Time) *Error {
 	} else {
 		e.sample(now)
 	}
+	e.updateClimate(now)
 	if id == "controller_reset" {
 		e.uno = 0
 		e.unoSession = false

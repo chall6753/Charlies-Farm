@@ -151,6 +151,25 @@ export default function App() {
             </section>
           </div>
 
+          <section className="panel" aria-labelledby="climate-title">
+            <div className="panel-heading"><div><h2 id="climate-title">Fan and heater decisions</h2>
+              <p className="subtitle">Simulated demand only. Outlet controls are independent.</p></div></div>
+            <div className="outlet-grid">
+              <article className="outlet-card" aria-label="Heater decision">
+                <h3>Water heater</h3><strong>{snapshot.climate.heater ? 'Heat requested' : 'Heat off'}</strong>
+                <p>Water temperature: {snapshot.readings.find(r => r.id === 'water')?.quality}</p>
+                <p>Requests heat at or below 18 °C, clears at 20 °C.</p>
+              </article>
+              <article className="outlet-card" aria-label="Fan decision">
+                <h3>Fan</h3><strong>{snapshot.climate.fan ? 'Fan requested' : 'Fan off'}</strong>
+                <p>Temperature demand: {snapshot.climate.fanForTemperature ? 'on' : 'off'} · Humidity demand: {snapshot.climate.fanForHumidity ? 'on' : 'off'}</p>
+                <p>Humidity: {snapshot.readings.find(r => r.id === 'humidity')?.quality}</p>
+                <p>Requests fan at 26 °C or 75% RH, clears each demand at 24 °C or 65% RH respectively.</p>
+              </article>
+            </div>
+            <p className="panel-note">Between thresholds each demand holds its previous state. Missing or stale readings clear the associated demand.</p>
+          </section>
+
           <section className="panel outlet-panel" id="outlets"><div className="panel-heading"><div><p className="eyebrow">ESP32 → UNO · SIMULATED</p><h2>Outlet controls</h2><p className="subtitle">Confirmed wiring map. Appliance assignments are still unset.</p></div><div className="control-actions"><span className={`tag ${snapshot.link.state === 'fault' ? 'amber' : snapshot.link.state === 'ready' || snapshot.link.state === 'running' ? 'green' : 'neutral'}`}>{snapshot.link.awaitingAck ? 'Awaiting ACK' : snapshot.link.state}</span><button className="button primary" disabled={!canConnect} onClick={() => void command('connect')}><Icon name="plug" size={17} />Connect simulation</button><button className="button stop" disabled={!healthy || stopping} onClick={() => void command('stop')}><Icon name="stop" size={16} />Stop all</button></div></div>
             <div className="outlet-grid">{snapshot.outlets.map(o => <article className={`outlet-card ${o.controllerCommanded ? 'active' : ''}`} key={o.id} aria-label={`Outlet ${o.id}`}>
               <div className="outlet-title"><span className="outlet-number"><Icon name="plug" /></span><h3>Outlet {o.id}</h3><span className={`tag ${o.controllerCommanded ? 'green' : 'neutral'}`}>{o.controllerCommanded ? 'ON · model' : 'OFF · model'}</span></div>

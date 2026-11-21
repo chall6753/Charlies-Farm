@@ -59,19 +59,20 @@ type Scenario struct {
 	Description string `json:"description"`
 }
 type Snapshot struct {
-	Mode              string     `json:"mode"`
-	HardwareConnected bool       `json:"hardwareConnected"`
-	InstanceID        string     `json:"instanceId"`
-	Revision          uint64     `json:"revision"`
-	ServerNow         time.Time  `json:"serverNow"`
-	Dosing            Dosing     `json:"dosing"`
-	Link              Link       `json:"link"`
-	Scenario          string     `json:"scenario"`
-	Scenarios         []Scenario `json:"scenarios"`
-	Readings          []Reading  `json:"readings"`
-	History           []Point    `json:"history"`
-	Outlets           []Outlet   `json:"outlets"`
-	Events            []Event    `json:"events"`
+	Climate           ClimateDemand `json:"climate"`
+	Mode              string        `json:"mode"`
+	HardwareConnected bool          `json:"hardwareConnected"`
+	InstanceID        string        `json:"instanceId"`
+	Revision          uint64        `json:"revision"`
+	ServerNow         time.Time     `json:"serverNow"`
+	Dosing            Dosing        `json:"dosing"`
+	Link              Link          `json:"link"`
+	Scenario          string        `json:"scenario"`
+	Scenarios         []Scenario    `json:"scenarios"`
+	Readings          []Reading     `json:"readings"`
+	History           []Point       `json:"history"`
+	Outlets           []Outlet      `json:"outlets"`
+	Events            []Event       `json:"events"`
 }
 type Command struct {
 	RequestID string `json:"requestId"`
@@ -94,6 +95,13 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 var scenarios = []Scenario{
+	{"climate_missing_water", "Missing water temperature", "Heat demand clears. Fresh hot air still requests the fan."},
+	{"climate_stale_water", "Stale water temperature", "An old 17 °C water reading cannot request heat. Fresh hot air still requests the fan."},
+	{"climate_cold", "Cold water", "Fresh 17 °C water requests heat."},
+	{"climate_hot", "Hot air", "Fresh 28 °C air requests the fan."},
+	{"climate_missing_air", "Missing air temperature", "Air temperature demand clears. Fresh 80% humidity still requests the fan."},
+	{"climate_stale_humidity", "Stale humidity", "An old 80% reading cannot request the fan. Fresh 17 °C water can request heat."},
+
 	{"normal", "Healthy readings", "Synthetic sensor readings and a responsive simulated controller."},
 	{"sensor_missing", "Disconnect pH sensor", "The latest pH attempt is missing; no previous value is substituted."},
 	{"sensor_stale", "Freeze sensor readings", "All readings are older than ten seconds. Their ages keep increasing."},

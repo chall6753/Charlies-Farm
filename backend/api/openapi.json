@@ -688,6 +688,12 @@
               "normal",
               "sensor_missing",
               "sensor_stale",
+              "climate_cold",
+              "climate_missing_water",
+              "climate_stale_water",
+              "climate_hot",
+              "climate_missing_air",
+              "climate_stale_humidity",
               "lost_ack",
               "link_loss",
               "controller_reset"
@@ -706,10 +712,12 @@
           "description"
         ]
       },
+      "ClimateDemand": {"type": "object", "additionalProperties": false, "required": ["heater", "fan", "fanForTemperature", "fanForHumidity"], "properties": {"heater": {"type": "boolean"}, "fan": {"type": "boolean"}, "fanForTemperature": {"type": "boolean"}, "fanForHumidity": {"type": "boolean"}}, "description": "Simulated demand only. Never issues outlet commands."},
       "Snapshot": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "climate": { "$ref": "#/components/schemas/ClimateDemand" },
           "mode": {
             "type": "string",
             "const": "simulation"
@@ -740,6 +748,12 @@
               "normal",
               "sensor_missing",
               "sensor_stale",
+              "climate_cold",
+              "climate_missing_water",
+              "climate_stale_water",
+              "climate_hot",
+              "climate_missing_air",
+              "climate_stale_humidity",
               "lost_ack",
               "link_loss",
               "controller_reset"
@@ -777,6 +791,7 @@
           }
         },
         "required": [
+          "climate",
           "mode",
           "hardwareConnected",
           "instanceId",
@@ -877,6 +892,12 @@
               "normal",
               "sensor_missing",
               "sensor_stale",
+              "climate_cold",
+              "climate_missing_water",
+              "climate_stale_water",
+              "climate_hot",
+              "climate_missing_air",
+              "climate_stale_humidity",
               "lost_ack",
               "link_loss",
               "controller_reset"

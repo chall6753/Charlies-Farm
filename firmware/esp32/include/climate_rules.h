@@ -23,13 +23,15 @@ struct ClimateDemand {
 
 // Pass the previous demand from this session to apply hysteresis. An invalid
 // sample clears its own demand so recovery inside a deadband cannot restart it.
-inline ClimateDemand evaluateClimate(const Reading &temperature, const Reading &humidity,
+inline ClimateDemand evaluateClimate(const Reading &waterTemperature, const Reading &airTemperature,
+                                     const Reading &humidity,
                                      uint32_t now, ClimateDemand previous,
                                      const ClimatePolicy &policy = ClimatePolicy{}) {
     constexpr Range temperatureRange{-40, 125};
     constexpr Range humidityRange{0, 100};
     if (!(temperatureRange.minimum <= policy.heatOn && policy.heatOn < policy.heatOff &&
-          policy.heatOff < policy.fanTempOff && policy.fanTempOff < policy.fanTempOn &&
+          policy.heatOff <= temperatureRange.maximum &&
+          temperatureRange.minimum <= policy.fanTempOff && policy.fanTempOff < policy.fanTempOn &&
           policy.fanTempOn <= temperatureRange.maximum &&
           humidityRange.minimum <= policy.fanHumidityOff &&
           policy.fanHumidityOff < policy.fanHumidityOn &&
@@ -37,11 +39,13 @@ inline ClimateDemand evaluateClimate(const Reading &temperature, const Reading &
         return {};
 
     ClimateDemand next;
-    if (validate(temperature, temperatureRange, now, policy.maxAgeMs) == Quality::Valid) {
-        next.heater = previous.heater ? temperature.value < policy.heatOff
-                                      : temperature.value <= policy.heatOn;
-        next.fanForTemperature = previous.fanForTemperature ? temperature.value > policy.fanTempOff
-                                                            : temperature.value >= policy.fanTempOn;
+    if (validate(waterTemperature, temperatureRange, now, policy.maxAgeMs) == Quality::Valid) {
+        next.heater = previous.heater ? waterTemperature.value < policy.heatOff
+                                      : waterTemperature.value <= policy.heatOn;
+    }
+    if (validate(airTemperature, temperatureRange, now, policy.maxAgeMs) == Quality::Valid) {
+        next.fanForTemperature = previous.fanForTemperature ? airTemperature.value > policy.fanTempOff
+                                                            : airTemperature.value >= policy.fanTempOn;
     }
     if (validate(humidity, humidityRange, now, policy.maxAgeMs) == Quality::Valid) {
         next.fanForHumidity = previous.fanForHumidity ? humidity.value > policy.fanHumidityOff
