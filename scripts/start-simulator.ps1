@@ -30,6 +30,6 @@ if (-not $SkipBuild) {
 if (-not (Test-Path -LiteralPath (Join-Path $dist 'index.html'))) {
     throw 'Dashboard is not built. Run without -SkipBuild first.'
 }
-Write-Host "Simulation only. Open http://127.0.0.1:$Port — Ctrl+C stops the server."
+Write-Host "Simulation only. Open http://127.0.0.1:$Port - Ctrl+C stops the server."
 & go -C $backend run ./cmd/simulator -port $Port -web $dist
 if ($LASTEXITCODE -ne 0) { throw 'Simulator stopped with an error.' }
