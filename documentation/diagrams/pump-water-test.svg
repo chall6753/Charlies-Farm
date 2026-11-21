@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 460" role="img" aria-labelledby="title desc">
+<title id="title">Proposed one-pump plain-water bench setup</title>
+<desc id="desc">A USB-powered ESP32 communicates with one EZO-PMP over a 3.3 V I2C bus. A separate DC motor supply feeds the pump through a manual cutoff in its positive lead. Plain water flows from a source container to a catch container.</desc>
+<rect width="1000" height="460" fill="#f8faf6"/>
+<g font-family="Arial,sans-serif" fill="#173c32" font-size="16">
+<text x="30" y="40" font-size="24" font-weight="bold">One-pump water test · proposed</text>
+<text x="30" y="67">Verify the pump model, connector pinout and ratings before powering the bench setup.</text>
+<rect x="30" y="94" width="940" height="142" rx="12" fill="#e8eef7" stroke="#bdcec4"/>
+<text x="50" y="122" font-size="19" font-weight="bold">Logic · USB-powered ESP32 + verified 3.3 V logic supply</text>
+<text x="50" y="150">3.3 V supply</text><path d="M350 145H670" stroke="#376baf" stroke-width="2"/><text x="690" y="150">Pump logic VCC</text>
+<text x="50" y="173">ESP32 GND + logic supply return</text><path d="M350 168H670" stroke="#376baf" stroke-width="2"/><text x="690" y="173">Pump logic GND</text>
+<text x="50" y="196">GPIO21 (SDA)</text><path d="M350 191H670" stroke="#376baf" stroke-width="2"/><text x="690" y="196">Pump SDA</text>
+<text x="50" y="219">GPIO22 (SCL)</text><path d="M350 214H670" stroke="#376baf" stroke-width="2"/><text x="690" y="219">Pump SCL</text>
+<rect x="30" y="252" width="940" height="116" rx="12" fill="#fff2dc" stroke="#c9ad80"/>
+<text x="50" y="280" font-size="19" font-weight="bold">Motor · separate DC supply sized for the verified pump</text>
+<text x="50" y="310">Motor supply +</text><path d="M350 305H415 M610 305H670" stroke="#98531c" stroke-width="3"/>
+<rect x="415" y="289" width="195" height="32" rx="5" fill="#fff" stroke="#98531c"/><text x="512" y="310" text-anchor="middle">Manual DC cutoff</text><text x="690" y="310">Pump motor +</text>
+<text x="50" y="348">Motor supply return</text><path d="M350 343H670" stroke="#98531c" stroke-width="2"/><text x="690" y="348">Pump motor return</text>
+<text x="30" y="403" font-weight="bold">Tubing</text><text x="110" y="403">Plain-water container → pump inlet → pump outlet → catch container</text>
+<text x="30" y="433">Motor cutoff works without software. Keep the Uno, other pumps and outlet enclosure disconnected.</text>
+</g></svg>
