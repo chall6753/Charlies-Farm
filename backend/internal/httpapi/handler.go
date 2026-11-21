@@ -20,6 +20,7 @@ type Handler struct {
 	Engine *sim.Engine
 	Now    func() time.Time
 	Static http.Handler
+	Camera http.Handler
 }
 
 func failure(w http.ResponseWriter, status int, code, message string) {
@@ -71,6 +72,10 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// silently operating this local demo. This is not production authentication.
 	if !localHost(r.Host) {
 		failure(w, 403, "host_rejected", "This simulator accepts loopback hosts only.")
+		return
+	}
+	if h.Camera != nil && (r.URL.Path == "/api/camera" || strings.HasPrefix(r.URL.Path, "/api/camera/")) {
+		h.Camera.ServeHTTP(w, r)
 		return
 	}
 	if !strings.HasPrefix(r.URL.Path, "/api/") {

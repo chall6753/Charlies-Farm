@@ -6,7 +6,7 @@ Serves only 127.0.0.1. No board, serial port, cloud service or dosing executor.
 Uses the pinned dashboard lockfile on first install. Ctrl+C stops the process;
 simulated state is in memory. -SkipBuild reuses the existing compiled dashboard.
 #>
-param([ValidateRange(1024,65535)][int]$Port = 8080, [switch]$SkipBuild)
+param([ValidateRange(1024,65535)][int]$Port = 8080, [switch]$SkipBuild, [string]$CameraArchive, [switch]$CameraLive)
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path $PSScriptRoot -Parent
 $dashboard = Join-Path $repositoryRoot 'dashboard'
@@ -31,5 +31,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $dist 'index.html'))) {
     throw 'Dashboard is not built. Run without -SkipBuild first.'
 }
 Write-Host "Simulation only. Open http://127.0.0.1:$Port - Ctrl+C stops the server."
-& go -C $backend run ./cmd/simulator -port $Port -web $dist
+$simulatorArgs = @('-port', $Port, '-web', $dist)
+if ($CameraArchive) {
+    $simulatorArgs += @('-camera-archive', $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CameraArchive))
+}
+if ($CameraLive) { $simulatorArgs += '-camera-live' }
+& go -C $backend run ./cmd/simulator @simulatorArgs
 if ($LASTEXITCODE -ne 0) { throw 'Simulator stopped with an error.' }

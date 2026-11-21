@@ -125,3 +125,10 @@ for either installed image. Nothing has been uploaded.
 
 Start with the [code reading guide](documentation/CODE-GUIDE.txt) and follow
 [commenting conventions](CONTRIBUTING.md) when editing project-owned code.
+
+## Grow Camera
+
+The dashboard includes an optional local Reolink live view, a daily photo
+archive, and a side-by-side comparison by date. The normal simulator command
+also runs without a camera. Follow the
+[Grow Camera setup guide](documentation/GROW-CAMERA.md) when the camera arrives.

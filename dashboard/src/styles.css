@@ -1468,3 +1468,31 @@ td:nth-child(2) {
   .chart text { display: none; }
   .mobile-chart-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
 }
+
+.grow-camera iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 12px;
+  background: #15231a;
+}
+.grow-camera-comparison {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  margin-top: 12px;
+}
+.grow-camera figure { margin: 0; }
+.grow-camera-latest { max-width: 520px; }
+.grow-camera figure label { display: block; margin-bottom: 6px; }
+.grow-camera figure img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #15231a;
+  border-radius: 12px;
+}
+.grow-camera figure select, .grow-camera iframe { margin-bottom: 12px; }
+.grow-camera figcaption { margin-top: 8px; }

@@ -1,3 +1,4 @@
+import GrowCamera from './GrowCamera'
 /** Simulation workspace. Polls atomic API snapshots and sends explicit commands.
  * UI state never substitutes for controller ACKs. No optimistic ON, automatic
  * POST retry, device connection, or dosing enable control exists in this app.
@@ -124,9 +125,9 @@ export default function App() {
     <aside className="sidebar">
       <a className="brand" href="#overview"><img src="/sprout.svg" alt="" width="45" height="45" /><span>Charlie’s Farm<small>HYDROPONICS WORKSPACE</small></span></a>
       <p className="nav-label">YOUR WORKSPACE</p>
-      <nav aria-label="Workspace"><a className="selected" href="#overview"><Icon name="grid" /> Overview</a><a href="#sensors"><Icon name="wave" /> Sensor trends</a><a href="#outlets"><Icon name="plug" /> Outlet controls</a><a href="#events"><Icon name="clock" /> Activity log</a></nav>
+      <nav aria-label="Workspace"><a className="selected" href="#overview"><Icon name="grid" /> Overview</a><a href="#sensors"><Icon name="wave" /> Sensor trends</a><a href="#outlets"><Icon name="plug" /> Outlet controls</a><a href="#grow-camera">Grow Camera</a><a href="#events"><Icon name="clock" /> Activity log</a></nav>
       <div className="sidebar-note"><Icon name="leaf" size={28} /><h3>Build before you grow.</h3><p>Explore the system and its failure behavior, without connecting equipment.</p><span className="sidebar-tag">SIMULATION WORKSPACE</span></div>
-      <div className="sidebar-footer"><span className={`connection-dot ${healthy ? 'connected' : ''}`} /><span>{healthy ? 'Local API connected' : 'Waiting for local API'}<small>No physical devices connected</small></span></div>
+      <div className="sidebar-footer"><span className={`connection-dot ${healthy ? 'connected' : ''}`} /><span>{healthy ? 'Local API connected' : 'Waiting for local API'}<small>Controls are simulated</small></span></div>
     </aside>
 
     <main id="overview">
@@ -137,6 +138,7 @@ export default function App() {
         {!healthy && <div className="alert warning" role="alert"><strong>{snapshot ? 'API connection lost. Displaying the last received state.' : 'Waiting for the local simulator.'}</strong><span>{connectionError || 'Connecting to the Go API…'} Controls remain unavailable until a fresh simulation response arrives.</span></div>}
         {actionError && <div className="alert error" role="alert">{actionError}<button aria-label="Dismiss command error" onClick={() => setActionError('')}>×</button></div>}
         <div className="live-notice" role="status" aria-live="polite">{notice}</div>
+        <GrowCamera />
         {!snapshot ? <section className="panel loading"><Icon name="leaf" size={36} /><h2>Preparing your simulation workspace</h2><p>The dashboard will appear when the local Go simulator responds.</p></section> : <>
           <section className="sensor-grid" aria-label="Current simulated sensor readings">{snapshot.readings.map(r => <SensorCard key={r.id} reading={r} lagMs={lagMs} />)}</section>
           <div className="insights-grid"><Trend history={snapshot.history} readings={snapshot.readings} />
@@ -147,7 +149,7 @@ export default function App() {
               </select>
               <p className="scenario-description">{snapshot.scenarios.find(s => s.id === snapshot.scenario)?.description}</p>
               <button className="text-button" disabled={!healthy || busy || snapshot.scenario === 'normal'} onClick={() => void mutate(() => selectScenario('normal'), 'Healthy readings restored. No outlet run is replayed.')}><Icon name="refresh" size={16} /> Restore healthy readings</button>
-              <div className="lab-footer"><Icon name="lock" size={18} /><p><strong>Observe, don’t dose.</strong>There is no dosing executor or live-device interface in this app.</p></div>
+              <div className="lab-footer"><Icon name="lock" size={18} /><p><strong>Observe, don’t dose.</strong>Dosing and physical outlet control are disabled.</p></div>
             </section>
           </div>
 
@@ -170,8 +172,6 @@ export default function App() {
             <p className="panel-note">Between thresholds each demand holds its previous state. Missing or stale readings clear the associated demand.</p>
           </section>
 
-          <section className="panel outlet-panel" id="outlets"><div className="panel-heading"><div><p className="eyebrow">ESP32 → UNO · SIMULATED</p><h2>Outlet controls</h2><p className="subtitle">Confirmed wiring map. Appliance assignments are still unset.</p></div><div className="control-actions"><span className={`tag ${snapshot.link.state === 'fault' ? 'amber' : snapshot.link.state === 'ready' || snapshot.link.state === 'running' ? 'green' : 'neutral'}`}>{snapshot.link.awaitingAck ? 'Awaiting ACK' : snapshot.link.state}</span><button className="button primary" disabled={!canConnect} onClick={() => void command('connect')}><Icon name="plug" size={17} />Connect simulation</button><button className="button stop" disabled={!healthy || stopping} onClick={() => void command('stop')}><Icon name="stop" size={16} />Stop all</button></div></div>
-            <div className="outlet-grid">{snapshot.outlets.map(o => <article className={`outlet-card ${o.controllerCommanded ? 'active' : ''}`} key={o.id} aria-label={`Outlet ${o.id}`}>
           <section className="panel" aria-labelledby="dosing-preview-title">
             <div className="panel-heading"><div><h2 id="dosing-preview-title">Dosing preview</h2>
               <p className="subtitle">Simulated recommendations · Pumps disabled</p></div></div>
@@ -188,6 +188,8 @@ export default function App() {
             <p className="panel-note">These example thresholds use synthetic readings. Try a dosing scenario in the Simulation lab.</p>
           </section>
 
+          <section className="panel outlet-panel" id="outlets"><div className="panel-heading"><div><p className="eyebrow">ESP32 → UNO · SIMULATED</p><h2>Outlet controls</h2><p className="subtitle">Confirmed wiring map. Appliance assignments are still unset.</p></div><div className="control-actions"><span className={`tag ${snapshot.link.state === 'fault' ? 'amber' : snapshot.link.state === 'ready' || snapshot.link.state === 'running' ? 'green' : 'neutral'}`}>{snapshot.link.awaitingAck ? 'Awaiting ACK' : snapshot.link.state}</span><button className="button primary" disabled={!canConnect} onClick={() => void command('connect')}><Icon name="plug" size={17} />Connect simulation</button><button className="button stop" disabled={!healthy || stopping} onClick={() => void command('stop')}><Icon name="stop" size={16} />Stop all</button></div></div>
+            <div className="outlet-grid">{snapshot.outlets.map(o => <article className={`outlet-card ${o.controllerCommanded ? 'active' : ''}`} key={o.id} aria-label={`Outlet ${o.id}`}>
               <div className="outlet-title"><span className="outlet-number"><Icon name="plug" /></span><h3>Outlet {o.id}</h3><span className={`tag ${o.controllerCommanded ? 'green' : 'neutral'}`}>{o.controllerCommanded ? 'ON · model' : 'OFF · model'}</span></div>
               <p className="outlet-map">D{o.pin} <span>·</span> {o.board}</p><span className="contact-label">{o.contact}{o.contact === 'COM–NC' ? ' · inverted at outlet' : ''}</span>
               <dl className="state-list"><div><dt>Requested</dt><dd>{o.requested ? 'ON' : 'OFF'}</dd></div><div><dt>Last acknowledgment</dt><dd>{o.acknowledged === null ? 'Unknown' : o.acknowledged ? 'ON' : 'OFF'}</dd></div><div><dt>Physical feedback</dt><dd className="muted">Unverified</dd></div></dl>
@@ -200,7 +202,7 @@ export default function App() {
           <section className="panel events" id="events"><div className="panel-heading"><div><p className="eyebrow">A TRACE OF EVERY CHANGE</p><h2>Activity log</h2></div><span className="tag neutral">Session only · latest 100 events</span></div>
             <div className="event-table" role="region" aria-label="Simulation event history" tabIndex={0}><table><thead><tr><th>Time</th><th>Event</th><th>What happened</th></tr></thead><tbody>{snapshot.events.map(event => <tr key={event.id}><td>{clock(event.at)}</td><td><span className={`event-kind ${event.level}`}>{event.kind}</span></td><td>{event.message}</td></tr>)}</tbody></table></div>
           </section>
-          <footer className="page-footer"><span><Icon name="leaf" size={16} /> Charlie’s Farm · A foundation for growing</span><a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">API contract v1</a><span>Simulation only · No equipment connected</span></footer>
+          <footer className="page-footer"><span><Icon name="leaf" size={16} /> Charlie’s Farm · A foundation for growing</span><a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">API contract v1</a><span>Sensors and controls are simulated</span></footer>
         </>}
       </div>
     </main>
