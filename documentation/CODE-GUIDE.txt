@@ -148,3 +148,14 @@ GO SIMULATOR / REACT DASHBOARD — READING ORDER
     behavior change, update explicit-time tests and the contract/docs together.
   This Go model does not execute or replace the C++ protocol state machines.
     Physical adapters, storage and production authentication are not implemented.
+
+Climate decisions (host tests)
+  firmware/esp32/include/climate_rules.h evaluates temperature and humidity
+  with example thresholds. It is exercised by scripts/test-esp32-logic.ps1
+  and currently has no connection to a firmware loop or outlet.
+  Heater starts at 18 C and stops at 20 C. The fan starts at 26 C or 75% RH.
+  Its temperature demand clears at 24 C and its humidity demand at 65% RH.
+  Each demand retains its previous value between thresholds. Missing,
+  invalid, or older-than-10-second readings clear demands from that input.
+  Either valid input can still request the fan. These settings are for
+  simulation and must be reviewed before connecting an appliance.
