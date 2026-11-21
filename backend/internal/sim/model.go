@@ -43,8 +43,9 @@ type Link struct {
 	WatchdogMs   int        `json:"watchdogMs"`
 }
 type Dosing struct {
-	Enabled bool   `json:"enabled"`
-	Reason  string `json:"reason"`
+	Preview DosingPreview `json:"preview"`
+	Enabled bool          `json:"enabled"`
+	Reason  string        `json:"reason"`
 }
 type Event struct {
 	ID      uint64    `json:"id"`
@@ -95,6 +96,10 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 var scenarios = []Scenario{
+	{"dosing_low", "Low pH and EC", "Fresh pH 5.3 and synthetic EC 1050 show both recommendations."},
+	{"dosing_high_ph", "High pH", "Fresh pH 6.5 shows the lower-pH recommendation."},
+	{"dosing_unknown_units", "Low EC, units unconfirmed", "Nutrient advice is withheld even though the simulated EC number is low."},
+
 	{"climate_missing_water", "Missing water temperature", "Heat demand clears. Fresh hot air still requests the fan."},
 	{"climate_stale_water", "Stale water temperature", "An old 17 °C water reading cannot request heat. Fresh hot air still requests the fan."},
 	{"climate_cold", "Cold water", "Fresh 17 °C water requests heat."},

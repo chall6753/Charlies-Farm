@@ -172,6 +172,22 @@ export default function App() {
 
           <section className="panel outlet-panel" id="outlets"><div className="panel-heading"><div><p className="eyebrow">ESP32 → UNO · SIMULATED</p><h2>Outlet controls</h2><p className="subtitle">Confirmed wiring map. Appliance assignments are still unset.</p></div><div className="control-actions"><span className={`tag ${snapshot.link.state === 'fault' ? 'amber' : snapshot.link.state === 'ready' || snapshot.link.state === 'running' ? 'green' : 'neutral'}`}>{snapshot.link.awaitingAck ? 'Awaiting ACK' : snapshot.link.state}</span><button className="button primary" disabled={!canConnect} onClick={() => void command('connect')}><Icon name="plug" size={17} />Connect simulation</button><button className="button stop" disabled={!healthy || stopping} onClick={() => void command('stop')}><Icon name="stop" size={16} />Stop all</button></div></div>
             <div className="outlet-grid">{snapshot.outlets.map(o => <article className={`outlet-card ${o.controllerCommanded ? 'active' : ''}`} key={o.id} aria-label={`Outlet ${o.id}`}>
+          <section className="panel" aria-labelledby="dosing-preview-title">
+            <div className="panel-heading"><div><h2 id="dosing-preview-title">Dosing preview</h2>
+              <p className="subtitle">Simulated recommendations · Pumps disabled</p></div></div>
+            <div className="outlet-grid">
+              <article className="outlet-card" aria-label="pH recommendation">
+                <h3>pH</h3><strong>{snapshot.dosing.preview.ph === 'raise-pH' ? 'Raise pH' : snapshot.dosing.preview.ph === 'lower-pH' ? 'Lower pH' : 'No pH adjustment'}</strong>
+                <p>{snapshot.dosing.preview.phReason === 'invalid-sensor' ? 'Requires a fresh, valid pH reading.' : 'Preview thresholds: raise at 5.5 or below, lower at 6.3 or above.'}</p>
+              </article>
+              <article className="outlet-card" aria-label="Nutrient recommendation">
+                <h3>Nutrients</h3><strong>{snapshot.dosing.preview.nutrients ? 'Add nutrients A + B' : 'No nutrients recommended'}</strong>
+                <p>{snapshot.dosing.preview.nutrientReason === 'invalid-sensor' ? 'Requires fresh, valid EC and water temperature.' : snapshot.dosing.preview.nutrientReason === 'EC-units-unconfirmed' ? 'EC units are unconfirmed.' : 'Preview threshold: below 1200 µS/cm with fresh water temperature.'}</p>
+              </article>
+            </div>
+            <p className="panel-note">These example thresholds use synthetic readings. Try a dosing scenario in the Simulation lab.</p>
+          </section>
+
               <div className="outlet-title"><span className="outlet-number"><Icon name="plug" /></span><h3>Outlet {o.id}</h3><span className={`tag ${o.controllerCommanded ? 'green' : 'neutral'}`}>{o.controllerCommanded ? 'ON · model' : 'OFF · model'}</span></div>
               <p className="outlet-map">D{o.pin} <span>·</span> {o.board}</p><span className="contact-label">{o.contact}{o.contact === 'COM–NC' ? ' · inverted at outlet' : ''}</span>
               <dl className="state-list"><div><dt>Requested</dt><dd>{o.requested ? 'ON' : 'OFF'}</dd></div><div><dt>Last acknowledgment</dt><dd>{o.acknowledged === null ? 'Unknown' : o.acknowledged ? 'ON' : 'OFF'}</dd></div><div><dt>Physical feedback</dt><dd className="muted">Unverified</dd></div></dl>

@@ -157,3 +157,13 @@ and humidity independently. Freeze sensor readings makes all inputs stale.
 The state API reports climate demand separately from outlet state. The Go
 policy mirrors the example thresholds in the ESP32 climate_rules.h and uses
 the same 10-second freshness limit. Climate demand does not command an outlet.
+
+## Dosing preview
+
+Use Low pH and EC, High pH, Low EC with unconfirmed units, Disconnect pH
+sensor, or Freeze sensor readings in the Simulation lab. The API exposes
+advice and the reason for each decision under dosing.preview. The pH branch
+uses only a fresh pH reading. The nutrient branch requires fresh EC and water
+temperature and known EC units. The EC unit assumption applies only to the
+synthetic data. These are example thresholds. The preview provides no pump
+command, volume, or enable switch.

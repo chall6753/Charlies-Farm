@@ -27,7 +27,7 @@ export async function getState(signal?: AbortSignal): Promise<Snapshot> {
   // Refuse an accidental incompatible/live API instead of displaying actionable
   // controls from a response that violates this workspace's simulation boundary.
   if (state.mode !== 'simulation' || state.hardwareConnected !== false || state.dosing?.enabled !== false ||
-      !state.climate || !Array.isArray(state.readings) || !Array.isArray(state.outlets) || !Array.isArray(state.events)) {
+      !state.dosing.preview || !state.climate || !Array.isArray(state.readings) || !Array.isArray(state.outlets) || !Array.isArray(state.events)) {
     throw new Error('API safety contract mismatch. Controls are unavailable.')
   }
   return state

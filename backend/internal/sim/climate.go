@@ -10,7 +10,7 @@ type ClimateDemand struct {
 	FanForHumidity    bool `json:"fanForHumidity"`
 }
 
-func climateValue(r Reading, now time.Time, min, max float64) (float64, bool) {
+func freshValue(r Reading, now time.Time, min, max float64) (float64, bool) {
 	if r.Quality != "valid" || r.Value == nil || r.SampledAt == nil {
 		return 0, false
 	}
@@ -25,15 +25,15 @@ func (e *Engine) updateClimate(now time.Time) {
 	for _, r := range e.readings {
 		switch r.ID {
 		case "water":
-			if v, valid := climateValue(r, now, -40, 125); valid {
+			if v, valid := freshValue(r, now, -40, 125); valid {
 				next.Heater = v <= 18 || previous.Heater && v < 20
 			}
 		case "air":
-			if v, valid := climateValue(r, now, -40, 125); valid {
+			if v, valid := freshValue(r, now, -40, 125); valid {
 				next.FanForTemperature = v >= 26 || previous.FanForTemperature && v > 24
 			}
 		case "humidity":
-			if v, valid := climateValue(r, now, 0, 100); valid {
+			if v, valid := freshValue(r, now, 0, 100); valid {
 				next.FanForHumidity = v >= 75 || previous.FanForHumidity && v > 65
 			}
 		}

@@ -628,10 +628,12 @@
           "watchdogMs"
         ]
       },
+      "DosingPreview": {"type": "object", "additionalProperties": false, "required": ["ph", "nutrients", "phReason", "nutrientReason"], "properties": {"ph": {"type": "string", "enum": ["none", "raise-pH", "lower-pH"]}, "nutrients": {"type": "boolean"}, "phReason": {"type": "string", "enum": ["invalid-sensor", "in-range", "threshold-crossed", "EC-units-unconfirmed"]}, "nutrientReason": {"type": "string", "enum": ["invalid-sensor", "in-range", "threshold-crossed", "EC-units-unconfirmed"]}}},
       "Dosing": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "preview": { "$ref": "#/components/schemas/DosingPreview" },
           "enabled": {
             "type": "boolean",
             "const": false
@@ -641,6 +643,7 @@
           }
         },
         "required": [
+          "preview",
           "enabled",
           "reason"
         ]
@@ -688,6 +691,9 @@
               "normal",
               "sensor_missing",
               "sensor_stale",
+              "dosing_low",
+              "dosing_high_ph",
+              "dosing_unknown_units",
               "climate_cold",
               "climate_missing_water",
               "climate_stale_water",
@@ -748,6 +754,9 @@
               "normal",
               "sensor_missing",
               "sensor_stale",
+              "dosing_low",
+              "dosing_high_ph",
+              "dosing_unknown_units",
               "climate_cold",
               "climate_missing_water",
               "climate_stale_water",
@@ -892,6 +901,9 @@
               "normal",
               "sensor_missing",
               "sensor_stale",
+              "dosing_low",
+              "dosing_high_ph",
+              "dosing_unknown_units",
               "climate_cold",
               "climate_missing_water",
               "climate_stale_water",

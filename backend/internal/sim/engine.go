@@ -103,6 +103,12 @@ func (e *Engine) sample(at time.Time) {
 	phase := float64(at.UnixMilli()%120000) / 120000 * math.Pi * 2
 	values := []*float64{rounded(6.02 + .13*math.Sin(phase)), rounded(1420 + 55*math.Sin(phase+.8)), rounded(21.6 + .35*math.Sin(phase+1.1)), rounded(24.1 + .6*math.Sin(phase+.4)), rounded(62 + 2.5*math.Sin(phase+2))}
 	switch e.scenario {
+	case "dosing_low":
+		values[0], values[1] = rounded(5.3), rounded(1050)
+	case "dosing_high_ph":
+		values[0] = rounded(6.5)
+	case "dosing_unknown_units":
+		values[1] = rounded(1050)
 	case "climate_cold", "climate_stale_humidity":
 		values[2], values[4] = rounded(17), rounded(50)
 	case "climate_missing_water":
@@ -246,7 +252,7 @@ func (e *Engine) View(now time.Time) Snapshot {
 	e.advance(now)
 	now = e.now
 	s := Snapshot{Climate: e.climate, Mode: "simulation", HardwareConnected: false, InstanceID: e.instance, Revision: e.revision, ServerNow: now,
-		Dosing:   Dosing{false, "Dosing is disabled. This simulator has no chemical dosing or hardware interface."},
+		Dosing:   Dosing{Enabled: false, Reason: "Pumps disabled. Recommendations are for simulation.", Preview: dosingPreview(e.readings, now, e.scenario != "dosing_unknown_units")},
 		Link:     Link{State: e.state, AwaitingAck: e.pending != nil, AckKnown: e.ackKnown, AckTimeoutMs: 500, WatchdogMs: 1500},
 		Scenario: e.scenario, Scenarios: append([]Scenario(nil), scenarios...), Readings: append([]Reading(nil), e.readings...),
 		History: append([]Point(nil), e.history...), Outlets: append([]Outlet(nil), outletMap...), Events: make([]Event, len(e.events))}
