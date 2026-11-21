@@ -18,6 +18,8 @@ struct FakeWire {
     std::vector<uint8_t> reply;
     std::deque<uint8_t> received;
     Transmission pending;
+    bool begin(int, int, uint32_t) { return true; }
+    void setTimeOut(uint16_t) {}
     uint8_t error = 0;
     void beginTransmission(uint8_t address) { pending = {address, {}}; }
     size_t write(uint8_t byte) { pending.bytes.push_back(byte); return 1; }
