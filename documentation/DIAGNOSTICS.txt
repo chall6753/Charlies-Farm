@@ -41,6 +41,11 @@ Serial speed: 115200. No Wi-Fi credentials or old PHP server are needed.
 The startup banner says DIAGNOSTIC ONLY. A cycle starts approximately every
 five seconds, slower if bus timeouts dominate. Each cycle includes:
   - Address scan of 0x08..0x77 plus original pump addresses 0x01..0x04.
+    Progress prints every 16 addresses; slow probes print their Wire error and
+    elapsed time. Two consecutive timeouts or a four-second sweep limit abort
+    the inventory and skip later reads for that cycle. Missing addresses (NACK)
+    do not trigger that limit. SDA/SCL digital levels are shown as clues, not
+    voltage measurements. A fault retries on the next five-second cycle.
     Empty address probes send no command payload. ACK identifies an address,
     not a device model or correct wiring. Other reserved addresses are skipped.
   - Missing/ACK report for expected EZO sensor and pump addresses.

@@ -13,6 +13,7 @@
 #include <Adafruit_HTU21DF.h>
 #include <RTClib.h>
 #include "diagnostic_parse.h"
+#include "scan_guard.h"
 
 namespace {
 constexpr uint8_t SDA_PIN = 21;
@@ -42,20 +43,40 @@ uint32_t stageStarted = 0;
 uint32_t cycleStarted = 0;
 bool firstCycle = true;
 
-// Address-only probe: ACK confirms a responder, not device identity or valid wiring.
-bool ack(uint8_t address) {
+// An address-only probe never sends a command payload. Return the Wire error so
+// a missing address (NACK=2) cannot be confused with a bus timeout (5).
+uint8_t probe(uint8_t address) {
   Wire.beginTransmission(address);
-  return Wire.endTransmission() == 0; // Address only: no command payload.
+  return Wire.endTransmission();
 }
 
-// Include original pump addresses for visibility but never send them command payloads.
-void inventory() {
-  Serial.println("I2C inventory (ACK means address responds, not verified wiring/model):");
-  for (uint8_t address = 1; address < 127; ++address) {
-    if (address < 8 && address > 4) continue;
-    // Include the original pump addresses 1..4 explicitly; skip other reserved addresses.
-    if (address >= 120) continue;
-    if (ack(address)) Serial.printf("  ACK decimal=%u hex=0x%02X\n", address, address);
+bool ack(uint8_t address) { return probe(address) == 0; }
+
+// The complete sweep is bounded even if the peripheral takes longer than its
+// configured 50 ms timeout. A fault skips later I2C reads in this cycle.
+bool inventory() {
+  const uint32_t started = millis();
+  diagnostic::ScanGuard guard;
+  Serial.printf("I2C inventory starting; SDA=%d SCL=%d (levels are observations, not voltage measurements)\n",
+                digitalRead(SDA_PIN), digitalRead(SCL_PIN));
+  for (uint8_t address = 1; address < 120; ++address) {
+    if (address >= 5 && address < 8) continue; // Retain pump addresses 1..4.
+    const uint32_t before = millis();
+    const uint8_t error = probe(address);
+    const uint32_t elapsed = uint32_t(millis() - before);
+    if (error == 0) Serial.printf("  ACK decimal=%u hex=0x%02X\n", address, address);
+    else if (error == 5 || elapsed >= 100)
+      Serial.printf("  address=%u error=%u probe=%lu ms\n", address, error,
+                    static_cast<unsigned long>(elapsed));
+    // Sparse progress makes a slow sweep visible without flooding a healthy bus.
+    if (address % 16 == 0)
+      Serial.printf("  scanned through %u in %lu ms\n", address,
+                    static_cast<unsigned long>(uint32_t(millis() - started)));
+    if (guard.observe(error, uint32_t(millis() - started))) {
+      Serial.printf("  BUS FAULT: scan stopped at address %u after %lu ms; remaining probes/reads skipped\n",
+                    address, static_cast<unsigned long>(uint32_t(millis() - started)));
+      return false;
+    }
   }
   for (const auto& sensor : instruments)
     Serial.printf("  expected %s @ %u: %s\n", sensor.type, sensor.address,
@@ -63,6 +84,9 @@ void inventory() {
   for (uint8_t address = 1; address <= 4; ++address)
     Serial.printf("  pump address %u: %s; no payload sent\n", address,
                   ack(address) ? "ACK" : "MISSING / BUS ERROR");
+  Serial.printf("I2C inventory completed in %lu ms\n",
+                static_cast<unsigned long>(uint32_t(millis() - started)));
+  return true;
 }
 
 // Identity is requested before reading; only fixed sensor requests are allowed.
@@ -184,7 +208,13 @@ void loop() {
     firstCycle = false;
     cycleStarted = now;
     Serial.printf("\n--- diagnostics uptime=%lu ms; no actuation ---\n", static_cast<unsigned long>(now));
-    inventory();
+    if (!inventory()) {
+      // Prevent a repeated faulty scan from occupying every loop iteration.
+      cycleStarted = millis();
+      stage = Stage::Idle;
+      delay(1);
+      return;
+    }
     reportClock();
     reportAir();
     for (auto& sensor : instruments) {
