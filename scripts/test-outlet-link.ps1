@@ -39,3 +39,10 @@ foreach ($enabled in @(0, 1)) {
     & $exe
     if ($LASTEXITCODE -ne 0) { throw "ESP32 adapter test failed: enabled=$enabled" }
 }
+# Link both real adapters through in-memory serial ports in one host executable.
+$source = Join-Path $project 'test/outlet_link_e2e_test.cpp'
+$exe = Join-Path $output 'outlet-link-e2e.exe'
+& $Compiler -std=c++17 -Wall -Wextra -Werror -DFARM_LINK_ENABLE=1 "-I$mock" "-I$shared" "-I$sensors" $source -o $exe
+if ($LASTEXITCODE -ne 0) { throw 'End-to-end outlet link compile failed.' }
+& $exe
+if ($LASTEXITCODE -ne 0) { throw 'End-to-end outlet link test failed.' }
