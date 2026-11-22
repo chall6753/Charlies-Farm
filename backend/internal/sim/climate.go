@@ -2,12 +2,18 @@ package sim
 
 import "time"
 
-// ClimateDemand mirrors the ESP32 host-tested example policy. It never controls outlets.
+// ClimateDemand mirrors the ESP32 host-tested example policy. Demand is independent of the simulated link acknowledgment.
 type ClimateDemand struct {
+	HeaterOutlet      int  `json:"heaterOutlet"`
+	FanOutlet         int  `json:"fanOutlet"`
 	Heater            bool `json:"heater"`
 	Fan               bool `json:"fan"`
 	FanForTemperature bool `json:"fanForTemperature"`
 	FanForHumidity    bool `json:"fanForHumidity"`
+}
+
+func (c ClimateDemand) requests(outlet int) bool {
+	return (outlet == c.HeaterOutlet && c.Heater) || (outlet == c.FanOutlet && c.Fan)
 }
 
 func freshValue(r Reading, now time.Time, min, max float64) (float64, bool) {
@@ -21,7 +27,8 @@ func freshValue(r Reading, now time.Time, min, max float64) (float64, bool) {
 
 func (e *Engine) updateClimate(now time.Time) {
 	previous := e.climate
-	next := ClimateDemand{}
+	// Virtual appliance assignments for the lab only; physical loads are unassigned.
+	next := ClimateDemand{HeaterOutlet: 1, FanOutlet: 4}
 	for _, r := range e.readings {
 		switch r.ID {
 		case "water":
@@ -40,4 +47,8 @@ func (e *Engine) updateClimate(now time.Time) {
 	}
 	next.Fan = next.FanForTemperature || next.FanForHumidity
 	e.climate = next
+	// Withdraw only a climate-authorized run when its own demand clears.
+	if e.climateRun && !next.requests(e.requested) {
+		e.stop(now, "disconnected", "Climate demand cleared. Simulated run stopped; reconnect for another test.")
+	}
 }

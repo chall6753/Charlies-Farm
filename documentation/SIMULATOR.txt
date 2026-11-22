@@ -156,7 +156,14 @@ and humidity independently. Freeze sensor readings makes all inputs stale.
 
 The state API reports climate demand separately from outlet state. The Go
 policy mirrors the example thresholds in the ESP32 climate_rules.h and uses
-the same 10-second freshness limit. Climate demand does not command an outlet.
+the same 10-second freshness limit. To exercise the link, choose Cold water and hot air, connect under Outlet
+controls, and test either request for up to 30 seconds. Only the selected
+request runs. For this lab the heater uses virtual outlet 1 and the fan uses
+virtual outlet 4. Physical appliance assignments remain unverified.
+Select Stale water temperature during a heater test to stop it, or during a
+fan test to see the fan continue. Restart simulated Uno preserves the sensor
+scenario, cancels the run and clears the last acknowledgment. Reconnecting
+acknowledges OFF. A fresh test is required to run again.
 
 ## Dosing preview
 

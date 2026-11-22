@@ -73,6 +73,19 @@ function Trend({ history, readings }: { history: Point[]; readings: Reading[] })
   </section>
 }
 
+/** Last ACK is supplied by the simulated Uno and can be unknown after reset. */
+function ClimateLink({ outlet, demand, canRun, test }: {
+  outlet: Snapshot['outlets'][number]; demand: boolean; canRun: boolean; test: () => void
+}) {
+  return <>
+    <dl className="state-list">
+      <div><dt>Climate requested</dt><dd>{demand ? 'ON' : 'OFF'}</dd></div>
+      <div><dt>Outlet {outlet.id} last ACK</dt><dd>{outlet.acknowledged === null ? 'Unknown' : outlet.acknowledged ? 'ON' : 'OFF'}</dd></div>
+    </dl>
+    <button className="button test" disabled={!canRun || !demand} onClick={test}>Test request · 30s</button>
+  </>
+}
+
 export default function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [online, setOnline] = useState(false)
@@ -155,21 +168,24 @@ export default function App() {
 
           <section className="panel" aria-labelledby="climate-title">
             <div className="panel-heading"><div><h2 id="climate-title">Fan and heater decisions</h2>
-              <p className="subtitle">Simulated demand only. Outlet controls are independent.</p></div></div>
+              <p className="subtitle">Simulation only · heater on outlet {snapshot.climate.heaterOutlet}, fan on outlet {snapshot.climate.fanOutlet}. Physical appliance assignments are unverified.</p></div></div>
             <div className="outlet-grid">
               <article className="outlet-card" aria-label="Heater decision">
                 <h3>Water heater</h3><strong>{snapshot.climate.heater ? 'Heat requested' : 'Heat off'}</strong>
+                <ClimateLink outlet={snapshot.outlets.find(o => o.id === snapshot.climate.heaterOutlet)!} demand={snapshot.climate.heater} canRun={!!canRun} test={() => void command('climate_test', snapshot.climate.heaterOutlet)} />
                 <p>Water temperature: {snapshot.readings.find(r => r.id === 'water')?.quality}</p>
                 <p>Requests heat at or below 18 °C, clears at 20 °C.</p>
               </article>
               <article className="outlet-card" aria-label="Fan decision">
                 <h3>Fan</h3><strong>{snapshot.climate.fan ? 'Fan requested' : 'Fan off'}</strong>
+                <ClimateLink outlet={snapshot.outlets.find(o => o.id === snapshot.climate.fanOutlet)!} demand={snapshot.climate.fan} canRun={!!canRun} test={() => void command('climate_test', snapshot.climate.fanOutlet)} />
                 <p>Temperature demand: {snapshot.climate.fanForTemperature ? 'on' : 'off'} · Humidity demand: {snapshot.climate.fanForHumidity ? 'on' : 'off'}</p>
                 <p>Humidity: {snapshot.readings.find(r => r.id === 'humidity')?.quality}</p>
                 <p>Requests fan at 26 °C or 75% RH, clears each demand at 24 °C or 65% RH respectively.</p>
               </article>
             </div>
-            <p className="panel-note">Between thresholds each demand holds its previous state. Missing or stale readings clear the associated demand.</p>
+            <p className="panel-note">Connect the simulation under Outlet controls, then choose one request. Clearing its demand stops the test. A restart clears the acknowledgment and requires a fresh connection and test. Physical state is unknown.</p>
+            <button className="button subtle" disabled={!healthy || busy} onClick={() => void command('restart_uno')}>Restart simulated Uno</button>
           </section>
 
           <section className="panel" aria-labelledby="dosing-preview-title">

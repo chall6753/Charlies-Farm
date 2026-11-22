@@ -193,12 +193,16 @@ export interface components {
         };
         Scenario: {
             /** @enum {string} */
-            id: "normal" | "sensor_missing" | "sensor_stale" | "dosing_low" | "dosing_high_ph" | "dosing_unknown_units" | "climate_cold" | "climate_missing_water" | "climate_stale_water" | "climate_hot" | "climate_missing_air" | "climate_stale_humidity" | "lost_ack" | "link_loss" | "controller_reset";
+            id: "normal" | "sensor_missing" | "sensor_stale" | "dosing_low" | "dosing_high_ph" | "dosing_unknown_units" | "climate_cold" | "climate_both" | "climate_missing_water" | "climate_stale_water" | "climate_hot" | "climate_missing_air" | "climate_stale_humidity" | "lost_ack" | "link_loss" | "controller_reset";
             name: string;
             description: string;
         };
-        /** @description Simulated demand only. Never issues outlet commands. */
+        /** @description Demand is independent of outlet acknowledgment. Outlet assignments apply only to the simulator. */
         ClimateDemand: {
+            /** @constant */
+            heaterOutlet: 1;
+            /** @constant */
+            fanOutlet: 4;
             heater: boolean;
             fan: boolean;
             fanForTemperature: boolean;
@@ -217,7 +221,7 @@ export interface components {
             dosing: components["schemas"]["Dosing"];
             link: components["schemas"]["Link"];
             /** @enum {string} */
-            scenario: "normal" | "sensor_missing" | "sensor_stale" | "dosing_low" | "dosing_high_ph" | "dosing_unknown_units" | "climate_cold" | "climate_missing_water" | "climate_stale_water" | "climate_hot" | "climate_missing_air" | "climate_stale_humidity" | "lost_ack" | "link_loss" | "controller_reset";
+            scenario: "normal" | "sensor_missing" | "sensor_stale" | "dosing_low" | "dosing_high_ph" | "dosing_unknown_units" | "climate_cold" | "climate_both" | "climate_missing_water" | "climate_stale_water" | "climate_hot" | "climate_missing_air" | "climate_stale_humidity" | "lost_ack" | "link_loss" | "controller_reset";
             scenarios: components["schemas"]["Scenario"][];
             readings: components["schemas"]["Reading"][];
             history: components["schemas"]["Point"][];
@@ -227,7 +231,7 @@ export interface components {
         Command: {
             requestId: string;
             /** @enum {string} */
-            action: "connect" | "test" | "on" | "stop";
+            action: "connect" | "climate_test" | "restart_uno" | "test" | "on" | "stop";
             outletId?: number;
         };
         Receipt: {
@@ -235,7 +239,7 @@ export interface components {
             /** @constant */
             status: "accepted";
             /** @enum {string} */
-            action: "connect" | "test" | "on" | "stop";
+            action: "connect" | "climate_test" | "restart_uno" | "test" | "on" | "stop";
             outletId: number;
             /** @enum {integer} */
             durationMs: 0 | 3000 | 30000;
@@ -244,7 +248,7 @@ export interface components {
         };
         ScenarioRequest: {
             /** @enum {string} */
-            id: "normal" | "sensor_missing" | "sensor_stale" | "dosing_low" | "dosing_high_ph" | "dosing_unknown_units" | "climate_cold" | "climate_missing_water" | "climate_stale_water" | "climate_hot" | "climate_missing_air" | "climate_stale_humidity" | "lost_ack" | "link_loss" | "controller_reset";
+            id: "normal" | "sensor_missing" | "sensor_stale" | "dosing_low" | "dosing_high_ph" | "dosing_unknown_units" | "climate_cold" | "climate_both" | "climate_missing_water" | "climate_stale_water" | "climate_hot" | "climate_missing_air" | "climate_stale_humidity" | "lost_ack" | "link_loss" | "controller_reset";
         };
         Empty: Record<string, never>;
         OK: {

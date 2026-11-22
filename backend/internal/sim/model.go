@@ -103,6 +103,7 @@ var scenarios = []Scenario{
 	{"climate_missing_water", "Missing water temperature", "Heat demand clears. Fresh hot air still requests the fan."},
 	{"climate_stale_water", "Stale water temperature", "An old 17 °C water reading cannot request heat. Fresh hot air still requests the fan."},
 	{"climate_cold", "Cold water", "Fresh 17 °C water requests heat."},
+	{"climate_both", "Cold water and hot air", "Both appliances request power. Choose one to test on the simulated link."},
 	{"climate_hot", "Hot air", "Fresh 28 °C air requests the fan."},
 	{"climate_missing_air", "Missing air temperature", "Air temperature demand clears. Fresh 80% humidity still requests the fan."},
 	{"climate_stale_humidity", "Stale humidity", "An old 80% reading cannot request the fan. Fresh 17 °C water can request heat."},

@@ -695,6 +695,7 @@
               "dosing_high_ph",
               "dosing_unknown_units",
               "climate_cold",
+              "climate_both",
               "climate_missing_water",
               "climate_stale_water",
               "climate_hot",
@@ -718,7 +719,7 @@
           "description"
         ]
       },
-      "ClimateDemand": {"type": "object", "additionalProperties": false, "required": ["heater", "fan", "fanForTemperature", "fanForHumidity"], "properties": {"heater": {"type": "boolean"}, "fan": {"type": "boolean"}, "fanForTemperature": {"type": "boolean"}, "fanForHumidity": {"type": "boolean"}}, "description": "Simulated demand only. Never issues outlet commands."},
+      "ClimateDemand": {"type": "object", "additionalProperties": false, "required": ["heaterOutlet", "fanOutlet", "heater", "fan", "fanForTemperature", "fanForHumidity"], "properties": {"heaterOutlet": {"type": "integer", "const": 1}, "fanOutlet": {"type": "integer", "const": 4}, "heater": {"type": "boolean"}, "fan": {"type": "boolean"}, "fanForTemperature": {"type": "boolean"}, "fanForHumidity": {"type": "boolean"}}, "description": "Demand is independent of outlet acknowledgment. Outlet assignments apply only to the simulator."},
       "Snapshot": {
         "type": "object",
         "additionalProperties": false,
@@ -758,6 +759,7 @@
               "dosing_high_ph",
               "dosing_unknown_units",
               "climate_cold",
+              "climate_both",
               "climate_missing_water",
               "climate_stale_water",
               "climate_hot",
@@ -828,6 +830,8 @@
             "type": "string",
             "enum": [
               "connect",
+              "climate_test",
+              "restart_uno",
               "test",
               "on",
               "stop"
@@ -859,6 +863,8 @@
             "type": "string",
             "enum": [
               "connect",
+              "climate_test",
+              "restart_uno",
               "test",
               "on",
               "stop"
@@ -905,6 +911,7 @@
               "dosing_high_ph",
               "dosing_unknown_units",
               "climate_cold",
+              "climate_both",
               "climate_missing_water",
               "climate_stale_water",
               "climate_hot",

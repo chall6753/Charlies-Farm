@@ -33,6 +33,7 @@ type Engine struct {
 	now, lastSample                     time.Time
 	climate                             ClimateDemand
 	climateFaultAt                      time.Time
+	climateRun                          bool
 	scenario, state                     string
 	requested, acknowledged, uno        int // physical outlet number, zero means none
 	ackKnown, unoSession                bool
@@ -66,6 +67,7 @@ func (e *Engine) reset(now time.Time) {
 	e.now = now
 	e.scenario = "normal"
 	e.climate = ClimateDemand{}
+	e.climateRun = false
 	e.state = "disconnected"
 	e.requested = 0
 	e.acknowledged = 0
@@ -111,6 +113,8 @@ func (e *Engine) sample(at time.Time) {
 		values[1] = rounded(1050)
 	case "climate_cold", "climate_stale_humidity":
 		values[2], values[4] = rounded(17), rounded(50)
+	case "climate_both":
+		values[2], values[3], values[4] = rounded(17), rounded(28), rounded(50)
 	case "climate_missing_water":
 		values[2], values[3] = nil, rounded(28)
 	case "climate_stale_water", "climate_hot":
@@ -158,6 +162,7 @@ func (e *Engine) sample(at time.Time) {
 // stop clears sender intent immediately. In link_loss the stop frame is also
 // lost; simulated Uno state remains ON until its independent lease expires.
 func (e *Engine) stop(at time.Time, state, reason string) {
+	e.climateRun = false
 	e.requested = 0
 	e.acknowledged = 0
 	e.ackKnown = false
@@ -322,10 +327,10 @@ func (e *Engine) Command(c Command, now time.Time) (Receipt, *Error) {
 		}
 		return prior.receipt, nil
 	}
-	if c.Action != "connect" && c.Action != "test" && c.Action != "on" && c.Action != "stop" {
-		return bad("invalid_action", "Use connect, test, on or stop. Dosing is disabled.", 400)
+	if c.Action != "connect" && c.Action != "test" && c.Action != "on" && c.Action != "stop" && c.Action != "climate_test" && c.Action != "restart_uno" {
+		return bad("invalid_action", "Unknown simulation command.", 400)
 	}
-	run := c.Action == "test" || c.Action == "on"
+	run := c.Action == "test" || c.Action == "on" || c.Action == "climate_test"
 	if (run && (c.OutletID < 1 || c.OutletID > 4)) || (!run && c.OutletID != 0) {
 		return bad("invalid_outlet", "Run commands require an outletId from 1 to 4; other commands must omit it.", 400)
 	}
@@ -344,12 +349,18 @@ func (e *Engine) Command(c Command, now time.Time) (Receipt, *Error) {
 		e.ackKnown = false
 		e.state = "connecting"
 		e.queue("connect", now)
-	case "test", "on":
+	case "restart_uno":
+		e.restartUno(now)
+	case "test", "on", "climate_test":
 		if e.state != "ready" || e.pending != nil {
 			return bad("not_ready", "Connect and wait for acknowledgment. Only one outlet can run at a time.", 409)
 		}
+		if c.Action == "climate_test" && !e.climate.requests(c.OutletID) {
+			return bad("no_demand", "This outlet has no active climate request.", 409)
+		}
+		e.climateRun = c.Action == "climate_test"
 		duration = 3000
-		if c.Action == "on" {
+		if c.Action == "on" || e.climateRun {
 			duration = 30000
 		}
 		e.requested = c.OutletID
@@ -402,12 +413,17 @@ func (e *Engine) Scenario(id string, now time.Time) *Error {
 	}
 	e.updateClimate(now)
 	if id == "controller_reset" {
-		e.uno = 0
-		e.unoSession = false
-		e.stop(now, "fault", "Simulated Uno reset. A new connection and explicit run are required.")
+		e.restartUno(now)
 	}
 	e.event(now, "warn", "scenario", "Scenario changed: "+id+". No hardware affected.")
 	return nil
+}
+
+// Restart only the modeled receiver. Sensor conditions survive independently.
+func (e *Engine) restartUno(now time.Time) {
+	e.uno = 0
+	e.unoSession = false
+	e.stop(now, "fault", "Simulated Uno reset. A new connection and explicit run are required.")
 }
 
 // Reset restores disconnected model state and synthetic history. Request receipts

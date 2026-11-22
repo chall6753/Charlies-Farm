@@ -194,3 +194,61 @@ func TestSnapshotIsolationAndReceiptCapacity(t *testing.T) {
 		t.Fatal("receipt capacity exceeded")
 	}
 }
+
+// Exercise climate demand against the same delayed-ACK and single-run model as
+// manual outlet commands. Time is injected so the pending reply is observable.
+func TestClimateOutletLink(t *testing.T) {
+	for _, first := range []int{1, 4} {
+		e := New(epoch)
+		ready(t, e)
+		at := epoch.Add(200 * time.Millisecond)
+		if err := e.Scenario("climate_both", at); err != nil {
+			t.Fatal(err)
+		}
+		accepted(t, e, Command{"climate-test", "climate_test", first}, at)
+		s := e.View(at)
+		o := s.Outlets[first-1]
+		if !s.Climate.Heater || !s.Climate.Fan || !o.Requested || o.Acknowledged == nil || *o.Acknowledged {
+			t.Fatal("demand, selected request and pending ACK must be distinct")
+		}
+		other := 5 - first
+		if _, err := e.Command(Command{"competing-run", "climate_test", other}, at); err == nil || err.Code != "not_ready" {
+			t.Fatal("overlapping run accepted")
+		}
+		at = at.Add(ackDelay)
+		s = e.View(at)
+		if o := s.Outlets[first-1]; o.Acknowledged == nil || !*o.Acknowledged || s.Outlets[other-1].ControllerCommanded {
+			t.Fatal("only selected outlet should be acknowledged ON")
+		}
+		if err := e.Scenario("climate_stale_water", at); err != nil {
+			t.Fatal(err)
+		}
+		s = e.View(at)
+		if s.Climate.Heater || !s.Climate.Fan || s.Outlets[0].ControllerCommanded || s.Outlets[3].ControllerCommanded != (first == 4) {
+			t.Fatal("stale water must withdraw heater authorization alone")
+		}
+		if first == 1 {
+			accepted(t, e, Command{"reconnect-1", "connect", 0}, at)
+			at = at.Add(ackDelay)
+			if _, err := e.Command(Command{"reject-stale", "climate_test", 1}, at); err == nil || err.Code != "no_demand" {
+				t.Fatal("stale heater request accepted")
+			}
+			accepted(t, e, Command{"fan-run-1", "climate_test", 4}, at)
+		}
+		accepted(t, e, Command{"restart-uno", "restart_uno", 0}, at)
+		s = e.View(at.Add(time.Second))
+		if s.Link.State != "fault" || !s.Climate.Fan || s.Dosing.Enabled || s.HardwareConnected {
+			t.Fatal("restart must preserve demand and fault link")
+		}
+		for _, outlet := range s.Outlets {
+			if outlet.Requested || outlet.Acknowledged != nil || outlet.ControllerCommanded {
+				t.Fatal("restart retained an outlet command or ACK")
+			}
+		}
+		accepted(t, e, Command{"reconnect-2", "connect", 0}, at.Add(time.Second))
+		s = e.View(at.Add(time.Second + ackDelay))
+		if !s.Climate.Fan || s.Outlets[3].Requested || s.Outlets[3].Acknowledged == nil || *s.Outlets[3].Acknowledged {
+			t.Fatal("reconnecting must acknowledge OFF without replay")
+		}
+	}
+}
