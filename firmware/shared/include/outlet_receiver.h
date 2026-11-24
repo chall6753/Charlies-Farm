@@ -11,7 +11,7 @@ class OutletReceiver {
 public:
     uint8_t mask() const { return mask_; }
     /// On reset, malformed traffic or link loss, forget session and command all OFF.
-    void fail() { session_ = 0; mask_ = 0; duration_ = 0; }
+    void fail() { session_ = 0; mask_ = 0; duration_ = 0; climate_ = false; }
     void tick(uint32_t now) {
         if (session_ && static_cast<uint32_t>(now - contactAt_) >= linkTimeoutMs) fail();
         if (mask_ && static_cast<uint32_t>(now - runAt_) >= duration_) mask_ = 0;
@@ -33,9 +33,20 @@ public:
             if (frame.session != session_ || last_.sequence == UINT32_MAX || frame.sequence != last_.sequence + 1)
                 return reject(frame, now);
             if (frame.kind == 'R') {
-                if (mask_ || !singleOutlet(frame.mask) || !frame.durationMs || frame.durationMs > maxRunMs)
+                if (climate_ || mask_ || !singleOutlet(frame.mask) || !frame.durationMs || frame.durationMs > maxRunMs)
                     return reject(frame, now);
                 mask_ = frame.mask; duration_ = frame.durationMs; runAt_ = now;
+            } else if (frame.kind == 'C') {
+                if (!frame.mask || (frame.mask & ~climateOutlets)) return reject(frame, now);
+                if (climate_) {
+                    // Reductions preserve the original deadline and never re-add a cleared load.
+                    if (frame.durationMs || frame.mask == mask_ || (frame.mask & mask_) != frame.mask)
+                        return reject(frame, now);
+                    mask_ = frame.mask;
+                } else {
+                    if (mask_ || frame.durationMs != maxRunMs) return reject(frame, now);
+                    climate_ = true; mask_ = frame.mask; duration_ = frame.durationMs; runAt_ = now;
+                }
             } else if (frame.kind != 'K' || frame.mask || frame.durationMs) return reject(frame, now);
         }
         last_ = frame; contactAt_ = now;
@@ -45,6 +56,7 @@ private:
     uint32_t session_ = 0, contactAt_ = 0, runAt_ = 0;
     uint16_t duration_ = 0;
     uint8_t mask_ = 0;
+    bool climate_ = false;
     Frame last_;
     Frame reply(const Frame &request, uint32_t now, char kind) const {
         Frame response;

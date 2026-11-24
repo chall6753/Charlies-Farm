@@ -184,8 +184,11 @@ export default function App() {
                 <p>Requests fan at 26 °C or 75% RH, clears each demand at 24 °C or 65% RH respectively.</p>
               </article>
             </div>
-            <p className="panel-note">Connect the simulation under Outlet controls, then choose one request. Clearing its demand stops the test. A restart clears the acknowledgment and requires a fresh connection and test. Physical state is unknown.</p>
-            <button className="button subtle" disabled={!healthy || busy} onClick={() => void command('restart_uno')}>Restart simulated Uno</button>
+            <p className="panel-note">Connect under Outlet controls, then test one or both climate requests. If one demand clears, the other keeps running to its original deadline. A restart requires a fresh connection and test. Physical state is unknown.</p>
+            <div className="control-actions">
+              <button className="button test" disabled={!canRun || !snapshot.climate.heater || !snapshot.climate.fan} onClick={() => void command('climate_test')}>Test heater and fan · 30s</button>
+              <button className="button subtle" disabled={!healthy || busy} onClick={() => void command('restart_uno')}>Restart simulated Uno</button>
+            </div>
           </section>
 
           <section className="panel" aria-labelledby="dosing-preview-title">
@@ -212,7 +215,7 @@ export default function App() {
               <div className="run-time"><span>{o.controllerCommanded ? `${Math.ceil(o.remainingMs / 1000)}s remaining` : 'No active run'}</span><span>{o.onLevel} = ON</span></div><div className="run-track"><span style={{ '--remaining': `${Math.min(100, o.remainingMs / 30000 * 100)}%` } as CSSProperties} /></div>
               <div className="outlet-buttons"><button className="button test" disabled={!canRun} onClick={() => void command('test', o.id)}>Test · 3s</button><button className="button subtle" disabled={!canRun} onClick={() => void command('on', o.id)}>On · 30s</button></div>
             </article>)}</div>
-            <p className="outlet-note"><Icon name="lock" size={16} />One outlet at a time. Reconnect after each run or fault. An ACK confirms commanded state, not physical power. Outlet 2’s NC contact has separate reset/power-loss limits.</p>
+            <p className="outlet-note"><Icon name="lock" size={16} />Manual tests run one outlet at a time. Reconnect after each run or fault. An ACK confirms commanded state, not physical power. Outlet 2’s NC contact has separate reset/power-loss limits.</p>
           </section>
 
           <section className="panel events" id="events"><div className="panel-heading"><div><p className="eyebrow">A TRACE OF EVERY CHANGE</p><h2>Activity log</h2></div><span className="tag neutral">Session only · latest 100 events</span></div>

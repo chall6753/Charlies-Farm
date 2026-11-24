@@ -252,3 +252,48 @@ func TestClimateOutletLink(t *testing.T) {
 		}
 	}
 }
+
+func TestConcurrentClimateAcknowledgment(t *testing.T) {
+	e := New(epoch)
+	ready(t, e)
+	start := epoch.Add(200 * time.Millisecond)
+	if err := e.Scenario("climate_both", start); err != nil {
+		t.Fatal(err)
+	}
+	accepted(t, e, Command{"joint-climate", "climate_test", 0}, start)
+	check := func(s Snapshot, heat, fan, heatAck, fanAck bool) {
+		t.Helper()
+		h, f := s.Outlets[0], s.Outlets[3]
+		if h.ControllerCommanded != heat || f.ControllerCommanded != fan ||
+			h.Acknowledged == nil || f.Acknowledged == nil ||
+			*h.Acknowledged != heatAck || *f.Acknowledged != fanAck {
+			t.Fatalf("command or ACK mismatch: heater=%+v fan=%+v", h, f)
+		}
+	}
+	check(e.View(start), true, true, false, false)
+	at := start.Add(ackDelay)
+	check(e.View(at), true, true, true, true)
+	if err := e.Scenario("climate_stale_water", at); err != nil {
+		t.Fatal(err)
+	}
+	check(e.View(at), false, true, true, true)
+	at = at.Add(ackDelay)
+	after := e.View(at)
+	check(after, false, true, false, true)
+	if after.Outlets[3].RemainingMs != 30000-2*ackDelay.Milliseconds() {
+		t.Fatal("fan deadline was renewed")
+	}
+	if err := e.Scenario("climate_both", at); err != nil {
+		t.Fatal(err)
+	}
+	check(e.View(at), false, true, false, true)
+	accepted(t, e, Command{"restart-joint", "restart_uno", 0}, at)
+	reset := e.View(at)
+	if !reset.Climate.Heater || !reset.Climate.Fan || reset.Link.State != "fault" ||
+		reset.Outlets[0].Acknowledged != nil || reset.Outlets[3].Acknowledged != nil ||
+		reset.Outlets[0].ControllerCommanded || reset.Outlets[3].ControllerCommanded || reset.Dosing.Enabled {
+		t.Fatal("restart must clear output and ACK while keeping demand")
+	}
+	accepted(t, e, Command{"recover-joint", "connect", 0}, at)
+	check(e.View(at.Add(ackDelay)), false, false, false, false)
+}

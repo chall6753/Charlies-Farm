@@ -32,7 +32,7 @@ Run the startup helper once first to install dependencies and build assets.
 WHAT TO TRY
 1. Read the simulation banner, dosing-disabled badge and synthetic sensor cards.
 2. Connect the simulated Uno. Wait for its acknowledgment, then TEST one outlet
-   for three seconds. ON is limited to 30 seconds. Only one outlet runs at once.
+   for three seconds. ON is limited to 30 seconds. Manual commands run one outlet at a time.
 3. Watch Requested, ACK and Modeled output separately. Actual contact feedback
    is unavailable; physicalState remains unverified, including after an ACK.
 4. Try the missing/stale sensor and command-link scenarios. Restore healthy
@@ -157,11 +157,11 @@ and humidity independently. Freeze sensor readings makes all inputs stale.
 The state API reports climate demand separately from outlet state. The Go
 policy mirrors the example thresholds in the ESP32 climate_rules.h and uses
 the same 10-second freshness limit. To exercise the link, choose Cold water and hot air, connect under Outlet
-controls, and test either request for up to 30 seconds. Only the selected
-request runs. For this lab the heater uses virtual outlet 1 and the fan uses
+controls, and test either or both requests for up to 30 seconds. For this lab the heater uses virtual outlet 1 and the fan uses
 virtual outlet 4. Physical appliance assignments remain unverified.
-Select Stale water temperature during a heater test to stop it, or during a
-fan test to see the fan continue. Restart simulated Uno preserves the sensor
+Select Stale water temperature during a joint test to clear the heater
+while the fan continues to its original deadline. Restored demand requires a
+fresh test. Requested demand and the last acknowledgment are shown separately. Restart simulated Uno preserves the sensor
 scenario, cancels the run and clears the last acknowledgment. Reconnecting
 acknowledges OFF. A fresh test is required to run again.
 

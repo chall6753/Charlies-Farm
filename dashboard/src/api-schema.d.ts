@@ -52,7 +52,7 @@ export interface paths {
         put?: never;
         /**
          * Accept a simulated outlet command
-         * @description 202 means API acceptance, NOT controller acknowledgment. test/on require outletId 1..4; connect/stop omit outletId. TEST lasts 3 seconds; ON at most 30 seconds, one outlet at a time. Matching requestId/body returns its original receipt; conflicting reuse is 409. No automatic retry of uncertain commands. Deduplication lasts this process, survives simulation reset, and stores at most 1024 commands. STOP remains available at capacity.
+         * @description 202 means API acceptance, NOT controller acknowledgment. test/on require outletId 1..4; connect/stop omit outletId. Manual TEST lasts 3 seconds and ON at most 30 seconds, each for a single outlet. climate_test runs one requested appliance or both for up to 30 seconds. restart_uno preserves sensor demand and cancels the test. Matching requestId/body returns its original receipt; conflicting reuse is 409. No automatic retry of uncertain commands. Deduplication lasts this process, survives simulation reset, and stores at most 1024 commands. STOP remains available at capacity.
          */
         post: operations["command"];
         delete?: never;
@@ -232,6 +232,7 @@ export interface components {
             requestId: string;
             /** @enum {string} */
             action: "connect" | "climate_test" | "restart_uno" | "test" | "on" | "stop";
+            /** @description For climate_test, omit to test both climate requests. Manual runs require a single outlet. */
             outletId?: number;
         };
         Receipt: {

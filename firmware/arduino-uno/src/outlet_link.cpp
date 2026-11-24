@@ -18,9 +18,15 @@ uint8_t appliedMask = 0;
 void applyOutputs() {
     const uint8_t next = receiver.mask();
     if (next == appliedMask) return;
-    for (const auto &outlet : farm::outlets) digitalWrite(outlet.pin, farm::offLevel(outlet));
-    for (uint8_t i = 0; i < farm::outletCount; ++i)
-        if (next & (1U << i)) digitalWrite(farm::outlets[i].pin, farm::outlets[i].onLevel);
+    const uint8_t changed = appliedMask ^ next;
+    for (uint8_t i = 0; i < farm::outletCount; ++i) {
+        const uint8_t bit = 1U << i;
+        if ((changed & bit) && !(next & bit)) digitalWrite(farm::outlets[i].pin, farm::offLevel(farm::outlets[i]));
+    }
+    for (uint8_t i = 0; i < farm::outletCount; ++i) {
+        const uint8_t bit = 1U << i;
+        if (changed & next & bit) digitalWrite(farm::outlets[i].pin, farm::outlets[i].onLevel);
+    }
     appliedMask = next;
 }
 } // namespace

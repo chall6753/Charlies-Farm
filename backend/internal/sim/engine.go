@@ -34,8 +34,9 @@ type Engine struct {
 	climate                             ClimateDemand
 	climateFaultAt                      time.Time
 	climateRun                          bool
+	climateAllowed                      int
 	scenario, state                     string
-	requested, acknowledged, uno        int // physical outlet number, zero means none
+	requested, acknowledged, uno        int // outlet bit masks, zero means none
 	ackKnown, unoSession                bool
 	ackAt, contactAt, clientEnd, unoEnd time.Time
 	pending                             *pending
@@ -68,6 +69,7 @@ func (e *Engine) reset(now time.Time) {
 	e.scenario = "normal"
 	e.climate = ClimateDemand{}
 	e.climateRun = false
+	e.climateAllowed = 0
 	e.state = "disconnected"
 	e.requested = 0
 	e.acknowledged = 0
@@ -163,6 +165,7 @@ func (e *Engine) sample(at time.Time) {
 // lost; simulated Uno state remains ON until its independent lease expires.
 func (e *Engine) stop(at time.Time, state, reason string) {
 	e.climateRun = false
+	e.climateAllowed = 0
 	e.requested = 0
 	e.acknowledged = 0
 	e.ackKnown = false
@@ -185,7 +188,7 @@ func (e *Engine) queue(kind string, at time.Time) {
 		e.contactAt = at
 		if kind == "connect" {
 			e.uno = 0
-		} else if kind == "run" {
+		} else if kind == "run" || kind == "climate reduction" {
 			e.uno = e.requested
 			e.unoEnd = e.clientEnd
 		}
@@ -241,6 +244,7 @@ func (e *Engine) advance(now time.Time) {
 			}
 		}
 	}
+	e.reconcileClimate(now)
 	if e.pending == nil && (e.state == "ready" || e.state == "running") && now.Sub(e.ackAt) >= heartbeat {
 		e.queue("heartbeat", now)
 	}
@@ -288,11 +292,11 @@ func (e *Engine) View(now time.Time) Snapshot {
 	}
 	for i := range s.Outlets {
 		o := &s.Outlets[i]
-		o.Requested = e.requested == o.ID
-		o.ControllerCommanded = e.uno == o.ID
+		o.Requested = e.requested&outletBit(o.ID) != 0
+		o.ControllerCommanded = e.uno&outletBit(o.ID) != 0
 		o.PhysicalState = "unverified"
 		if e.ackKnown {
-			value := e.acknowledged == o.ID
+			value := e.acknowledged&outletBit(o.ID) != 0
 			o.Acknowledged = &value
 		}
 		if o.ControllerCommanded {
@@ -331,8 +335,9 @@ func (e *Engine) Command(c Command, now time.Time) (Receipt, *Error) {
 		return bad("invalid_action", "Unknown simulation command.", 400)
 	}
 	run := c.Action == "test" || c.Action == "on" || c.Action == "climate_test"
-	if (run && (c.OutletID < 1 || c.OutletID > 4)) || (!run && c.OutletID != 0) {
-		return bad("invalid_outlet", "Run commands require an outletId from 1 to 4; other commands must omit it.", 400)
+	bothClimate := c.Action == "climate_test" && c.OutletID == 0
+	if (run && !bothClimate && (c.OutletID < 1 || c.OutletID > 4)) || (!run && c.OutletID != 0) {
+		return bad("invalid_outlet", "Manual runs require an outletId from 1 to 4. Omit it on a climate test to request both.", 400)
 	}
 	// Never evict a deduplication record and permit an old ON to execute again.
 	if len(e.receipts) >= maxReceipts && c.Action != "stop" {
@@ -353,17 +358,26 @@ func (e *Engine) Command(c Command, now time.Time) (Receipt, *Error) {
 		e.restartUno(now)
 	case "test", "on", "climate_test":
 		if e.state != "ready" || e.pending != nil {
-			return bad("not_ready", "Connect and wait for acknowledgment. Only one outlet can run at a time.", 409)
+			return bad("not_ready", "Connect and wait for acknowledgment. Only one test can run at a time.", 409)
 		}
-		if c.Action == "climate_test" && !e.climate.requests(c.OutletID) {
+		mask := 0
+		if bothClimate {
+			mask = outletBit(e.climate.HeaterOutlet) | outletBit(e.climate.FanOutlet)
+		} else {
+			mask = outletBit(c.OutletID)
+		}
+		if c.Action == "climate_test" && mask&e.climate.mask() != mask {
 			return bad("no_demand", "This outlet has no active climate request.", 409)
 		}
 		e.climateRun = c.Action == "climate_test"
+		if e.climateRun {
+			e.climateAllowed = mask
+		}
 		duration = 3000
 		if c.Action == "on" || e.climateRun {
 			duration = 30000
 		}
-		e.requested = c.OutletID
+		e.requested = mask
 		e.clientEnd = now.Add(time.Duration(duration) * time.Millisecond)
 		e.state = "running"
 		e.queue("run", now)
@@ -371,6 +385,9 @@ func (e *Engine) Command(c Command, now time.Time) (Receipt, *Error) {
 		e.stop(now, "disconnected", "STOP requested. No queued run will be restored.")
 	}
 	e.event(now, "info", "command", fmt.Sprintf("Accepted %s request%s.", c.Action, func() string {
+		if bothClimate {
+			return " for heater and fan"
+		}
 		if run {
 			return fmt.Sprintf(" for outlet %d", c.OutletID)
 		}
@@ -414,6 +431,8 @@ func (e *Engine) Scenario(id string, now time.Time) *Error {
 	e.updateClimate(now)
 	if id == "controller_reset" {
 		e.restartUno(now)
+	} else {
+		e.reconcileClimate(now)
 	}
 	e.event(now, "warn", "scenario", "Scenario changed: "+id+". No hardware affected.")
 	return nil

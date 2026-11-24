@@ -12,9 +12,18 @@ type ClimateDemand struct {
 	FanForHumidity    bool `json:"fanForHumidity"`
 }
 
-func (c ClimateDemand) requests(outlet int) bool {
-	return (outlet == c.HeaterOutlet && c.Heater) || (outlet == c.FanOutlet && c.Fan)
+func (c ClimateDemand) mask() int {
+	mask := 0
+	if c.Heater {
+		mask |= outletBit(c.HeaterOutlet)
+	}
+	if c.Fan {
+		mask |= outletBit(c.FanOutlet)
+	}
+	return mask
 }
+
+func outletBit(id int) int { return 1 << (id - 1) }
 
 func freshValue(r Reading, now time.Time, min, max float64) (float64, bool) {
 	if r.Quality != "valid" || r.Value == nil || r.SampledAt == nil {
@@ -47,8 +56,24 @@ func (e *Engine) updateClimate(now time.Time) {
 	}
 	next.Fan = next.FanForTemperature || next.FanForHumidity
 	e.climate = next
-	// Withdraw only a climate-authorized run when its own demand clears.
-	if e.climateRun && !next.requests(e.requested) {
+	e.climateAllowed &= next.mask()
+}
+
+// A test can lose loads as their demand clears. Its original deadline stays
+// in force, and restored demand requires another explicit test.
+func (e *Engine) reconcileClimate(now time.Time) {
+	if !e.climateRun {
+		return
+	}
+	remaining := e.climateAllowed
+	if remaining == e.requested {
+		return
+	}
+	if remaining == 0 {
 		e.stop(now, "disconnected", "Climate demand cleared. Simulated run stopped; reconnect for another test.")
+	} else if e.pending == nil {
+		e.requested = remaining
+		e.queue("climate reduction", now)
+		e.event(now, "info", "climate", "Climate demand cleared for one outlet. The other keeps its original deadline.")
 	}
 }

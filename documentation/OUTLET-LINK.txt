@@ -13,7 +13,8 @@ interface and behavior are otherwise preserved. The new UART receiver is a
 SEPARATE build with its own machine protocol; these images do not run together.
 
 This is a bounded commissioning interface, not continuous farm automation.
-Only one outlet can run at a time. Appliance assignments are still unset.
+Manual runs use one outlet. Host climate tests use virtual outlets 1 and 4.
+Physical appliance assignments are still unset.
 No PHP role, RTC schedule, sensor reading or dosing preview can authorize ON.
 Dosing remains disabled; no pump executor or chemical command was added.
 
@@ -61,7 +62,7 @@ The console has a 15-character line limit and 1000 ms first-byte deadline.
 WIRE FORMAT (EXACTLY 37 BYTES, INCLUDING LF)
   CF1|K|1234ABCD|00000003|0|00000|CCCC\n
   0..2   CF1: protocol marker/version
-  4      kind: H hello, R run, K heartbeat, X stop, A ack, E rejected/error
+  4      kind: H hello, R manual run, C climate test, K heartbeat, X stop, A ack, E rejected/error
   6..13  session: 8 uppercase hexadecimal digits
   15..22 sequence: 8 uppercase hexadecimal digits
   24     outlet bitmask: one hex digit (bit 0=outlet 1 through bit 3=outlet 4)
@@ -74,13 +75,16 @@ not an example that can be transmitted; encode() calculates the actual value.
 
 H: nonzero new session, sequence=1, mask=0, duration=0; all OFF, establish session.
 R: exact next sequence, one of masks 1/2/4/8, duration 1..30000 ms; require idle.
+C: exact next sequence, nonzero subset of mask 9. Start from idle with
+   duration 30000 ms, or remove an active outlet with duration 0. A reduction
+   preserves the original deadline. ESP32 USB commands remain manual.
 K: exact next sequence, mask=0, duration=0; keep link alive, NOT extend a run.
 X: mask=0, duration=0; all OFF and forget session, even with unknown session/seq.
 A: echo request session/sequence; report mask and remaining time at processing.
 E: echo parsed request session/sequence; all OFF, session forgotten.
 Unframed/corrupt traffic gets no ACK because its correlation fields are untrusted.
 
-The ESP32 uses stop-and-wait: at most one unacknowledged H/R/K. Sequences start
+The ESP32 uses stop-and-wait: at most one unacknowledged H/R/C/K. Sequences start
 at 1 and cannot wrap; reconnect with a fresh token before exhaustion. Only an
 ACK matching the pending session/sequence and expected mask permits progress.
 Wrong/late correlation is ignored; rejected/unexpected status faults the link.
@@ -91,7 +95,7 @@ No automatic retry of an uncertain ON and no remembered ON after reset.
 TIMING AND FAILURE HANDLING (MONOTONIC UINT32 MILLISECONDS)
   Sender ACK timeout: 500 ms from enqueue, including any local TX congestion.
   Sender heartbeat: 500 ms after a valid ACK, while ready or running.
-  Receiver link timeout: 1500 ms since a fresh accepted H/R/K.
+  Receiver link timeout: 1500 ms since a fresh accepted H/R/C/K.
   Receiver run timeout: requested duration, maximum 30000 ms, never renewed by K.
   Partial machine frame timeout: 200 ms from FIRST byte, not most recent byte.
   Source/destination timers use unsigned subtraction across millis rollover.

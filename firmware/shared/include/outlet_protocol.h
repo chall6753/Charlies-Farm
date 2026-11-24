@@ -15,8 +15,10 @@ constexpr uint32_t linkTimeoutMs = 1500;
 constexpr uint32_t ackTimeoutMs = 500;
 constexpr uint32_t heartbeatMs = 500;
 constexpr uint16_t maxRunMs = 30000;
+// Virtual climate-lab assignments. Physical appliance assignments are unverified.
+constexpr uint8_t climateOutlets = 0x09; // outlets 1 and 4
 struct Frame {
-    char kind = 'X'; // H=hello, R=run, K=heartbeat, X=stop, A=ack, E=error
+    char kind = 'X'; // H=hello, R=manual run, C=climate, K=heartbeat, X=stop, A=ack, E=error
     uint32_t session = 0;
     uint32_t sequence = 0;
     uint8_t mask = 0;
@@ -66,7 +68,7 @@ inline bool decode(const char *bytes, size_t count, Frame &result) {
     const uint8_t separators[] = {3, 5, 14, 23, 25, 31};
     for (uint8_t i : separators) if (bytes[i] != '|') return false;
     const char kind = bytes[4];
-    if (kind != 'H' && kind != 'R' && kind != 'K' && kind != 'X' && kind != 'A' && kind != 'E') return false;
+    if (kind != 'H' && kind != 'R' && kind != 'C' && kind != 'K' && kind != 'X' && kind != 'A' && kind != 'E') return false;
     Frame parsed;
     uint32_t mask, crc;
     if (!getHex(bytes + 6, 8, parsed.session) || !getHex(bytes + 15, 8, parsed.sequence) ||

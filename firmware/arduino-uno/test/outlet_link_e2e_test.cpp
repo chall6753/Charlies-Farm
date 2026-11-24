@@ -8,6 +8,7 @@
 #include <iostream>
 #include "outlet_receiver.h"
 #include "dosing_decisions.h"
+#include "climate_rules.h"
 
 uint32_t clockMs = 0, nextSession = 100;
 unsigned uartBegins = 0;
@@ -157,6 +158,55 @@ void restarts() {
     requireFreshCommand();
 }
 
+void climateSimulation() {
+    clockMs += 10000;
+    connect();
+    const hydro::Reading water{17, hydro::ReadStatus::Ready, clockMs - 10000};
+    const hydro::Reading air{28, hydro::ReadStatus::Ready, clockMs};
+    auto demand = hydro::evaluateClimate(water, air, {}, clockMs, {});
+    assert(demand.heater && demand.fan());
+    assert(esp::client.setClimate(0x09, clockMs));
+    step(clockMs);
+    assert(esp::client.acknowledgedMask() == 0x09);
+    assert(uno::levels.at(11) == 0 && uno::levels.at(9) == 0);
+    assert(uno::levels.at(8) == 0 && uno::levels.at(10) == 1);
+    const unsigned transitions = uno::transitions;
+
+    // Water crosses its freshness deadline. The fan pin must not toggle.
+    ++clockMs;
+    demand = hydro::evaluateClimate(water, air, {}, clockMs, demand);
+    assert(!demand.heater && demand.fan());
+    assert(esp::client.setClimate(0x08, clockMs));
+    step(clockMs);
+    expectOutlet(4);
+    assert(esp::client.acknowledgedMask() == 0x08 && uno::transitions == transitions + 1);
+    assert(!esp::client.setClimate(0x09, clockMs));
+
+    uno::setup();
+    expectOutlet(0);
+    step(clockMs + 500);
+    assert(esp::client.state() == LinkState::Fault && !esp::client.hasAcknowledgement());
+    assert(!esp::client.setClimate(0x08, clockMs));
+    step(clockMs);
+    connect();
+    demand = hydro::evaluateClimate(water, air, {}, clockMs, {});
+    assert(!demand.heater && demand.fan());
+    assert(esp::client.setClimate(0x08, clockMs));
+    step(clockMs);
+    expectOutlet(4);
+    command("STOP");
+
+    connect();
+    assert(esp::client.setClimate(0x09, clockMs));
+    step(clockMs);
+    const auto cut = clockMs;
+    step(cut + 500, false);
+    step(cut + 1000, false);
+    step(cut + 1500, false);
+    expectOutlet(0);
+    assert(!esp::client.hasAcknowledgement());
+}
+
 int main() {
     static_assert(!hydro::dosingEnabled, "Automatic dosing must stay disabled");
     uno::setup();
@@ -173,6 +223,7 @@ int main() {
     lostAcknowledgment();
     disconnectedCable();
     restarts();
+    climateSimulation();
     std::cout << "End-to-end PASS: four outlets, lost/late ACK, duplicate RUN, cable loss, "
-                 "Uno and ESP32 restart, explicit recovery. Simulated hardware only.\n";
+                 "Uno and ESP32 restart, explicit recovery and climate mask reduction. Simulated hardware only.\n";
 }

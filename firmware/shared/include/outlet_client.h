@@ -17,6 +17,7 @@ public:
     /// Caller supplies a fresh nonzero session token per explicit connection attempt.
     bool connect(uint32_t session, uint32_t now) {
         if (!session || session == session_) return false;
+        climate_ = false;
         session_ = session; sequence_ = 0; intended_ = acknowledged_ = 0; ackKnown_ = false;
         state_ = LinkState::Handshaking;
         send('H', 0, 0, now); return true;
@@ -27,6 +28,33 @@ public:
         intended_ = mask; runAt_ = now; duration_ = durationMs;
         state_ = LinkState::Running;
         send('R', mask, durationMs, now); return true;
+    }
+    /// Start a bounded climate test from fresh demand, or remove demand from it.
+    /// Recovered demand needs a new explicit test. A reduction may be retried
+    /// by the caller after an outstanding ACK; STOP remains available meanwhile.
+    bool setClimate(uint8_t mask, uint32_t now) {
+        if (state_ == LinkState::Running && static_cast<uint32_t>(now - runAt_) >= duration_) {
+            stop(); return false;
+        }
+        if (waiting_ && static_cast<uint32_t>(now - sentAt_) >= ackTimeoutMs) {
+            fault(); return false;
+        }
+        if (mask & ~climateOutlets) return false;
+        if (!mask && climate_) { stop(); return true; }
+        if (!mask || waiting_) return false;
+        if (state_ == LinkState::Ready) {
+            climate_ = true;
+            runAt_ = now;
+            duration_ = maxRunMs;
+            state_ = LinkState::Running;
+            intended_ = mask;
+            send('C', mask, maxRunMs, now);
+            return true;
+        }
+        if (!climate_ || mask == intended_ || (mask & intended_) != mask) return false;
+        intended_ = mask;
+        send('C', mask, 0, now);
+        return true;
     }
     /// Priority STOP overwrites unsent work, disconnects and cancels pending ON intent.
     void stop() { cancel(LinkState::Disconnected); }
@@ -58,7 +86,7 @@ private:
     uint32_t session_ = 0, sequence_ = 0, sentAt_ = 0, ackAt_ = 0, runAt_ = 0;
     uint16_t duration_ = 0;
     uint8_t intended_ = 0, acknowledged_ = 0;
-    bool waiting_ = false, tx_ = false, ackKnown_ = false;
+    bool waiting_ = false, tx_ = false, ackKnown_ = false, climate_ = false;
     Frame pending_;
     void send(char kind, uint8_t mask, uint16_t duration, uint32_t now) {
         if (sequence_ == UINT32_MAX) { fault(); return; }
@@ -67,7 +95,7 @@ private:
         waiting_ = tx_ = true; sentAt_ = now;
     }
     void cancel(LinkState next) {
-        state_ = next; waiting_ = false; intended_ = acknowledged_ = 0; ackKnown_ = false;
+        state_ = next; waiting_ = false; intended_ = acknowledged_ = 0; ackKnown_ = climate_ = false;
         pending_ = Frame{}; pending_.session = session_; // X / sequence 0 / no payload
         tx_ = true;
     }
