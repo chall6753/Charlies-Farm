@@ -174,3 +174,6 @@ uses only a fresh pH reading. The nutrient branch requires fresh EC and water
 temperature and known EC units. The EC unit assumption applies only to the
 synthetic data. These are example thresholds. The preview provides no pump
 command, volume, or enable switch.
+
+Pump calibration notebook
+Record seconds and collected mL for each numbered pump using plain water. Flow in mL/min is 60 times total mL divided by total seconds. Compare the individual rates and their range. A zero-volume trial flags delivery for inspection. Examples are separate from entered data. The notebook is stored in this browser for the dashboard origin and survives simulator resets. These measurements do not program a pump or enable dosing.

@@ -1496,3 +1496,6 @@ td:nth-child(2) {
 }
 .grow-camera figure select, .grow-camera iframe { margin-bottom: 12px; }
 .grow-camera figcaption { margin-top: 8px; }
+
+.calibration-fields { display:flex; align-items:end; flex-wrap:wrap; gap:1rem; margin:1rem 0; }
+.calibration-fields input[type="number"], .calibration-fields select { display:block; max-width:100%; padding:.5rem; font:inherit; }
