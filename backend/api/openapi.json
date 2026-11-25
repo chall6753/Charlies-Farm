@@ -629,10 +629,102 @@
         ]
       },
       "DosingPreview": {"type": "object", "additionalProperties": false, "required": ["ph", "nutrients", "phReason", "nutrientReason"], "properties": {"ph": {"type": "string", "enum": ["none", "raise-pH", "lower-pH"]}, "nutrients": {"type": "boolean"}, "phReason": {"type": "string", "enum": ["invalid-sensor", "in-range", "threshold-crossed", "EC-units-unconfirmed"]}, "nutrientReason": {"type": "string", "enum": ["invalid-sensor", "in-range", "threshold-crossed", "EC-units-unconfirmed"]}}},
+      "DoseJournal": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "phase": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "mixing",
+              "dispensing",
+              "review"
+            ]
+          },
+          "mixSecondsRemaining": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pumps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "limitMl": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reservedMl": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "name",
+                "limitMl",
+                "reservedMl"
+              ]
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "reviewed": {
+                  "type": "boolean"
+                },
+                "portions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "pump": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "confirmed": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "pump",
+                      "confirmed"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "at",
+                "reviewed",
+                "portions"
+              ]
+            }
+          }
+        },
+        "required": [
+          "phase",
+          "mixSecondsRemaining",
+          "pumps",
+          "history"
+        ]
+      },
       "Dosing": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "journal": { "$ref": "#/components/schemas/DoseJournal" },
           "preview": { "$ref": "#/components/schemas/DosingPreview" },
           "enabled": {
             "type": "boolean",
@@ -643,6 +735,7 @@
           }
         },
         "required": [
+          "journal",
           "preview",
           "enabled",
           "reason"
@@ -831,6 +924,11 @@
             "enum": [
               "connect",
               "climate_test",
+              "dose_ph",
+              "dose_pair",
+              "dose_confirm",
+              "dose_restart",
+              "dose_review",
               "restart_uno",
               "test",
               "on",
@@ -865,6 +963,11 @@
             "enum": [
               "connect",
               "climate_test",
+              "dose_ph",
+              "dose_pair",
+              "dose_confirm",
+              "dose_restart",
+              "dose_review",
               "restart_uno",
               "test",
               "on",

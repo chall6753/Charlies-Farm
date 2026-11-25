@@ -43,6 +43,7 @@ type Link struct {
 	WatchdogMs   int        `json:"watchdogMs"`
 }
 type Dosing struct {
+	Journal DoseJournal   `json:"journal"`
 	Preview DosingPreview `json:"preview"`
 	Enabled bool          `json:"enabled"`
 	Reason  string        `json:"reason"`

@@ -1,0 +1,22 @@
+import { test, expect } from '@playwright/test'
+
+test('interrupted pair keeps both reservations through review and reload', async ({ page, request }) => {
+  await request.post('/api/v1/reset', {data:{}})
+  await page.goto('/')
+  await page.getByLabel('Active scenario').selectOption('dosing_low')
+  const panel = page.getByRole('region', {name:'Dose history and pump limits'})
+  const button = (name:string) => panel.getByRole('button', {name})
+  await button('Simulate A + B dose').click()
+  await button('Confirm next simulated pump').click()
+  await button('Restart dosing controller').click()
+  await expect(panel).toContainText('Review required')
+  await page.reload()
+  await expect(panel.getByRole('table')).toContainText('Nutrient A: confirmed · Nutrient B: uncertain')
+  await expect(button('Simulate pH dose')).toBeDisabled()
+  await button('Acknowledge uncertain delivery').click()
+  await expect(panel).toContainText('seconds remaining')
+  await expect(panel.getByRole('table')).toContainText('uncertain (reviewed)')
+  await expect(panel.getByLabel('Nutrient B allowance')).toContainText('0 mL remaining')
+  await expect(panel.getByLabel('Nutrient A allowance')).toContainText('1 mL remaining')
+  await expect(page.getByText('Dosing disabled', {exact:true})).toBeVisible()
+})

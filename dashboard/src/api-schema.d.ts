@@ -176,7 +176,27 @@ export interface components {
             /** @enum {string} */
             nutrientReason: "invalid-sensor" | "in-range" | "threshold-crossed" | "EC-units-unconfirmed";
         };
+        DoseJournal: {
+            /** @enum {string} */
+            phase: "idle" | "mixing" | "dispensing" | "review";
+            mixSecondsRemaining: number;
+            pumps: {
+                name: string;
+                limitMl: number;
+                reservedMl: number;
+            }[];
+            history: {
+                /** Format: date-time */
+                at: string;
+                reviewed: boolean;
+                portions: {
+                    pump: number;
+                    confirmed: boolean;
+                }[];
+            }[];
+        };
         Dosing: {
+            journal: components["schemas"]["DoseJournal"];
             preview: components["schemas"]["DosingPreview"];
             /** @constant */
             enabled: false;
@@ -231,7 +251,7 @@ export interface components {
         Command: {
             requestId: string;
             /** @enum {string} */
-            action: "connect" | "climate_test" | "restart_uno" | "test" | "on" | "stop";
+            action: "connect" | "climate_test" | "dose_ph" | "dose_pair" | "dose_confirm" | "dose_restart" | "dose_review" | "restart_uno" | "test" | "on" | "stop";
             /** @description For climate_test, omit to test both climate requests. Manual runs require a single outlet. */
             outletId?: number;
         };
@@ -240,7 +260,7 @@ export interface components {
             /** @constant */
             status: "accepted";
             /** @enum {string} */
-            action: "connect" | "climate_test" | "restart_uno" | "test" | "on" | "stop";
+            action: "connect" | "climate_test" | "dose_ph" | "dose_pair" | "dose_confirm" | "dose_restart" | "dose_review" | "restart_uno" | "test" | "on" | "stop";
             outletId: number;
             /** @enum {integer} */
             durationMs: 0 | 3000 | 30000;

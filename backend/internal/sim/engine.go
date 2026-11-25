@@ -27,6 +27,7 @@ type saved struct {
 // Engine owns one simulation session. Its mutex protects both mutation and
 // snapshot creation; returned slices are copies, never a mutable shared view.
 type Engine struct {
+	journal                             DoseJournal
 	mu                                  sync.Mutex
 	instance                            string
 	revision, eventID                   uint64
@@ -66,6 +67,7 @@ func (e *Engine) event(at time.Time, level, kind, message string) {
 // previously accepted request ID after reset must never restart an old run.
 func (e *Engine) reset(now time.Time) {
 	e.now = now
+	e.journal = newJournal()
 	e.scenario = "normal"
 	e.climate = ClimateDemand{}
 	e.climateRun = false
@@ -261,7 +263,7 @@ func (e *Engine) View(now time.Time) Snapshot {
 	e.advance(now)
 	now = e.now
 	s := Snapshot{Climate: e.climate, Mode: "simulation", HardwareConnected: false, InstanceID: e.instance, Revision: e.revision, ServerNow: now,
-		Dosing:   Dosing{Enabled: false, Reason: "Pumps disabled. Recommendations are for simulation.", Preview: dosingPreview(e.readings, now, e.scenario != "dosing_unknown_units")},
+		Dosing:   Dosing{Journal: e.journal.snapshot(now), Enabled: false, Reason: "Pumps disabled. Recommendations are for simulation.", Preview: dosingPreview(e.readings, now, e.scenario != "dosing_unknown_units")},
 		Link:     Link{State: e.state, AwaitingAck: e.pending != nil, AckKnown: e.ackKnown, AckTimeoutMs: 500, WatchdogMs: 1500},
 		Scenario: e.scenario, Scenarios: append([]Scenario(nil), scenarios...), Readings: append([]Reading(nil), e.readings...),
 		History: append([]Point(nil), e.history...), Outlets: append([]Outlet(nil), outletMap...), Events: make([]Event, len(e.events))}
@@ -331,7 +333,8 @@ func (e *Engine) Command(c Command, now time.Time) (Receipt, *Error) {
 		}
 		return prior.receipt, nil
 	}
-	if c.Action != "connect" && c.Action != "test" && c.Action != "on" && c.Action != "stop" && c.Action != "climate_test" && c.Action != "restart_uno" {
+	doseCommand := c.Action == "dose_ph" || c.Action == "dose_pair" || c.Action == "dose_confirm" || c.Action == "dose_restart" || c.Action == "dose_review"
+	if !doseCommand && c.Action != "connect" && c.Action != "test" && c.Action != "on" && c.Action != "stop" && c.Action != "climate_test" && c.Action != "restart_uno" {
 		return bad("invalid_action", "Unknown simulation command.", 400)
 	}
 	run := c.Action == "test" || c.Action == "on" || c.Action == "climate_test"
@@ -345,6 +348,10 @@ func (e *Engine) Command(c Command, now time.Time) (Receipt, *Error) {
 	}
 	duration := 0
 	switch c.Action {
+	case "dose_ph", "dose_pair", "dose_confirm", "dose_restart", "dose_review":
+		if reason := e.doseAction(c.Action, now); reason != "" {
+			return bad("dose_blocked", reason, 409)
+		}
 	case "connect":
 		if e.state == "running" || e.pending != nil {
 			return bad("busy", "Stop the current run or wait for its acknowledgment.", 409)
