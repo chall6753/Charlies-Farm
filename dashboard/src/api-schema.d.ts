@@ -4,6 +4,78 @@
  */
 
 export interface paths {
+    "/api/v1/telemetry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest device report on the loopback dashboard */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Session-local report and receipt freshness */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeviceView"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Publish one complete sensor cycle on the optional telemetry listener */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DeviceReport"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid report */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Device token required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -122,6 +194,24 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        DeviceReport: {
+            /** @enum {string} */
+            source: "esp32" | "fixture";
+            readings: {
+                ph: number | null;
+                ec: number | null;
+                water: number | null;
+                air: number | null;
+                humidity: number | null;
+            };
+        };
+        DeviceView: {
+            /** @enum {string} */
+            status: "disabled" | "waiting" | "current" | "stale";
+            /** Format: date-time */
+            receivedAt: string | null;
+            report: components["schemas"]["DeviceReport"] | null;
+        };
         Reading: {
             /** @enum {string} */
             id: "ph" | "ec" | "water" | "air" | "humidity";

@@ -28,10 +28,10 @@ TIMING (MONOTONIC MILLISECONDS, NOT RTC WALL TIME)
   RTC health: service every 1,000 ms; no automatic relay schedule.
   Missing RTC / failed air initialization: retry every 30,000 ms.
   Wi-Fi connection attempts: at most every 30,000 ms while disconnected.
-  Telemetry: first completed snapshot opportunity, then every 300,000 ms.
+  Telemetry: once per completed sensor acquisition (normally every five seconds).
 
-The five-minute publication schedule is independent of five-second sampling.
-Invalid samples skip that publication opportunity; no old sample is substituted.
+Each completed cycle replaces queued network work. Missing or invalid sensor
+fields are sent as JSON null. The dashboard labels EC in circuit units.
 Offline or expired queued telemetry is dropped; the next scheduled opportunity
 uses a new snapshot. There is no immediate upload-on-reconnect or retry backlog.
 A response with uncertain delivery is not retried automatically.
@@ -77,18 +77,18 @@ DOSING IS STILL DISABLED
 static_assert checks dosingEnabled=false. The controller has no pump executor,
 pump objects, dosing command path or dose volumes. Faster sampling only creates
 more preview observations. EC units remain unconfirmed; nutrient previews stay
-inhibited by default. Legacy telemetry pump-request flags remain constant zero.
+inhibited by default. The telemetry payload contains only its source label and sensor readings.
 
 VERIFICATION WITHOUT HARDWARE
   .\scripts\test-esp32-logic.ps1
   .\scripts\build-firmware.ps1 -Environment nodemcu-32s
   .\scripts\build-firmware.ps1
 
-Four ESP32 host suites cover parsers, sensor validation/decisions, restricted
+ESP32 host suites cover parsers, sensor validation/decisions, restricted
 I2C commands and scheduling. Timing checks cover exact conversion/timeout
 boundaries, request latency, recovery in both waiting phases, rollover,
 coalescing and telemetry expiry. An 11-minute virtual run completes 132
-acquisitions, 661 clock service ticks and 3 publication opportunities without
+acquisitions, 661 clock service ticks and 132 telemetry reports without
 servicing a network worker. Alternating valid/missing samples remain preview-only.
 The separate test-outlet-link.ps1 runner tests protocol, real UART adapters and
 the shared map without hardware. Retired PHP parser/relay helpers were removed.

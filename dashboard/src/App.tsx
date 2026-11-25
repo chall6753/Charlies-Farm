@@ -140,7 +140,7 @@ export default function App() {
     <aside className="sidebar">
       <a className="brand" href="#overview"><img src="/sprout.svg" alt="" width="45" height="45" /><span>Charlie’s Farm<small>HYDROPONICS WORKSPACE</small></span></a>
       <p className="nav-label">YOUR WORKSPACE</p>
-      <nav aria-label="Workspace"><a className="selected" href="#overview"><Icon name="grid" /> Overview</a><a href="#sensors"><Icon name="wave" /> Sensor trends</a><a href="#outlets"><Icon name="plug" /> Outlet controls</a><a href="#grow-camera">Grow Camera</a><a href="#events"><Icon name="clock" /> Activity log</a></nav>
+      <nav aria-label="Workspace"><a className="selected" href="#overview"><Icon name="grid" /> Overview</a><a href="#sensors"><Icon name="wave" /> Sensor trends</a><a href="/?view=telemetry"><Icon name="wave" /> Device telemetry</a><a href="#outlets"><Icon name="plug" /> Outlet controls</a><a href="#grow-camera">Grow Camera</a><a href="#events"><Icon name="clock" /> Activity log</a></nav>
       <div className="sidebar-note"><Icon name="leaf" size={28} /><h3>Build before you grow.</h3><p>Explore the system and its failure behavior, without connecting equipment.</p><span className="sidebar-tag">SIMULATION WORKSPACE</span></div>
       <div className="sidebar-footer"><span className={`connection-dot ${healthy ? 'connected' : ''}`} /><span>{healthy ? 'Local API connected' : 'Waiting for local API'}<small>Controls are simulated</small></span></div>
     </aside>

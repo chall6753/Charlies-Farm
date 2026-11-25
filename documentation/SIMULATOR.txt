@@ -5,9 +5,35 @@ PURPOSE AND BOUNDARY
 Run a Go API and React/TypeScript dashboard without connected hardware. This is
 an executable model of outlet-command behavior, not the compiled C++ firmware
 or a UART emulator. Firmware protocol tests remain separate. No serial, GPIO,
-device transport, database, cloud integration or chemical-dosing executor exists
+device control transport, database, cloud integration or chemical-dosing executor exists
 in this application. Dosing is always disabled; there is no enable endpoint,
-live-mode flag or saved setting that can change that. Firmware is unchanged.
+live-mode flag or saved setting that can change that. The optional sensor-report receiver feeds a separate read-only view.
+
+DEVICE TELEMETRY (optional)
+The simulator and its controls stay on loopback. For one ESP32 on a trusted
+private Wi-Fi network, set FARM_TELEMETRY_TOKEN in the backend environment to
+a private random value of at least 16 characters. Start the extra listener on
+the host's LAN IP, for example:
+  .\scripts\start-simulator.ps1 -TelemetryListen '192.168.1.20:8081'
+Use your actual host IP. Limit access to the device network. The listener uses
+HTTP; the bearer token travels in cleartext. Do not expose it to the Internet.
+For a local fixture instead, bind to 127.0.0.1:8081 and POST the example below
+with Content-Type application/json and Authorization: Bearer <your token>.
+  POST /api/v1/telemetry
+  {"source":"fixture","readings":{"ph":6.25,"ec":342,"water":20,"air":21,"humidity":null}}
+
+For a later device build, copy firmware/esp32/include/telemetry_config.example.h
+to telemetry_config.h in that directory (ignored by Git). Set SSID, password,
+the same token, and the full URL http://<backend-LAN-IP>:8081/api/v1/telemetry.
+Build the nodemcu-32s environment. The diagnostic image remains USB-only.
+The network worker posts one report per completed acquisition. A null field
+means unavailable. Conductivity remains in unverified circuit units.
+
+Open Device telemetry from the dashboard on the backend host. The latest report
+is kept in memory independently of simulation resets. After 20 seconds without
+a new report the view marks it stale. Restarting Go clears it. This feed never
+drives outlet or dosing decisions. To exercise the whole path without boards,
+run scripts/test-simulator.ps1 -Browser (the receiver uses loopback in tests).
 
 START HERE (PowerShell, repository root)
   .\scripts\start-simulator.ps1

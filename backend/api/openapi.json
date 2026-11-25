@@ -3,7 +3,7 @@
   "info": {
     "title": "Charlie's Farm Simulation API",
     "version": "1.0.0",
-    "description": "Local-only simulator. No live/hardware mode or dosing endpoint exists. Proposed application API, not the byte-level UART protocol. Commands and events are in memory; restarts discard state."
+    "description": "Local-only simulator. Optional read-only device monitoring uses an independent telemetry listener. Dosing is disabled. Proposed application API, not the byte-level UART protocol. Commands and events are in memory; restarts discard state."
   },
   "servers": [
     {
@@ -12,6 +12,65 @@
     }
   ],
   "paths": {
+    "/api/v1/telemetry": {
+  "get": {
+    "summary": "Latest device report on the loopback dashboard",
+    "responses": {
+      "200": {
+        "description": "Session-local report and receipt freshness",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/DeviceView"
+            }
+          }
+        }
+      }
+    }
+  },
+  "post": {
+    "summary": "Publish one complete sensor cycle on the optional telemetry listener",
+    "servers": [
+      {
+        "url": "http://{host}:{port}",
+        "variables": {
+          "host": {
+            "default": "127.0.0.1"
+          },
+          "port": {
+            "default": "8081"
+          }
+        }
+      }
+    ],
+    "security": [
+      {
+        "deviceToken": []
+      }
+    ],
+    "requestBody": {
+      "required": true,
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/DeviceReport"
+          }
+        }
+      }
+    },
+    "responses": {
+      "204": {
+        "description": "Accepted"
+      },
+      "400": {
+        "description": "Invalid report"
+      },
+      "401": {
+        "description": "Device token required"
+      }
+    }
+  }
+},
     "/api/v1/health": {
       "get": {
         "operationId": "health",
@@ -418,7 +477,115 @@
     }
   },
   "components": {
+    "securitySchemes": {"deviceToken":{"type":"http","scheme":"bearer"}},
     "schemas": {
+      "DeviceReport": {
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "source",
+    "readings"
+  ],
+  "properties": {
+    "source": {
+      "type": "string",
+      "enum": [
+        "esp32",
+        "fixture"
+      ]
+    },
+    "readings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ph",
+        "ec",
+        "water",
+        "air",
+        "humidity"
+      ],
+      "properties": {
+        "ph": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 14
+        },
+        "ec": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "water": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -200,
+          "maximum": 850
+        },
+        "air": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -40,
+          "maximum": 125
+        },
+        "humidity": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    }
+  }
+},
+      "DeviceView": {
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "receivedAt",
+    "report"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "disabled",
+        "waiting",
+        "current",
+        "stale"
+      ]
+    },
+    "receivedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "report": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/DeviceReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+},
       "Reading": {
         "type": "object",
         "additionalProperties": false,

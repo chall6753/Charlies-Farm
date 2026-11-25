@@ -195,6 +195,9 @@ nav a.selected {
   background:#cce996
 }
 
+.device-page { max-width: 1100px; margin: 2rem auto; padding: 1rem; }
+.device-page > a { display: inline-block; margin-bottom: 1rem; }
+
 main {
   margin-left:246px;
   min-width:0;

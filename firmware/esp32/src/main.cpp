@@ -16,7 +16,12 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <freertos/queue.h>
-#include <initializer_list>
+#include "telemetry_report.h"
+#if __has_include("telemetry_config.h")
+#include "telemetry_config.h"
+#else
+#include "telemetry_config.example.h"
+#endif
 #include "controller_schedule.h"
 #include "dosing_decisions.h"
 #include "water_sensor_io.h"
@@ -24,27 +29,18 @@
 
 namespace {
 static_assert(!hydro::dosingEnabled, "Dosing must remain disabled");
-// Empty credentials intentionally leave network work inactive; local sampling continues.
-const char *ssid = "";
-const char *password = "";
-const char *telemetryUrl = "https://charlies-farm-database.herokuapp.com/src/post-esp-data.php";
-constexpr uint8_t retiredRelayPins[] = {12, 14, 27, 26};
-constexpr uint32_t telemetryPeriodMs = 300000;
-struct TelemetryJob {
-    char body[384];
-    uint32_t oldestSampleAtMs;
-};
+constexpr uint8_t retiredRelayPins[] = {12, 14, 26, 27};
+using hydro::TelemetryJob;
 // Capacity one: producers overwrite old pending work, never wait or grow a backlog.
 QueueHandle_t telemetryQueue = nullptr;
 hydro::AcquisitionSchedule acquisition;
-hydro::Periodic telemetryTimer(telemetryPeriodMs), clockTimer(1000), rtcRetry(30000), airRetry(30000);
+hydro::Periodic clockTimer(1000), rtcRetry(30000), airRetry(30000);
 hydro::WaterReadings samples;
 const hydro::DosingPolicy policy;
 RTC_DS3231 rtc;
 Adafruit_HTU21DF air;
 bool busReady = false, rtcReady = false, airReady = false;
 bool phRequested = false, temperatureRequested = false, ecRequested = false;
-bool haveSnapshot = false;
 hydro::Reading airTemperature, humidity;
 
 /// One synchronous request, used ONLY by the network task. Limits are best-effort:
@@ -55,7 +51,8 @@ int post(const char *url, const char *body) {
     http.setTimeout(1500);
     http.setReuse(false);
     if (!http.begin(url)) return -1;
-    http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("Authorization", String("Bearer ") + FARM_TELEMETRY_TOKEN);
     const int code = http.POST(String(body));
     http.end();
     return code;
@@ -64,7 +61,7 @@ int post(const char *url, const char *body) {
 /// Telemetry-only worker. Legacy PHP intent cannot authorize outlet commands.
 void networkTask(void *) {
     // Blank credentials must not reconnect using credentials retained by the SDK.
-    if (!ssid[0]) {
+    if (!FARM_WIFI_SSID[0] || !FARM_TELEMETRY_URL[0] || !FARM_TELEMETRY_TOKEN[0]) {
         vTaskDelete(nullptr);
         return;
     }
@@ -73,13 +70,13 @@ void networkTask(void *) {
     WiFi.setAutoReconnect(false); // retries are scheduled, not an unbounded startup wait
     for (;;) {
         const bool connected = WiFi.status() == WL_CONNECTED;
-        if (!connected && reconnect.due(millis())) WiFi.begin(ssid, password);
+        if (!connected && reconnect.due(millis())) WiFi.begin(FARM_WIFI_SSID, FARM_WIFI_PASSWORD);
         TelemetryJob job;
         if (xQueueReceive(telemetryQueue, &job, 0) == pdTRUE &&
             WiFi.status() == WL_CONNECTED && hydro::telemetryFresh(millis(), job.oldestSampleAtMs)) {
             // No retry of a payload whose delivery is uncertain. Next scheduled
             // snapshot replaces it, avoiding duplicate rows and stale catch-up.
-            const int code = post(telemetryUrl, job.body);
+            const int code = post(FARM_TELEMETRY_URL, job.body);
             Serial.printf("Telemetry HTTP status=%d (delivery not independently verified)\n", code);
         }
         vTaskDelay(pdMS_TO_TICKS(20)); // yield only this worker, never the control loop
@@ -111,7 +108,6 @@ void serviceClock(uint32_t now) {
 void resetSnapshot() {
     samples = hydro::WaterReadings{};
     airTemperature = humidity = hydro::Reading{};
-    haveSnapshot = false;
     phRequested = temperatureRequested = ecRequested = false;
 }
 
@@ -144,7 +140,10 @@ void serviceSensors(uint32_t now) {
             if (hydro::validate(airTemperature, {-40,125}, millis(), policy.maxAgeMs) != hydro::Quality::Valid ||
                 hydro::validate(humidity, {0,100}, millis(), policy.maxAgeMs) != hydro::Quality::Valid) airReady = false;
         }
-        haveSnapshot = true;
+        // Copy the completed cycle into a one-slot queue; HTTP runs on its own task.
+        TelemetryJob job{};
+        if (telemetryQueue && hydro::encodeTelemetry(job, samples, airTemperature, humidity, millis()))
+            xQueueOverwrite(telemetryQueue, &job);
         const auto preview = hydro::evaluateDosing(samples, millis(), policy);
         Serial.printf("DOSING DISABLED / PREVIEW: pH=%s (%s), nutrients=%s (%s); samples=%s/%s/%s\n",
             hydro::phName(preview.ph), hydro::reasonName(preview.phReason),
@@ -157,25 +156,6 @@ void serviceSensors(uint32_t now) {
     acquisition.complete(action, millis());
 }
 
-/// Independent five-minute publication schedule; validation is repeated at enqueue time.
-void serviceTelemetry(uint32_t now) {
-    if (!haveSnapshot || !telemetryTimer.due(now)) return;
-    const auto preview = hydro::evaluateDosing(samples, now, policy);
-    if (!telemetryQueue || preview.phQuality != hydro::Quality::Valid || preview.ecQuality != hydro::Quality::Valid ||
-        preview.temperatureQuality != hydro::Quality::Valid ||
-        hydro::validate(airTemperature, {-40,125}, now, policy.maxAgeMs) != hydro::Quality::Valid ||
-        hydro::validate(humidity, {0,100}, now, policy.maxAgeMs) != hydro::Quality::Valid) return;
-    // Choose oldest by age, not numeric timestamp order (which breaks at rollover).
-    uint32_t oldest = samples.ph.sampledAtMs;
-    for (uint32_t at : {samples.temperature.sampledAtMs, samples.ec.sampledAtMs, airTemperature.sampledAtMs, humidity.sampledAtMs})
-        if (static_cast<uint32_t>(now-at) > static_cast<uint32_t>(now-oldest)) oldest = at;
-    TelemetryJob job{};
-    job.oldestSampleAtMs = oldest;
-    const int count = snprintf(job.body, sizeof(job.body),
-        "temp_air=%.3f&humidity=%.3f&temp_water=%.3f&pH=%.3f&ec=%.3f&ph_up_pump=0&ph_down_pump=0&pmp_a=0&pmp_b=0",
-        airTemperature.value, humidity.value, samples.temperature.value, samples.ph.value, samples.ec.value);
-    if (count > 0 && static_cast<size_t>(count) < sizeof(job.body)) xQueueOverwrite(telemetryQueue, &job);
-}
 } // namespace
 
 void setup() {
@@ -199,7 +179,6 @@ void loop() {
     outlet_io::service();
     serviceSensors(millis());
     serviceClock(millis());
-    serviceTelemetry(millis());
     outlet_io::service();
     delay(1); // cooperative RTOS yield, not a sensor/network wait
 }

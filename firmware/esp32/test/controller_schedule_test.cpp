@@ -7,7 +7,7 @@
  * HTTPClient, I2C duration or electrical outputs. Firmware builds cover adapters.
  */
 #include "controller_schedule.h"
-#include "dosing_decisions.h"
+#include "telemetry_report.h"
 #include <cassert>
 #include <iostream>
 #include <string>
@@ -50,7 +50,7 @@ static void stalledCycles(uint32_t start) {
 
 static void independentCadences() {
     AcquisitionSchedule sensors;
-    Periodic publication(300000), clock(1000);
+    Periodic clock(1000);
     unsigned completed = 0, published = 0, clockTicks = 0;
     uint32_t lastCompleted = 0;
     // Eleven minutes of simulated controller polling with no network services;
@@ -63,7 +63,6 @@ static void independentCadences() {
                 if (completed) assert(now - lastCompleted == 5000);
                 lastCompleted = now;
                 ++completed;
-                if (publication.due(now)) ++published;
                 // Representative missing/recovered samples cannot actuate dosing.
                 WaterReadings readings;
                 if (completed % 2 == 0) {
@@ -71,6 +70,8 @@ static void independentCadences() {
                     readings.ec = Reading(500, ReadStatus::Ready, now);
                     readings.temperature = Reading(22, ReadStatus::Ready, now);
                 }
+                TelemetryJob job{};
+                if (encodeTelemetry(job, readings, {}, {}, now)) ++published;
                 const auto preview = evaluateDosing(readings, now, DosingPolicy{});
                 assert(preview.ph == (completed % 2 == 0 ? PhSuggestion::Raise : PhSuggestion::None));
                 assert(!preview.nutrients && !dosingEnabled);
@@ -81,7 +82,7 @@ static void independentCadences() {
             ++clockTicks;
         }
     }
-    assert(completed == 132 && published == 3 && clockTicks == 661);
+    assert(completed == 132 && published == completed && clockTicks == 661);
     Periodic late(300000);
     assert(late.due(0) && late.due(900000));
     assert(!late.due(900000) && !late.due(1199999) && late.due(1200000));
@@ -101,6 +102,6 @@ int main() {
     }
     independentCadences();
     std::cout << "Schedule checks passed: conversion waits, timeout/recovery, rollover,\n"
-                 "telemetry expiry, independent cadences, 132 cycles / 3 publications\n"
+                 "telemetry expiry, independent cadences, 132 cycles / 132 telemetry reports\n"
                  "in 11 simulated minutes. DOSING DISABLED. No hardware accessed.\n";
 }

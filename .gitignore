@@ -17,3 +17,4 @@ dashboard/.sites-runtime/
 .local/
 backend/*.exe
 backend/coverage.out
+firmware/esp32/include/telemetry_config.h

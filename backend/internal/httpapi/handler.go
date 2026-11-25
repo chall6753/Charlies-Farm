@@ -17,10 +17,11 @@ import (
 )
 
 type Handler struct {
-	Engine *sim.Engine
-	Now    func() time.Time
-	Static http.Handler
-	Camera http.Handler
+	Telemetry *Telemetry
+	Engine    *sim.Engine
+	Now       func() time.Time
+	Static    http.Handler
+	Camera    http.Handler
 }
 
 func failure(w http.ResponseWriter, status int, code, message string) {
@@ -92,7 +93,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	method := "GET"
 	switch r.URL.Path {
-	case "/api/v1/health", "/api/v1/state", "/api/v1/openapi.json":
+	case "/api/v1/telemetry", "/api/v1/health", "/api/v1/state", "/api/v1/openapi.json":
 	case "/api/v1/commands", "/api/v1/scenario", "/api/v1/reset":
 		method = "POST"
 	default:
@@ -113,6 +114,8 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch r.URL.Path {
+	case "/api/v1/telemetry":
+		respond(w, 200, h.Telemetry.view(h.Now()))
 	case "/api/v1/health":
 		respond(w, 200, map[string]any{"status": "ok", "mode": "simulation", "dosingEnabled": false, "hardwareConnected": false})
 	case "/api/v1/openapi.json":
