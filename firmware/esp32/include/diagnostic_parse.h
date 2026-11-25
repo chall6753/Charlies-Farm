@@ -20,6 +20,24 @@ inline bool matchesIdentity(const char* response, const char* expected) {
          response[3 + length] == ',';
 }
 
+enum class EcQuery { ProbeConstant, Outputs };
+enum class EcReplyStatus { Available, Missing, Unexpected };
+
+struct EcReply {
+  EcReplyStatus status;
+  const char* text; // Borrows the caller's reply buffer for immediate reporting.
+};
+
+// A null response denotes a failed transaction. Keep unexpected payloads visible
+// for troubleshooting, and preserve the circuit's original units and formatting.
+inline EcReply classifyEcReply(EcQuery query, const char* response) {
+  if (!response) return {EcReplyStatus::Missing, nullptr};
+  const char* prefix = query == EcQuery::ProbeConstant ? "?K," : "?O,";
+  if (std::strncmp(response, prefix, 3) == 0 && response[3] != '\0')
+    return {EcReplyStatus::Available, response + 3};
+  return {EcReplyStatus::Unexpected, response};
+}
+
 inline bool parseReading(const char* response, float minimum, float maximum,
                          float& value) {
   char* end = nullptr;

@@ -2,7 +2,8 @@
  * @file diagnostic.cpp
  * @brief Sensor-only ESP32 entry point selected by default.
  *
- * Idle -> Identity -> Reading -> Idle uses millis-based conversion waits.
+ * Each cycle checks identities, reads sensors, then queries matched EC settings.
+ * All device-response waits use millis() so the loop stays responsive.
  * Only matched sensor identities receive read commands; pump addresses get ACK
  * probes without payload. No relay writes, dosing, Wi-Fi or serial commands.
  * INPUT pins do not establish physical OFF; diagnostics cannot stop another board.
@@ -30,14 +31,15 @@ struct Instrument {
   bool pending;
   bool identified;
 };
-Instrument instruments[] = {
+enum InstrumentIndex { Ph, Rtd, Ec, InstrumentCount };
+Instrument instruments[InstrumentCount] = {
     {50, "pH", "pH", 0, 14, false, false},
     {102, "RTD", "C", -200, 850, false, false},
     {60, "EC", "configured circuit units", 0, 1000000000, false, false}};
 Adafruit_HTU21DF air;
 bool busReady = false;
 bool airReady = false;
-enum class Stage { Idle, Identity, Reading };
+enum class Stage { Idle, Identity, Reading, EcProbeConstant, EcOutputs };
 Stage stage = Stage::Idle;
 uint32_t stageStarted = 0;
 uint32_t cycleStarted = 0;
@@ -90,12 +92,12 @@ bool inventory() {
 }
 
 // Identity is requested before reading; only fixed sensor requests are allowed.
-bool sendSensorCommand(Instrument& sensor, bool identity) {
-  // Only these two literal requests can be sent; there is no serial command passthrough.
+bool sendSensorCommand(Instrument& sensor, const char* request) {
+  // Callers supply fixed read-only literals. Serial input is never forwarded.
   Wire.beginTransmission(sensor.address);
-  Wire.write(identity ? 'i' : 'r');
+  Wire.print(request);
   const uint8_t error = Wire.endTransmission();
-  if (error) Serial.printf("%s: request failed, I2C error=%u\n", sensor.type, error);
+  if (error) Serial.printf("%s %s: request failed, I2C error=%u\n", sensor.type, request, error);
   return error == 0;
 }
 
@@ -219,7 +221,7 @@ void loop() {
     reportAir();
     for (auto& sensor : instruments) {
       sensor.identified = false;
-      sensor.pending = sendSensorCommand(sensor, true);
+      sensor.pending = sendSensorCommand(sensor, "i");
     }
     stage = Stage::Identity;
     stageStarted = millis();
@@ -231,7 +233,7 @@ void loop() {
         Serial.printf("%s identity: %s [%s]\n", sensor.type, text,
                       sensor.identified ? "MATCH" : "MISMATCH: reading skipped");
       }
-      sensor.pending = sensor.identified && sendSensorCommand(sensor, false);
+      sensor.pending = sensor.identified && sendSensorCommand(sensor, "r");
     }
     stage = Stage::Reading;
     stageStarted = millis();
@@ -244,7 +246,39 @@ void loop() {
         Serial.printf("%s: %.3f %s (fresh response; calibration unverified)\n", sensor.type, value, sensor.unit);
       else Serial.printf("%s: invalid/unexpected reading '%s'; check output format\n", sensor.type, text);
     }
-    stage = Stage::Idle;
+    // Finish the ordinary reading before issuing another command to the EC board.
+    Instrument& ec = instruments[Ec];
+    if (ec.identified) {
+      ec.pending = sendSensorCommand(ec, "K,?");
+      stage = Stage::EcProbeConstant;
+      stageStarted = millis();
+    } else {
+      stage = Stage::Idle;
+    }
+  } else if ((stage == Stage::EcProbeConstant || stage == Stage::EcOutputs) &&
+             uint32_t(now - stageStarted) >= RESPONSE_MS) {
+    Instrument& ec = instruments[Ec];
+    const bool probeConstant = stage == Stage::EcProbeConstant;
+    const char* label = probeConstant ? "probe constant (K,?)" : "enabled outputs (O,?)";
+    const auto query = probeConstant ? diagnostic::EcQuery::ProbeConstant : diagnostic::EcQuery::Outputs;
+    char reply[32] = {};
+    const bool received = ec.pending && receive(ec, reply, sizeof(reply));
+    const auto result = diagnostic::classifyEcReply(query, received ? reply : nullptr);
+    if (result.status == diagnostic::EcReplyStatus::Missing) {
+      Serial.printf("EC %s: unavailable\n", label);
+    } else if (result.status == diagnostic::EcReplyStatus::Available) {
+      Serial.printf("EC %s: %s\n", label, result.text);
+    } else {
+      Serial.printf("EC %s: unexpected reply '%s'\n", label, result.text);
+    }
+    // The output query is independent, even if the probe constant was unavailable.
+    if (probeConstant) {
+      ec.pending = sendSensorCommand(ec, "O,?");
+      stage = Stage::EcOutputs;
+      stageStarted = millis();
+    } else {
+      stage = Stage::Idle;
+    }
   }
   delay(1); // Yield; EZO conversion waits are scheduled, not blocking delays.
 }

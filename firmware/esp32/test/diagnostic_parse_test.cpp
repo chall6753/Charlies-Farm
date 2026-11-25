@@ -9,7 +9,33 @@
 #include "diagnostic_parse.h"
 #include <cassert>
 #include <iostream>
+// Exercise exactly the classifier used after the diagnostic's I2C receive step.
+static void testEcSettingsReplies() {
+  using namespace diagnostic;
+  const auto k = EcQuery::ProbeConstant;
+  const auto outputs = EcQuery::Outputs;
+  const auto check = [](EcQuery query, const char* reply, EcReplyStatus status, const char* text) {
+    const auto result = classifyEcReply(query, reply);
+    assert(result.status == status);
+    if (text) assert(result.text && std::strcmp(result.text, text) == 0);
+    else assert(result.text == nullptr);
+  };
+  check(k, "?K,1.0", EcReplyStatus::Available, "1.0");
+  check(outputs, "?O,EC", EcReplyStatus::Available, "EC");
+  check(outputs, "?O,EC,TDS,S,SG", EcReplyStatus::Available, "EC,TDS,S,SG");
+  for (const auto query : {k, outputs}) {
+    check(query, nullptr, EcReplyStatus::Missing, nullptr);
+    check(query, "", EcReplyStatus::Unexpected, "");
+    check(query, "34060.000", EcReplyStatus::Unexpected, "34060.000");
+  }
+  check(k, "?K,", EcReplyStatus::Unexpected, "?K,");
+  check(outputs, "?O,", EcReplyStatus::Unexpected, "?O,");
+  check(k, "?O,EC", EcReplyStatus::Unexpected, "?O,EC");
+  check(outputs, "?K,1.0", EcReplyStatus::Unexpected, "?K,1.0");
+}
+
 int main() {
+  testEcSettingsReplies();
   using namespace diagnostic;
   assert(matchesIdentity("?I,pH,2.15", "pH"));
   assert(matchesIdentity("?I,EC,2.0", "EC"));
