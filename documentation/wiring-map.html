@@ -59,7 +59,7 @@
 <tr><td><a href="https://files.atlas-scientific.com/pH_EZO_Datasheet.pdf">EZO-pH datasheet (PDF)</a></td><td><code>0x32</code> (50)</td><td>Confirm the probe model and record the temperature compensation setting.</td></tr>
 <tr><td><a href="https://files.atlas-scientific.com/EC_EZO_Datasheet.pdf">EZO-EC datasheet (PDF)</a></td><td><code>0x3C</code> (60)</td><td>Confirm the solution temperature and the EC temperature-compensation setting when repeating the 80,000 standard check. Verify accuracy near the reservoir operating range with an independent standard.</td></tr>
 <tr><td><a href="https://files.atlas-scientific.com/EZO_RTD_Datasheet.pdf">EZO-RTD datasheet (PDF)</a></td><td><code>0x66</code> (102)</td><td>Confirm the probe type and lead wiring against the datasheet. Check that the reading is in °C and compare it with a reference thermometer.</td></tr>
-<tr><td><a href="https://files.atlas-scientific.com/EZO_PMP_Datasheet.pdf">EZO-PMP datasheet (PDF)</a></td><td>A <code>0x04</code>, B <code>0x03</code>, pH pending</td><td>Check the third pump on logic power, record its I²C address, and identify whether it will deliver pH Up or pH Down. Verify the pump supply wiring and measure delivery in the individual 1 mL plain-water tests.</td></tr>
+<tr><td><a href="https://files.atlas-scientific.com/EZO_PMP_Datasheet.pdf">EZO-PMP datasheet (PDF)</a></td><td>A <code>0x04</code>, B <code>0x03</code>, pump 3 <code>0x01</code></td><td>Identify whether pump 3 will deliver pH Up or pH Down and verify the installed pump supply wiring. See the plain-water results below.</td></tr>
 </tbody></table></div>
 <p><strong>Owner confirmed:</strong> Both EZO-pH and EZO-EC use <a href="https://atlas-scientific.com/carrier-boards/electrically-isolated-ezo-carrier-board-gen-2/">Atlas Scientific Gen 2 electrically isolated carriers (ISCCB-2)</a>. For each carrier, still verify the installed supply, controller-side pin routing, and idle SDA/SCL voltages before attaching the ESP32. Isolation does not change the voltage set by external pull-ups. This confirmation covers pH and EC only.</p>
 <h3 id="ezo-3v3">Proposed 3.3 V wiring for EZO-pH and EZO-EC</h3>
@@ -100,10 +100,11 @@
 
 <h3 id="nutrient-pumps">Three-pump dosing plan</h3>
 <p>On November 25, 2026, the read-only scanner on COM5 identified nutrient A and nutrient B as Atlas EZO-PMP firmware 1.04. Only logic power was connected. Automatic dosing was disabled.</p>
-<div class="tablewrap"><table><thead><tr><th scope="col">Pump</th><th scope="col">I²C address</th><th scope="col">Startup dose</th><th scope="col">Reported state</th><th scope="col">1 mL plain-water test</th></tr></thead><tbody>
-<tr><td>Nutrient A</td><td><code>0x04</code> (4)</td><td>0.00 mL</td><td>Idle</td><td>Pending</td></tr>
-<tr><td>Nutrient B</td><td><code>0x03</code> (3)</td><td>0.00 mL</td><td>Idle</td><td>Pending</td></tr>
-<tr><td>One pH pump (Up or Down pending)</td><td>Pending bench check</td><td>Unverified</td><td>Unverified</td><td>Pending</td></tr>
+<p><strong>Calibration accepted for all three pumps on November 26, 2026.</strong> The pump console verified fixed-volume calibration and reported idle after each completed 10 mL water test. Automatic dosing is disabled.</p>
+<div class="tablewrap"><table><thead><tr><th scope="col">Pump</th><th scope="col">I²C address</th><th scope="col">Startup dose</th><th scope="col">Calibration input</th><th scope="col">Collected on 10 mL request</th><th scope="col">Collected on 1 mL request</th></tr></thead><tbody>
+<tr><td>Nutrient A</td><td><code>0x04</code> (4)</td><td>0.00 mL</td><td>7.9 mL</td><td>9.6 mL on both runs</td><td>1.0 mL</td></tr>
+<tr><td>Nutrient B</td><td><code>0x03</code> (3)</td><td>0.00 mL</td><td>9.0 mL</td><td>10.0 mL</td><td>Untested</td></tr>
+<tr><td>Pump 3 (pH Up or Down pending)</td><td><code>0x01</code> (1)</td><td>Zero confirmed by console preflight</td><td>7.8 mL</td><td>10.4 mL</td><td>Untested</td></tr>
 </tbody></table></div>
 <h3 id="pump-water-test">Proposed one-pump water test</h3>
 <figure><div class="diagram"><img src="diagrams/pump-water-test.svg" alt="One EZO-PMP with separate logic and motor supplies, a manual cutoff in the positive motor lead, and tubing from plain water to a catch container."></div><figcaption class="caption">Functional wiring for a future test. Match the actual pump connector labels to its manual before attaching leads. <a href="diagrams/pump-water-test.svg" download>Download SVG</a></figcaption></figure>
