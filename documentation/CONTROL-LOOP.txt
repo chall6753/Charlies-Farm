@@ -89,11 +89,24 @@ the end of that interval.
 
 A start refusal, missing reply or completion timeout requests both fake
 pumps to stop and requires review. A simulated reboot with an unfinished
-dose also requests stop and enters review. It reuses the in-memory test
-journal and never replays a start. Reservations survive review. Both pumps
+dose also requests stop and enters review. It restores a journal from
+persistent storage and never replays a start. Reservations survive review. Both pumps
 must report idle before review can start a new mixing interval. The dosing
 executor is exercised by the host runner. The scheduled ESP32 image
 continues to publish dosing previews.
+
+PERSISTENT DOSE JOURNAL
+The executor commits both reservations in one snapshot before requesting
+either start. It saves completion and review transitions. The snapshot is
+versioned, checksummed, and bounded to 64 pairs. A full journal blocks new
+pairs and keeps its history. Per-pump allowances are boot configuration.
+
+The ESP32 adapter uses the NVS namespace hydro-dose and key journal. The
+scheduled firmware compiles the adapter. Host tests inject a fake flash
+backend and construct fresh executor state from saved bytes after a cut.
+A missing, unreadable or invalid snapshot blocks dosing. Provisioning an
+empty snapshot is a future commissioning step. A failed write latches a
+storage fault for the current boot, including if it occurs during review.
 
 VERIFICATION WITHOUT HARDWARE
   .\scripts\test-esp32-logic.ps1

@@ -10,8 +10,8 @@ constexpr std::array<uint8_t, 3> dosePumpAddresses{0x04, 0x03, 0x01};
 constexpr unsigned dosePumpBit(unsigned pump) { return 1u << pump; }
 constexpr unsigned nutrientPairMask = dosePumpBit(nutrientA) | dosePumpBit(nutrientB);
 struct DosePlan { std::array<unsigned, dosePumpAddresses.size()> ml{}; };
-enum class DosePhase { Idle, Dispensing, Mixing, Review };
-// Host-only journal. Tests keep this object across simulated controller boots.
+enum class DosePhase { Idle, Dispensing, Mixing, Review, StorageFault };
+// Runtime journal, restored from a snapshot before constructing the executor.
 // Each event reserves the entire plan before either pump receives a start.
 // Confirmations record commanded completion, not measured delivered volume.
 struct DoseEvent {
@@ -45,6 +45,7 @@ public:
     }
     const char *status() const {
         switch (phase_) {
+        case DosePhase::StorageFault: return "Dose journal unavailable";
         case DosePhase::Review: return "Delivery uncertain - review required";
         case DosePhase::Mixing: return "Waiting for mixing and fresh readings";
         case DosePhase::Dispensing: return "Simulated delivery in progress";
@@ -83,7 +84,9 @@ public:
             if (journal_.reservedMl(pump) >= journal_.limitsMl[pump]) return {};
             plan.ml[pump] = 1;
         }
-        journal_.history.push_back(DoseEvent{plan});
+        DoseEvent entry{};
+        entry.reserved = plan;
+        journal_.history.push_back(entry);
         pending_ = nutrientPairMask;
         phase_ = DosePhase::Dispensing;
         return plan;

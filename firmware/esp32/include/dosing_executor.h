@@ -1,10 +1,10 @@
 #pragma once
-#include "dosing_simulation.h"
+#include "dose_journal_store.h"
 
 namespace hydro {
 enum class FakePumpStart { Accepted, Rejected, ReplyLost };
 enum class FakePumpDelivery { Pending, CompleteIdle, ReplyLost };
-enum class DoseRequestResult { Blocked, Started, ReviewRequired };
+enum class DoseRequestResult { Blocked, Started, ReviewRequired, StorageFault };
 
 // Host simulation port. Fake pumps preserve their state across controller boots.
 class FakePumpPort {
@@ -21,27 +21,33 @@ public:
 class DosingExecutor {
 public:
     static constexpr uint32_t completionTimeoutMs = 10000; // Fake-pump test budget.
-    DosingExecutor(DoseJournal &journal, FakePumpPort &pumps, uint32_t bootMs)
-        : simulation_(journal, bootMs), pumps_(pumps) {
+    DosingExecutor(DoseJournal &journal, DoseJournalStore &store, FakePumpPort &pumps, uint32_t bootMs)
+        : journal_(journal), store_(store), storageHealthy_(store.load(journal)),
+          simulation_(journal, bootMs), pumps_(pumps) {
         static_assert(!dosingEnabled, "Automatic dosing must remain disabled");
-        if (phase() == DosePhase::Review) stopPair();
+        if (phase() == DosePhase::Review || phase() == DosePhase::StorageFault) stopPair();
     }
 
-    DosePhase phase() const { return simulation_.phase(); }
+    DosePhase phase() const { return storageHealthy_ ? simulation_.phase() : DosePhase::StorageFault; }
 
     // The reservation is recorded before either start. Both requests use the
     // same simulated tick, with each reply checked before proceeding.
     DoseRequestResult requestNutrients(const WaterReadings &water, const DosingPolicy &policy,
                                        uint32_t now, unsigned remainingBudgetMl) {
+        if (!storageHealthy_) return DoseRequestResult::StorageFault;
         if (phase() == DosePhase::Review || phase() == DosePhase::Dispensing) return DoseRequestResult::Blocked;
+        if (journal_.history.size() >= DoseJournalStore::maxEntries) return DoseRequestResult::Blocked;
         const unsigned ready = pairIdle() ? nutrientPairMask : 0;
         const auto plan = simulation_.requestNutrients(water, policy, now, ready, remainingBudgetMl);
         if (!plan.ml[nutrientA]) return DoseRequestResult::Blocked;
+        // A power cut after the durable reservation is always recoverable as
+        // uncertain delivery, even if it happened before the first start.
+        if (!saveJournal()) return DoseRequestResult::StorageFault;
         startedAt_ = now;
         for (unsigned pump : {nutrientA, nutrientB}) {
             if (pumps_.start(dosePumpAddresses[pump], plan.ml[pump], now) != FakePumpStart::Accepted) {
                 fail(0, now);
-                return DoseRequestResult::ReviewRequired;
+                return storageHealthy_ ? DoseRequestResult::ReviewRequired : DoseRequestResult::StorageFault;
             }
         }
         return DoseRequestResult::Started;
@@ -67,7 +73,10 @@ public:
             fail(completed, now);
             return;
         }
-        simulation_.report(completed, false, now);
+        if (completed) {
+            simulation_.report(completed, false, now);
+            if (!saveJournal()) stopPair();
+        }
     }
 
     // A stop request alone does not establish idle. Both pumps must report
@@ -75,7 +84,7 @@ public:
     bool acknowledgeReview(uint32_t now) {
         if (phase() != DosePhase::Review || !pairIdle()) return false;
         simulation_.acknowledgeReview(now);
-        return true;
+        return saveJournal();
     }
 
 private:
@@ -90,8 +99,17 @@ private:
     void fail(unsigned completed, uint32_t now) {
         simulation_.report(completed, true, now);
         stopPair();
+        saveJournal();
     }
 
+    bool saveJournal() {
+        storageHealthy_ = store_.save(journal_);
+        return storageHealthy_;
+    }
+
+    DoseJournal &journal_;
+    DoseJournalStore &store_;
+    bool storageHealthy_;
     DosingSimulation simulation_;
     FakePumpPort &pumps_;
     uint32_t startedAt_ = 0;
