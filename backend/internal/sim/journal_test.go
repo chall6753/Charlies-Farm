@@ -25,23 +25,77 @@ func TestDoseJournalRestartAndLimits(t *testing.T) {
 		t.Fatal(j)
 	}
 	later := epoch.Add(10 * time.Minute)
-	blocked("test-lock", "dose_ph", later)
+	blocked("test-lock", "dose_pair", later)
 	run("test-review", "dose_review", later)
 	end := later.Add(5 * time.Minute)
-	blocked("test-wait", "dose_ph", end.Add(-time.Millisecond))
-	blocked("test-old-sample", "dose_ph", end)
+	blocked("test-wait", "dose_pair", end.Add(-time.Millisecond))
+	blocked("test-old-sample", "dose_pair", end)
 	fresh := end.Add(2 * time.Second)
 	blocked("test-budget", "dose_pair", fresh)
-	run("test-single", "dose_ph", fresh)
-	run("test-finish", "dose_confirm", fresh)
+	blocked("test-unassigned", "dose_ph", fresh)
 	run("test-reboot2", "dose_restart", fresh.Add(time.Minute))
 	s := e.View(fresh.Add(time.Minute))
 	j = s.Dosing.Journal
-	if s.Dosing.Enabled || j.MixSecondsRemaining != 300 || len(j.History) != 2 || !j.History[0].Reviewed || j.Pumps[2].Reserved != 1 || j.Pumps[3].Reserved != 1 {
+	if s.Dosing.Enabled || j.MixSecondsRemaining != 300 || len(j.History) != 1 || !j.History[0].Reviewed || j.Pumps[nutrientA].Reserved != 1 || j.Pumps[nutrientB].Reserved != 1 || j.Pumps[phPump].Reserved != 0 {
 		t.Fatal(j)
 	}
 	e.Reset(fresh.Add(time.Minute))
-	if j := e.View(fresh.Add(time.Minute)).Dosing.Journal; len(j.History) != 0 || j.Pumps[3].Reserved != 0 || j.Phase != "idle" {
+	if j := e.View(fresh.Add(time.Minute)).Dosing.Journal; len(j.History) != 0 || j.Pumps[nutrientB].Reserved != 0 || j.Phase != "idle" {
+		t.Fatal(j)
+	}
+}
+
+func TestPairedDoseWaitsForMixingAndFreshSample(t *testing.T) {
+	e := New(epoch)
+	e.Scenario("dosing_low", epoch)
+	e.journal.Pumps[nutrientB].Limit = 2 // Isolate the mixing gate from the example limit.
+	accepted(t, e, Command{"start-pair", "dose_pair", 0}, epoch)
+	j := e.View(epoch).Dosing.Journal
+	want := [2]DosePortion{{Pump: nutrientA}, {Pump: nutrientB}}
+	if len(j.History) != 1 || !j.History[0].At.Equal(epoch) || len(j.History[0].Portions) != 2 ||
+		j.History[0].Portions[0] != want[0] || j.History[0].Portions[1] != want[1] ||
+		j.Pumps[nutrientA].Reserved != 1 || j.Pumps[nutrientB].Reserved != 1 {
+		t.Fatal(j)
+	}
+	accepted(t, e, Command{"confirm-a", "dose_confirm", 0}, epoch)
+	finished := epoch.Add(time.Second)
+	accepted(t, e, Command{"confirm-b", "dose_confirm", 0}, finished)
+	if got := e.View(finished).Dosing.Journal.MixSecondsRemaining; got != 300 {
+		t.Fatalf("mixing seconds = %d, want 300", got)
+	}
+	end := finished.Add(5 * time.Minute)
+	for i, at := range []time.Time{end.Add(-time.Millisecond), end} {
+		_, err := e.Command(Command{[]string{"before-end", "sample-old"}[i], "dose_pair", 0}, at)
+		if err == nil || err.Code != "dose_blocked" || err.Message != "Wait five minutes for mixing and a fresh sample." {
+			t.Fatalf("expected mixing or sample gate at %s, got %v", at, err)
+		}
+	}
+	accepted(t, e, Command{"fresh-pair", "dose_pair", 0}, end.Add(2*time.Second))
+}
+
+func TestFailedBStartPreservesReservationsAndRequiresReview(t *testing.T) {
+	e := New(epoch)
+	e.Scenario("dosing_low", epoch)
+	accepted(t, e, Command{"fail-pair", "dose_pair_fail", 0}, epoch)
+	j := e.View(epoch).Dosing.Journal
+	if j.Phase != "dispensing" || j.History[0].Portions[0].StartFailed || !j.History[0].Portions[1].StartFailed {
+		t.Fatal(j)
+	}
+	accepted(t, e, Command{"confirm-a", "dose_confirm", 0}, epoch)
+	for _, action := range []string{"dose_pair", "dose_confirm"} {
+		_, err := e.Command(Command{"blocked-" + action, action, 0}, epoch)
+		if err == nil || err.Code != "dose_blocked" {
+			t.Fatalf("expected %s blocked, got %v", action, err)
+		}
+	}
+	j = e.View(epoch).Dosing.Journal
+	if j.Phase != "review" || !j.History[0].Portions[0].Confirmed || j.History[0].Portions[1].Confirmed ||
+		j.Pumps[nutrientA].Reserved != 1 || j.Pumps[nutrientB].Reserved != 1 {
+		t.Fatal(j)
+	}
+	accepted(t, e, Command{"review-b", "dose_review", 0}, epoch)
+	j = e.View(epoch).Dosing.Journal
+	if !j.History[0].Reviewed || j.MixSecondsRemaining != 300 {
 		t.Fatal(j)
 	}
 }

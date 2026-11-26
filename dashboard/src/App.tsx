@@ -210,7 +210,7 @@ export default function App() {
           </section>
 
           <DoseHistory state={snapshot} disabled={!healthy || busy} run={action => void mutate(() => sendCommand(action), "Simulated dose journal updated.")} />
-          <PumpCalibration />
+          <PumpCalibration pumps={snapshot.dosing.journal.pumps} />
 
           <section className="panel outlet-panel" id="outlets"><div className="panel-heading"><div><p className="eyebrow">ESP32 → UNO · SIMULATED</p><h2>Outlet controls</h2><p className="subtitle">Confirmed wiring map. Appliance assignments are still unset.</p></div><div className="control-actions"><span className={`tag ${snapshot.link.state === 'fault' ? 'amber' : snapshot.link.state === 'ready' || snapshot.link.state === 'running' ? 'green' : 'neutral'}`}>{snapshot.link.awaitingAck ? 'Awaiting ACK' : snapshot.link.state}</span><button className="button primary" disabled={!canConnect} onClick={() => void command('connect')}><Icon name="plug" size={17} />Connect simulation</button><button className="button stop" disabled={!healthy || stopping} onClick={() => void command('stop')}><Icon name="stop" size={16} />Stop all</button></div></div>
             <div className="outlet-grid">{snapshot.outlets.map(o => <article className={`outlet-card ${o.controllerCommanded ? 'active' : ''}`} key={o.id} aria-label={`Outlet ${o.id}`}>

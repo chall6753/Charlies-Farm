@@ -159,6 +159,13 @@ test('plain-water calibration isolates examples and persists independent pump tr
   await page.goto('/')
   const panel = page.getByRole('region', { name: 'Pump calibration' })
   const pump = panel.getByRole('article', { name: 'Calibration pump 1', exact: true })
+  await expect(panel.getByRole('article')).toHaveCount(3)
+  await expect(pump).toContainText('0x04')
+  await expect(pump).toContainText('9.6 mL, 9.6 mL')
+  await expect(pump).toContainText('1.0 mL')
+  await expect(panel.getByLabel('Calibration pump 2')).toContainText('10.0 mL')
+  await expect(panel.getByLabel('Calibration pump 2')).toContainText('Untested')
+  await expect(panel.getByLabel('Calibration pump 3')).toContainText('10.4 mL')
   const enter = async (seconds: string, ml: string) => {
     await panel.getByLabel('Run time (s)').fill(seconds)
     await panel.getByLabel('Collected water (mL)').fill(ml)

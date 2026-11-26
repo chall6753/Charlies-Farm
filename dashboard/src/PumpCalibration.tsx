@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import type { Snapshot } from './api'
 
 type Trial = { seconds: number; ml: number }
 type Notebook = Trial[][]
 const key = 'charlies-farm.water-calibration.v1'
+// Preserve existing trial slots, including the archived fourth slot.
+// The simulator lists the installed pumps in physical bench order.
 const emptyBook = (): Notebook => [[], [], [], []]
 const example: Trial[] = [{ seconds: 10, ml: 5 }, { seconds: 20, ml: 10.4 }, { seconds: 30, ml: 14.7 }]
 const rate = (t: Trial) => 60 * t.ml / t.seconds
@@ -25,7 +28,7 @@ function summary(trials: Trial[]) {
   return result + ' · Trial range ' + display(range[0]) + '–' + display(range[1]) + ' mL/min'
 }
 
-export default function PumpCalibration() {
+export default function PumpCalibration({pumps}: {pumps: Snapshot['dosing']['journal']['pumps']}) {
   const [initial] = useState(() => {
     try {
       const raw = localStorage.getItem(key)
@@ -65,18 +68,24 @@ export default function PumpCalibration() {
   return <section className="panel" aria-labelledby="pump-calibration">
     <div className="panel-heading"><div><h2 id="pump-calibration">Pump calibration</h2>
       <p className="subtitle">Plain-water measurements · Pumps disabled</p></div></div>
-    <p>Use the pump number on your bench. Entered trials are saved in this browser independently of simulator resets.</p>
-    <div className="outlet-grid">{book.map((row, i) => <article key={i} className="outlet-card" aria-label={'Calibration pump ' + (i + 1)}>
-      <h3>Pump {i + 1}</h3><p>{summary(row)}</p><small>{row.length} entered trials</small></article>)}</div>
+    <p>Fixed-volume calibrations accepted on November 26, 2026. The flow-rate notebook below saves new trials in this browser.</p>
+    <div className="outlet-grid">{pumps.map((installed, i) => <article key={installed.address} className="outlet-card" aria-label={'Calibration pump ' + (i + 1)}>
+      <h3>{installed.name}</h3><p>I²C address 0x{installed.address.toString(16).padStart(2, '0')}</p>
+      <dl className="state-list">
+        <div><dt>Saved calibration input</dt><dd>{installed.calibration.inputMl.toFixed(1)} mL</dd></div>
+        <div><dt>Collected on 10 mL request</dt><dd>{installed.calibration.tenMlResults.map(v => v.toFixed(1) + ' mL').join(', ')}</dd></div>
+        <div><dt>Collected on 1 mL request</dt><dd>{installed.calibration.oneMlResult === undefined ? 'Untested' : installed.calibration.oneMlResult.toFixed(1) + ' mL'}</dd></div>
+      </dl>
+      <p>{summary(book[i])}</p><small>{book[i].length} entered trials</small></article>)}</div>
     <div className="calibration-fields"><label>Calibration pump <select value={pump} onChange={e => { setPump(Number(e.target.value)); setSeconds(''); setMl(''); setError('') }}>
-      {book.map((_, i) => <option key={i} value={i}>Pump {i + 1}</option>)}</select></label>
+      {pumps.map((installed, i) => <option key={installed.address} value={i}>{installed.name}</option>)}</select></label>
       <label><input type="checkbox" checked={examples} onChange={e => setExamples(e.target.checked)} /> Show simulated example trials</label></div>
     {examples ? <p><strong>Example only</strong> · {summary(example)}</p> : <form onSubmit={record} className="calibration-fields">
       <label>Run time (s)<input type="number" step="any" min="0" required value={seconds} onChange={e => setSeconds(e.target.value)} /></label>
       <label>Collected water (mL)<input type="number" step="any" min="0" required value={ml} onChange={e => setMl(e.target.value)} /></label>
       <button className="button primary">Record trial</button></form>}
     {error && <p role="alert">{error}</p>}{storageError && <p role="alert">{storageError}</p>}
-    {trials.length > 0 && <div className="event-table"><table><caption>{examples ? 'Simulated example' : 'Pump ' + (pump + 1)} trial history</caption>
+    {trials.length > 0 && <div className="event-table"><table><caption>{examples ? 'Simulated example' : pumps[pump].name} trial history</caption>
       <thead><tr><th>Trial</th><th>Seconds</th><th>mL</th><th>mL/min</th>{!examples && <th>Correction</th>}</tr></thead>
       <tbody>{trials.map((t, i) => <tr key={i}><td>{i + 1}</td><td>{display(t.seconds)}</td><td>{display(t.ml)}</td><td>{display(rate(t))}</td>
         {!examples && <td><button className="text-button" aria-label={'Remove trial ' + (i+1)} onClick={() => setBook(old => old.map((row, j) => j === pump ? row.filter((_, n) => n !== i) : row))}>Remove</button></td>}</tr>)}</tbody></table></div>}

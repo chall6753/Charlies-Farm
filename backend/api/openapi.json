@@ -815,12 +815,28 @@
           },
           "pumps": {
             "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
             "items": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
                 "name": {
                   "type": "string"
+                },
+                "address": {
+                  "type": "integer",
+                  "enum": [4, 3, 1]
+                },
+                "calibration": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "inputMl": { "type": "number" },
+                    "tenMlResults": { "type": "array", "items": { "type": "number" } },
+                    "oneMlResult": { "type": "number" }
+                  },
+                  "required": ["inputMl", "tenMlResults"]
                 },
                 "limitMl": {
                   "type": "integer",
@@ -833,6 +849,8 @@
               },
               "required": [
                 "name",
+                "address",
+                "calibration",
                 "limitMl",
                 "reservedMl"
               ]
@@ -863,11 +881,15 @@
                       },
                       "confirmed": {
                         "type": "boolean"
+                      },
+                      "startFailed": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
                       "pump",
-                      "confirmed"
+                      "confirmed",
+                      "startFailed"
                     ]
                   }
                 }
@@ -1093,6 +1115,7 @@
               "climate_test",
               "dose_ph",
               "dose_pair",
+              "dose_pair_fail",
               "dose_confirm",
               "dose_restart",
               "dose_review",
@@ -1132,6 +1155,7 @@
               "climate_test",
               "dose_ph",
               "dose_pair",
+              "dose_pair_fail",
               "dose_confirm",
               "dose_restart",
               "dose_review",

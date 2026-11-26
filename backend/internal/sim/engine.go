@@ -333,7 +333,7 @@ func (e *Engine) Command(c Command, now time.Time) (Receipt, *Error) {
 		}
 		return prior.receipt, nil
 	}
-	doseCommand := c.Action == "dose_ph" || c.Action == "dose_pair" || c.Action == "dose_confirm" || c.Action == "dose_restart" || c.Action == "dose_review"
+	doseCommand := c.Action == "dose_ph" || c.Action == "dose_pair" || c.Action == "dose_pair_fail" || c.Action == "dose_confirm" || c.Action == "dose_restart" || c.Action == "dose_review"
 	if !doseCommand && c.Action != "connect" && c.Action != "test" && c.Action != "on" && c.Action != "stop" && c.Action != "climate_test" && c.Action != "restart_uno" {
 		return bad("invalid_action", "Unknown simulation command.", 400)
 	}
@@ -348,7 +348,7 @@ func (e *Engine) Command(c Command, now time.Time) (Receipt, *Error) {
 	}
 	duration := 0
 	switch c.Action {
-	case "dose_ph", "dose_pair", "dose_confirm", "dose_restart", "dose_review":
+	case "dose_ph", "dose_pair", "dose_pair_fail", "dose_confirm", "dose_restart", "dose_review":
 		if reason := e.doseAction(c.Action, now); reason != "" {
 			return bad("dose_blocked", reason, 409)
 		}
