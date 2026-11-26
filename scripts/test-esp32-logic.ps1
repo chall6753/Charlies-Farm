@@ -19,7 +19,7 @@ if (-not $Compiler) {
 $project = Join-Path $repositoryRoot 'firmware/esp32'
 $output = Join-Path $project '.pio/host-tests'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
-foreach ($name in @('diagnostic_parse_test','scan_guard_test','pump_console_test','climate_rules_test','dosing_decisions_test','dosing_simulation_test','telemetry_report_test','water_sensor_io_test','controller_schedule_test')) {
+foreach ($name in @('diagnostic_parse_test','scan_guard_test','pump_console_test','climate_rules_test','dosing_decisions_test','dosing_simulation_test','dosing_executor_test','telemetry_report_test','water_sensor_io_test','controller_schedule_test')) {
     $exe = Join-Path $output ($name + '.exe')
     $include = Join-Path $project 'include'
     $mock = Join-Path $project 'test/host'

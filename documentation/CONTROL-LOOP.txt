@@ -79,6 +79,22 @@ pump objects, dosing command path or dose volumes. Faster sampling only creates
 more preview observations. EC units remain unconfirmed; nutrient previews stay
 inhibited by default. The telemetry payload contains only its source label and sensor readings.
 
+HOST DOSING EXECUTOR
+dosing_executor.h exercises the nutrient path with fake pumps. It reserves
+1 mL each for A (0x04) and B (0x03) before requesting both starts in the
+same simulated tick. Pump 3 (0x01) has no assigned pH direction. Completion
+is tracked per pump. After both finish, a new pair requires five minutes
+of mixing and fresh EC and water-temperature readings sampled at or after
+the end of that interval.
+
+A start refusal, missing reply or completion timeout requests both fake
+pumps to stop and requires review. A simulated reboot with an unfinished
+dose also requests stop and enters review. It reuses the in-memory test
+journal and never replays a start. Reservations survive review. Both pumps
+must report idle before review can start a new mixing interval. The dosing
+executor is exercised by the host runner. The scheduled ESP32 image
+continues to publish dosing previews.
+
 VERIFICATION WITHOUT HARDWARE
   .\scripts\test-esp32-logic.ps1
   .\scripts\build-firmware.ps1 -Environment nodemcu-32s

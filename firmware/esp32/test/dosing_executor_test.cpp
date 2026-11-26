@@ -1,0 +1,176 @@
+#include "dosing_executor.h"
+#include <cassert>
+#include <iostream>
+
+using namespace hydro;
+
+namespace {
+constexpr uint8_t addressA = 0x04;
+constexpr uint8_t addressB = 0x03;
+
+class FakePumps final : public FakePumpPort {
+public:
+    struct Pump {
+        FakePumpStart startReply = FakePumpStart::Accepted;
+        FakePumpDelivery deliveryReply = FakePumpDelivery::Pending;
+        bool running = false;
+        bool ignoreStop = false;
+    };
+    struct Start { uint8_t address; unsigned ml; uint32_t at; };
+    explicit FakePumps(const DoseJournal &journal) : journal_(journal) {}
+
+    Pump a, b;
+    std::vector<Start> starts;
+    std::vector<uint8_t> stops;
+
+    bool idle(uint8_t address) const override { return !pump(address).running; }
+    FakePumpStart start(uint8_t address, unsigned ml, uint32_t now) override {
+        const auto &reservation = journal_.history.back().reserved.ml;
+        assert(reservation[nutrientA] == 1 && reservation[nutrientB] == 1);
+        assert(reservation[unassignedPH] == 0);
+        auto &selected = pump(address);
+        starts.push_back({address, ml, now});
+        // A pump can start even when the caller never receives its reply.
+        selected.running = selected.startReply != FakePumpStart::Rejected;
+        selected.deliveryReply = FakePumpDelivery::Pending;
+        return selected.startReply;
+    }
+
+    FakePumpDelivery delivery(uint8_t address) const override { return pump(address).deliveryReply; }
+    void stop(uint8_t address) override {
+        stops.push_back(address);
+        auto &selected = pump(address);
+        if (!selected.ignoreStop) selected.running = false;
+    }
+    void finish(uint8_t address) {
+        auto &selected = pump(address);
+        assert(selected.running);
+        selected.running = false;
+        selected.deliveryReply = FakePumpDelivery::CompleteIdle;
+    }
+
+private:
+    Pump &pump(uint8_t address) {
+        assert(address == addressA || address == addressB);
+        return address == addressA ? a : b;
+    }
+    const Pump &pump(uint8_t address) const {
+        assert(address == addressA || address == addressB);
+        return address == addressA ? a : b;
+    }
+    const DoseJournal &journal_;
+};
+
+struct Bench {
+    // Even a nonzero example allowance on pump 3 cannot dispatch a pH dose.
+    DoseJournal journal{{}, {2, 2, 1}};
+    FakePumps pumps{journal};
+    DosingPolicy policy;
+
+    Bench() { policy.ecUnitsConfirmed = true; }
+
+    DoseRequestResult request(DosingExecutor &executor, uint32_t now, uint32_t sampledAt) {
+        const WaterReadings low{{5, ReadStatus::Ready, sampledAt},
+                                {900, ReadStatus::Ready, sampledAt},
+                                {21, ReadStatus::Ready, sampledAt}};
+        return executor.requestNutrients(low, policy, now, 2);
+    }
+};
+
+void pairedDoseAndMixing() {
+    Bench bench;
+    DosingExecutor executor(bench.journal, bench.pumps, 0);
+    assert(bench.request(executor, 10, 10) == DoseRequestResult::Started);
+    const auto &starts = bench.pumps.starts;
+    assert(starts.size() == 2);
+    assert(starts[0].address == addressA && starts[1].address == addressB);
+    assert(starts[0].ml == 1 && starts[1].ml == 1);
+    assert(starts[0].at == 10 && starts[1].at == 10);
+    assert(bench.pumps.a.running && bench.pumps.b.running);
+    assert(bench.request(executor, 11, 11) == DoseRequestResult::Blocked);
+    bench.pumps.finish(addressA);
+    executor.service(100);
+    assert(executor.phase() == DosePhase::Dispensing);
+    assert(bench.journal.history.back().confirmedMask == dosePumpBit(nutrientA));
+    bench.pumps.finish(addressB);
+    executor.service(200);
+    assert(executor.phase() == DosePhase::Mixing);
+    assert(bench.journal.history.back().confirmedMask == nutrientPairMask);
+    const auto end = 200 + DosingSimulation::mixMs;
+    assert(bench.request(executor, end - 1, end - 1) == DoseRequestResult::Blocked);
+    assert(bench.request(executor, end, end - 1) == DoseRequestResult::Blocked);
+    assert(starts.size() == 2);
+    assert(bench.request(executor, end, end) == DoseRequestResult::Started);
+    assert(starts.size() == 4 && bench.pumps.stops.empty());
+}
+
+void failedOrLostBStart(FakePumpStart reply) {
+    Bench bench;
+    bench.pumps.b.startReply = reply;
+    bench.pumps.b.ignoreStop = reply == FakePumpStart::ReplyLost;
+    DosingExecutor executor(bench.journal, bench.pumps, 0);
+    assert(bench.request(executor, 10, 10) == DoseRequestResult::ReviewRequired);
+    assert(bench.pumps.starts.size() == 2);
+    assert((bench.pumps.stops == std::vector<uint8_t>{addressA, addressB}));
+    assert(!bench.pumps.a.running);
+    assert(executor.phase() == DosePhase::Review);
+    assert(bench.journal.history.back().confirmedMask == 0);
+    assert(bench.journal.reservedMl(nutrientA) == 1 && bench.journal.reservedMl(nutrientB) == 1);
+    assert(bench.request(executor, 20, 20) == DoseRequestResult::Blocked);
+    if (reply == FakePumpStart::ReplyLost) {
+        assert(bench.pumps.b.running && !executor.acknowledgeReview(20));
+        bench.pumps.finish(addressB);
+    }
+    assert(executor.acknowledgeReview(30));
+    assert(bench.request(executor, 30 + DosingSimulation::mixMs - 1,
+                         30 + DosingSimulation::mixMs - 1) == DoseRequestResult::Blocked);
+    assert(bench.pumps.starts.size() == 2);
+}
+
+void lostCompletionAndTimeout() {
+    for (const auto failure : {FakePumpDelivery::ReplyLost, FakePumpDelivery::Pending}) {
+        Bench bench;
+        DosingExecutor executor(bench.journal, bench.pumps, 0);
+        assert(bench.request(executor, 10, 10) == DoseRequestResult::Started);
+        bench.pumps.finish(addressA);
+        bench.pumps.b.deliveryReply = failure;
+        executor.service(20);
+        if (failure == FakePumpDelivery::Pending) {
+            assert(executor.phase() == DosePhase::Dispensing);
+            executor.service(10 + DosingExecutor::completionTimeoutMs);
+        }
+        assert(executor.phase() == DosePhase::Review);
+        assert(bench.journal.history.back().confirmedMask == dosePumpBit(nutrientA));
+        assert(!bench.pumps.b.running && bench.pumps.starts.size() == 2);
+    }
+}
+
+void restartMidDose() {
+    Bench bench;
+    {
+        DosingExecutor executor(bench.journal, bench.pumps, 0);
+        assert(bench.request(executor, 10, 10) == DoseRequestResult::Started);
+        bench.pumps.finish(addressA);
+        executor.service(20);
+    }
+    DosingExecutor restarted(bench.journal, bench.pumps, 0);
+    assert(restarted.phase() == DosePhase::Review);
+    assert(!bench.pumps.b.running && bench.pumps.starts.size() == 2);
+    assert(bench.journal.history.back().confirmedMask == dosePumpBit(nutrientA));
+    assert(bench.journal.reservedMl(nutrientA) == 1 && bench.journal.reservedMl(nutrientB) == 1);
+    assert(bench.request(restarted, 30, 30) == DoseRequestResult::Blocked);
+    assert(restarted.acknowledgeReview(40));
+    const auto end = 40 + DosingSimulation::mixMs;
+    assert(bench.request(restarted, end - 1, end - 1) == DoseRequestResult::Blocked);
+    assert(bench.request(restarted, end, end) == DoseRequestResult::Started);
+}
+}
+
+int main() {
+    pairedDoseAndMixing();
+    failedOrLostBStart(FakePumpStart::Rejected);
+    failedOrLostBStart(FakePumpStart::ReplyLost);
+    lostCompletionAndTimeout();
+    restartMidDose();
+    std::cout << "Fake pump executor: paired doses, mixing, failed and lost replies, restart PASS\n";
+}

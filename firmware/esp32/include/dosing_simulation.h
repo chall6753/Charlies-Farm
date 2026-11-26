@@ -4,10 +4,12 @@
 #include <vector>
 
 namespace hydro {
-// Host prototype. A returned plan describes simulated starts in the same tick.
-// Array order is pH up, pH down, nutrient A, nutrient B. No I/O is performed.
-enum class Correction { RaisePH, LowerPH, Nutrients };
-struct DosePlan { unsigned ml[4] = {}; };
+// The bench map has one pH pump, with its direction unassigned.
+constexpr unsigned nutrientA = 0, nutrientB = 1, unassignedPH = 2;
+constexpr std::array<uint8_t, 3> dosePumpAddresses{0x04, 0x03, 0x01};
+constexpr unsigned dosePumpBit(unsigned pump) { return 1u << pump; }
+constexpr unsigned nutrientPairMask = dosePumpBit(nutrientA) | dosePumpBit(nutrientB);
+struct DosePlan { std::array<unsigned, dosePumpAddresses.size()> ml{}; };
 enum class DosePhase { Idle, Dispensing, Mixing, Review };
 // Host-only journal. Tests keep this object across simulated controller boots.
 // Each event reserves the entire plan before either pump receives a start.
@@ -20,7 +22,7 @@ struct DoseEvent {
 };
 struct DoseJournal {
     std::vector<DoseEvent> history;
-    std::array<unsigned, 4> limitsMl{}; // Zero means no allowance. Real values are unset.
+    std::array<unsigned, dosePumpAddresses.size()> limitsMl{}; // Zero blocks dosing.
     unsigned reservedMl(unsigned pump) const {
         unsigned total = 0;
         for (const auto &event : history) total += event.reserved.ml[pump];
@@ -36,8 +38,8 @@ public:
         : journal_(journal), finishedAt_(bootMs) {
         if (journal_.history.empty()) return;
         auto &last = journal_.history.back();
-        for (unsigned i = 0; i < 4; ++i)
-            if (last.reserved.ml[i] && !(last.confirmedMask & (1u << i)) && !last.reviewed)
+        for (unsigned i = 0; i < last.reserved.ml.size(); ++i)
+            if (last.reserved.ml[i] && !(last.confirmedMask & dosePumpBit(i)) && !last.reviewed)
                 last.reviewRequired = true;
         phase_ = last.reviewRequired && !last.reviewed ? DosePhase::Review : DosePhase::Mixing;
     }
@@ -59,17 +61,13 @@ public:
         phase_ = DosePhase::Mixing;
     }
     DosePhase phase() const { return phase_; }
+    unsigned pendingMask() const { return pending_; }
 
-    // The caller chooses which recommendation to exercise; there is no implicit
-    // priority between pH and nutrients or default cumulative allowance.
-    DosePlan request(Correction correction, const WaterReadings &water, const DosingPolicy &policy,
-                     uint32_t now, unsigned readyMask, unsigned remainingBudgetMl) {
+    // The simulation accepts nutrient pairs only. A pH preview stays advisory.
+    DosePlan requestNutrients(const WaterReadings &water, const DosingPolicy &policy,
+                              uint32_t now, unsigned readyMask, unsigned remainingBudgetMl) {
         if (phase_ == DosePhase::Review || phase_ == DosePhase::Dispensing) return {};
-        const auto preview = evaluateDosing(water, now, policy);
-        const bool nutrients = correction == Correction::Nutrients;
-        const bool recommended = nutrients ? preview.nutrients :
-            (correction == Correction::RaisePH ? preview.ph == PhSuggestion::Raise : preview.ph == PhSuggestion::Lower);
-        if (!recommended) return {};
+        if (!evaluateDosing(water, now, policy).nutrients) return {};
         if (phase_ == DosePhase::Mixing) {
             const auto elapsed = now - finishedAt_;
             if (elapsed < mixMs) return {};
@@ -77,17 +75,16 @@ public:
             const auto afterMix = [now, elapsed](const Reading &r) {
                 return now - r.sampledAtMs <= elapsed - mixMs;
             };
-            if (nutrients ? (!afterMix(water.ec) || !afterMix(water.temperature)) : !afterMix(water.ph)) return {};
+            if (!afterMix(water.ec) || !afterMix(water.temperature)) return {};
         }
-        const unsigned mask = nutrients ? 12u : correction == Correction::RaisePH ? 1u : 2u;
-        if ((readyMask & mask) != mask || remainingBudgetMl < (nutrients ? 2u : 1u)) return {};
+        if ((readyMask & nutrientPairMask) != nutrientPairMask || remainingBudgetMl < 2) return {};
         DosePlan plan;
-        for (unsigned i = 0; i < 4; ++i) {
-            plan.ml[i] = (mask >> i) & 1u;
-            if (plan.ml[i] && journal_.reservedMl(i) >= journal_.limitsMl[i]) return {};
+        for (unsigned pump : {nutrientA, nutrientB}) {
+            if (journal_.reservedMl(pump) >= journal_.limitsMl[pump]) return {};
+            plan.ml[pump] = 1;
         }
         journal_.history.push_back(DoseEvent{plan});
-        pending_ = mask;
+        pending_ = nutrientPairMask;
         phase_ = DosePhase::Dispensing;
         return plan;
     }
@@ -99,6 +96,7 @@ public:
         last.confirmedMask |= finishedMask & pending_;
         if (uncertain) {
             last.reviewRequired = true;
+            pending_ = 0;
             phase_ = DosePhase::Review;
             return;
         }
