@@ -4,6 +4,7 @@
 
 namespace hydro {
 enum class JournalRead { Loaded, Missing, Error };
+enum class JournalInit { Initialized, AlreadyPresent, Error };
 
 class DoseJournalBlob {
 public:
@@ -20,6 +21,18 @@ public:
     static_assert(nutrientPairMask == 3, "Journal v1 uses confirmation bits 0 and 1");
     static constexpr size_t maxEntries = 64;
     explicit DoseJournalStore(DoseJournalBlob &blob) : blob_(blob) {}
+
+    // Inspect the key before writing. Unreadable storage cannot be provisioned
+    // through this path, even if the caller cannot decode a valid journal.
+    JournalInit initializeEmpty() {
+        Snapshot bytes{};
+        switch (blob_.read(bytes.data(), bytes.size())) {
+        case JournalRead::Loaded: return JournalInit::AlreadyPresent;
+        case JournalRead::Missing:
+            return save(DoseJournal{}) ? JournalInit::Initialized : JournalInit::Error;
+        default: return JournalInit::Error;
+        }
+    }
 
     bool load(DoseJournal &journal) {
         Snapshot bytes{};

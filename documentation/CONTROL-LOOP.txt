@@ -108,6 +108,25 @@ A missing, unreadable or invalid snapshot blocks dosing. Provisioning an
 empty snapshot is a future commissioning step. A failed write latches a
 storage fault for the current boot, including if it occurs during review.
 
+USB JOURNAL DIAGNOSTIC
+  .\scripts\build-firmware.ps1 -Environment dose-journal-diagnostic
+
+The dedicated diagnostic uses the hydro-dose-lab NVS namespace and the same
+snapshot codec as the dosing journal. The ESP32 USB serial console runs at
+115200 baud. Use only USB power during a future bench check.
+
+  INIT      Commit an empty diagnostic snapshot if the key is missing.
+  STATUS    Read the saved entry count, reservations and last completion.
+  SIMULATE  Write one interrupted pair to an empty diagnostic journal.
+            Both pumps reserve 1 mL and only A has a saved completion.
+  RECOVER   Reload the snapshot and apply the cold-boot recovery rules.
+            The interrupted pair reports review required.
+
+For an on-device check, read the empty snapshot after INIT, run SIMULATE,
+power-cycle the ESP32, then run STATUS and RECOVER. STATUS and RECOVER only
+read storage. INIT and SIMULATE preserve existing entries. The diagnostic
+has no pump commands and automatic dosing is disabled.
+
 VERIFICATION WITHOUT HARDWARE
   .\scripts\test-esp32-logic.ps1
   .\scripts\build-firmware.ps1 -Environment nodemcu-32s
