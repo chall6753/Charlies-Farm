@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Read-only spectator dashboard for Charlie’s Farm.">
+  <title>Grow room | Charlie’s Farm</title>
+  <link rel="stylesheet" href="/spectator.css">
+  <script src="/spectator.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <span class="brand">Charlie’s Farm</span>
+      <span class="badge">Spectator view</span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro" aria-labelledby="overview-title">
+      <div>
+        <h1 id="overview-title">Grow room overview</h1>
+        <p>Air and reservoir readings from the hydroponics system.</p>
+      </div>
+      <div class="status" role="status">
+        <strong>Simulated data</strong>
+        <span id="updated">Loading readings…</span>
+      </div>
+    </section>
+    <section aria-labelledby="readings-title">
+      <h2 id="readings-title" class="section-title">Latest readings</h2>
+      <dl class="readings" id="readings"></dl>
+    </section>
+    <section class="trend" aria-labelledby="trend-title">
+      <div class="trend-heading">
+        <div>
+          <h2 id="trend-title">24-hour trends</h2>
+          <p id="trend-summary">Select a reading to explore the last 24 hours.</p>
+        </div>
+        <div class="series" role="group" aria-label="Trend reading" id="series"></div>
+      </div>
+      <canvas id="plot" role="img" aria-label="Readings over the last 24 hours"></canvas>
+    </section>
+  </main>
+</body>
+</html>

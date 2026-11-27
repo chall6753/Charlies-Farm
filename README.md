@@ -126,6 +126,20 @@ for either installed image. Nothing has been uploaded.
 Start with the [code reading guide](documentation/CODE-GUIDE.txt) and follow
 [commenting conventions](CONTRIBUTING.md) when editing project-owned code.
 
+## Spectator preview
+
+```powershell
+go -C backend run ./cmd/spectator
+```
+
+Open [the spectator dashboard](http://127.0.0.1:8082/) for the five
+simulated grow-room readings and 24-hour trends. The separate loopback
+server serves the page, its embedded assets, and `GET /api/spectator`.
+The public snapshot contains the simulation label, sample timestamps, air
+temperature, humidity, water temperature, reservoir pH, and EC. The
+operator dashboard and Tapo feed are served by their separate local
+processes. No images are included in the spectator preview.
+
 ## Grow Camera
 
 The dashboard includes an optional local Reolink live view, a daily photo

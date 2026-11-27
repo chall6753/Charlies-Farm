@@ -1,0 +1,146 @@
+const metrics = [
+  { key: 'airTemperatureC', label: 'Air temperature', short: 'Air', unit: '°C', digits: 1 },
+  { key: 'relativeHumidityPct', label: 'Relative humidity', short: 'Humidity', unit: '%', digits: 1 },
+  { key: 'waterTemperatureC', label: 'Water temperature', short: 'Water', unit: '°C', digits: 1 },
+  { key: 'ph', label: 'Reservoir pH', short: 'pH', unit: 'pH', digits: 2 },
+  { key: 'ecMicrosiemensCm', label: 'Conductivity (EC)', short: 'EC', unit: 'µS/cm', digits: 0 },
+]
+const readings = document.querySelector('#readings')
+const statusText = document.querySelector('#updated')
+const summary = document.querySelector('#trend-summary')
+const series = document.querySelector('#series')
+const canvas = document.querySelector('#plot')
+const formatTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const formatUpdated = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+let selected = metrics[0]
+let snapshot
+let refreshing = false
+
+const cards = new Map()
+for (const metric of metrics) {
+  const card = document.createElement('div')
+  card.className = 'reading'
+  const title = document.createElement('dt')
+  title.textContent = metric.label
+  const description = document.createElement('dd')
+  const value = document.createElement('span')
+  value.className = 'value'
+  value.textContent = '—'
+  const unit = document.createElement('span')
+  unit.className = 'unit'
+  unit.textContent = metric.unit
+  description.append(value, unit)
+  card.append(title, description)
+  readings.append(card)
+  cards.set(metric.key, value)
+
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = metric.short
+  button.setAttribute('aria-pressed', String(metric === selected))
+  button.addEventListener('click', () => {
+    series.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false')
+    button.setAttribute('aria-pressed', 'true')
+    selected = metric
+    drawTrend()
+  })
+  series.append(button)
+}
+
+const display = (value, metric) => value.toLocaleString(undefined, {
+  minimumFractionDigits: metric.digits, maximumFractionDigits: metric.digits,
+})
+
+function drawTrend() {
+  if (!snapshot) return
+  const values = snapshot.history.map(sample => sample.readings[selected.key])
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const span = Math.max(max - min, 10 ** -selected.digits)
+  const low = min - span * 0.15
+  const high = max + span * 0.15
+  summary.textContent = `${selected.label} · 24-hour range ${display(min, selected)}–${display(max, selected)} ${selected.unit}`
+  canvas.setAttribute('aria-label', summary.textContent)
+
+  const { width, height } = canvas.getBoundingClientRect()
+  const ratio = window.devicePixelRatio || 1
+  canvas.width = Math.round(width * ratio)
+  canvas.height = Math.round(height * ratio)
+  const ctx = canvas.getContext('2d')
+  ctx.scale(ratio, ratio)
+  const left = 54, right = width - 9, top = 9, bottom = height - 30
+  const xAt = i => left + i * (right - left) / (values.length - 1)
+  const yAt = value => bottom - (value - low) * (bottom - top) / (high - low)
+  ctx.font = '12px "Segoe UI", sans-serif'
+  ctx.fillStyle = '#53675a'
+  ctx.strokeStyle = '#dce7d9'
+  ctx.textAlign = 'right'
+  ctx.textBaseline = 'middle'
+  for (let i = 0; i <= 4; i++) {
+    const value = high - i * (high - low) / 4
+    const y = yAt(value)
+    ctx.fillText(display(value, selected), left - 8, y)
+    ctx.beginPath()
+    ctx.moveTo(left, y)
+    ctx.lineTo(right, y)
+    ctx.stroke()
+  }
+  ctx.textBaseline = 'top'
+  // Use the full history on every screen, with fewer labels on small screens.
+  const ticks = width < 430 ? [0, 12, 24] : [0, 6, 12, 18, 24]
+  for (const i of ticks) {
+    ctx.textAlign = i === 0 ? 'left' : i === 24 ? 'right' : 'center'
+    ctx.fillText(formatTime.format(new Date(snapshot.history[i].at)), xAt(i), bottom + 9)
+  }
+
+  const trace = () => values.forEach((value, i) => {
+    if (i === 0) ctx.moveTo(xAt(i), yAt(value))
+    else ctx.lineTo(xAt(i), yAt(value))
+  })
+  ctx.beginPath()
+  trace()
+  ctx.lineTo(right, bottom)
+  ctx.lineTo(left, bottom)
+  ctx.closePath()
+  const fill = ctx.createLinearGradient(0, top, 0, bottom)
+  fill.addColorStop(0, '#c9e1c7')
+  fill.addColorStop(1, '#f4f8ed')
+  ctx.fillStyle = fill
+  ctx.fill()
+  ctx.beginPath()
+  trace()
+  ctx.strokeStyle = '#32634a'
+  ctx.lineWidth = 2.5
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+}
+
+async function refresh() {
+  if (refreshing) return
+  refreshing = true
+  try {
+    const response = await fetch('/api/spectator', { signal: AbortSignal.timeout(5000) })
+    if (!response.ok) throw new Error('Reading request failed')
+    const next = await response.json()
+    const validReadings = sample => metrics.every(metric => Number.isFinite(sample?.[metric.key]))
+    const validTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value))
+    if (next.mode !== 'simulation' || !validTime(next.updatedAt) || !validReadings(next.readings) ||
+        next.history?.length !== 25 || !next.history.every(sample => validTime(sample?.at) && validReadings(sample.readings))) {
+      throw new Error('Unexpected snapshot')
+    }
+    snapshot = next
+    for (const metric of metrics) cards.get(metric.key).textContent = display(next.readings[metric.key], metric)
+    statusText.textContent = 'Sample updated ' + formatUpdated.format(new Date(next.updatedAt))
+    drawTrend()
+  } catch {
+    statusText.textContent = snapshot
+      ? 'Refresh unavailable · last sample ' + formatUpdated.format(new Date(snapshot.updatedAt))
+      : 'Readings temporarily unavailable'
+  } finally {
+    refreshing = false
+  }
+}
+
+new ResizeObserver(drawTrend).observe(canvas)
+void refresh()
+setInterval(refresh, 60000)
