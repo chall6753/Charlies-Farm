@@ -1,4 +1,27 @@
-# Grow Camera setup for the Reolink RLC-811WA
+# Grow Camera setup
+
+## Tapo C210 live view on demand
+
+Put the PC and C210 on the same local network. In the Tapo app, find the
+camera's IPv4 address in Device Info and create a Camera Account under
+**Settings → Advanced Settings → Camera Account**. Keep the credentials
+for the local prompt. [TP-Link RTSP setup](https://www.tp-link.com/us/support/faq/2680/)
+
+Extract the Windows release of [go2rtc](https://github.com/AlexxIT/go2rtc/releases/latest)
+to `.local/grow-camera/go2rtc.exe`. From the repository root, run:
+
+```powershell
+.\scripts\start-simulator.ps1 -TapoCameraIP 192.168.4.35
+```
+
+Use the IP from the app. The launcher prompts once for the Camera Account,
+then starts the dashboard and its local camera bridge. Open
+[Grow Camera](http://127.0.0.1:8080/#grow-camera) and select **Open live view**.
+Press **Ctrl+C** in the launcher window to stop both processes. Close any
+previously started dashboard or go2rtc session first. The dashboard
+controls remain simulated. This setup provides Tapo live view.
+
+## Reolink RLC-811WA setup
 
 The camera runs on Wi-Fi after initial setup. You need an outlet within reach
 of the included 12 V adapter and extension, a home router, and the Windows PC
