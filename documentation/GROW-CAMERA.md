@@ -48,6 +48,25 @@ Supply the same archive to the dashboard to view photos. You can add
 Grow Camera shows the first capture and offers date comparison when two
 days are available. Capture runs independently of the live feed.
 
+### Schedule Tapo photos in Windows
+
+After a manual photo appears in Grow Camera, register a daily task from
+the same Windows account. This example uses a 10:00 AM capture during
+the 06:00–21:00 Mountain Time lights-on window.
+
+```powershell
+.\scripts\capture-tapo-photo.ps1 -CameraIP 192.168.4.35 -DailyAt 10:00 -LightsOn 06:00 -LightsOff 21:00
+```
+
+Enter the Camera Account locally. Windows encrypts the password for this
+user and PC in the ignored `.local/grow-camera/daily-photo.clixml` file.
+The task **Charlie's Farm Tapo Grow Photo** uses the same archive as
+manual capture, unless you supply a different `-CameraArchive`.
+Keep the PC awake and signed in at the capture time. A missed start can
+run later when Windows is available. The capture program checks the
+lights-on window and keeps any photo already saved for that day. The
+dashboard and its live stream bridge can be closed.
+
 ## Reolink RLC-811WA setup
 
 The camera runs on Wi-Fi after initial setup. You need an outlet within reach
