@@ -8,6 +8,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +53,8 @@ func TestDailyCaptureAndArchive(t *testing.T) {
 		{10 * time.Minute, false, false},
 		{24 * time.Hour, true, false},
 	} {
-		saved, err := config.saveDaily(context.Background(), captureAt.Add(step.offset), client)
+		at := captureAt.Add(step.offset)
+		saved, err := config.save(context.Background(), at, false, config.reolinkSnapshot(client, at))
 		if saved != step.saved || (err != nil) != step.failed {
 			t.Fatalf("capture at offset %s: saved=%v, error=%v", step.offset, saved, err)
 		}
@@ -69,6 +73,48 @@ func TestDailyCaptureAndArchive(t *testing.T) {
 	archive.ServeHTTP(download, httptest.NewRequest(http.MethodGet, "/api/camera/2026-11-21.jpg", nil))
 	if download.Code != http.StatusOK || !bytes.Equal(download.Body.Bytes(), picture.Bytes()) {
 		t.Fatal("the archive did not serve the original JPEG")
+	}
+}
+
+func TestTapoManualCaptureUsesDailyArchive(t *testing.T) {
+	var picture bytes.Buffer
+	if err := jpeg.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 4, 4)), nil); err != nil {
+		t.Fatal(err)
+	}
+	config := Capture{
+		Source: "tapo", CameraURL: "rtsp://camera.test:554/stream1", Username: "grow@cam", Password: "a&b+#",
+		FFmpegPath: "local-ffmpeg", Directory: t.TempDir(), TimeZone: "America/Denver",
+		WindowStart: "10:00", WindowEnd: "11:00",
+	}
+	calls := 0
+	source := func(_ context.Context, endpoint *url.URL, binary string) ([]byte, error) {
+		calls++
+		if got := endpoint.String(); got != "rtsp://grow%40cam:a&b+%23@camera.test:554/stream1" || binary != config.FFmpegPath {
+			t.Fatalf("wrong fixture endpoint or executable: %q, %q", got, binary)
+		}
+		if calls == 1 {
+			return []byte("invalid JPEG"), nil
+		}
+		return picture.Bytes(), nil
+	}
+	at := time.Date(2026, 11, 27, 3, 0, 0, 0, time.UTC) // Nov 26 in Denver, outside the window.
+	for _, tc := range []struct {
+		manual, saved, failed bool
+	}{
+		{false, false, false}, {true, false, true}, {true, true, false}, {true, false, false},
+	} {
+		saved, err := config.save(context.Background(), at, tc.manual, source)
+		if saved != tc.saved || (err != nil) != tc.failed {
+			t.Fatalf("manual=%v saved=%v error=%v", tc.manual, saved, err)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(config.Directory, "2026-11-26.jpg"))
+	if err != nil || !bytes.Equal(data, picture.Bytes()) || calls != 2 {
+		t.Fatalf("archive did not preserve the captured frame: %v, calls=%d", err, calls)
+	}
+	config.CameraURL = "rtsp://embedded:password@camera.test/stream1"
+	if _, err := config.endpoint(); err == nil {
+		t.Fatal("expected rejection of credentials in the configured URL")
 	}
 }
 

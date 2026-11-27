@@ -21,6 +21,33 @@ Press **Ctrl+C** in the launcher window to stop both processes. Close any
 previously started dashboard or go2rtc session first. The dashboard
 controls remain simulated. This setup provides Tapo live view.
 
+### Capture a Tapo test photo
+
+Install a Windows build from the [FFmpeg downloads page](https://ffmpeg.org/download.html).
+Place `ffmpeg.exe` in `.local/grow-camera/ffmpeg/` or on PATH. From
+the repository root, run the one-photo capture and enter the Camera
+Account at the local prompt.
+
+```powershell
+.\scripts\capture-tapo-photo.ps1 -CameraIP 192.168.4.35
+```
+
+The command captures one frame from the high-quality Tapo RTSP stream and
+validates it as a JPEG. It uses the local date in America/Denver and saves
+to `.local/grow-camera/photos` by default. The manual test can run outside
+the normal capture window. An existing photo for today is kept. Use
+`-CameraArchive` to select a different archive if needed.
+
+Supply the same archive to the dashboard to view photos. You can add
+`-TapoCameraIP` when you also want live view.
+
+```powershell
+.\scripts\start-simulator.ps1 -CameraArchive '.local/grow-camera/photos'
+```
+
+Grow Camera shows the first capture and offers date comparison when two
+days are available. Capture runs independently of the live feed.
+
 ## Reolink RLC-811WA setup
 
 The camera runs on Wi-Fi after initial setup. You need an outlet within reach
