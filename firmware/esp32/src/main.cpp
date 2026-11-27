@@ -149,6 +149,8 @@ void serviceSensors(uint32_t now) {
             hydro::phName(preview.ph), hydro::reasonName(preview.phReason),
             preview.nutrients ? "A+B suggested" : "none", hydro::reasonName(preview.nutrientReason),
             hydro::qualityName(preview.phQuality), hydro::qualityName(preview.ecQuality), hydro::qualityName(preview.temperatureQuality));
+        if (preview.ph == hydro::PhSuggestion::Lower)
+            Serial.printf("pH Down recommendation: pump 3 (0x%02X)\n", static_cast<unsigned>(preview.phPumpAddress));
     } else {
         resetSnapshot(); // a stalled/incomplete acquisition must not publish an old cycle
         Serial.println("Sensor cycle timed out; discarded; next cycle will retry");

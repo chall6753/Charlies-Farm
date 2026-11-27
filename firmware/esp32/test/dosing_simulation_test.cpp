@@ -37,7 +37,7 @@ void restartAndBudget(const DosingPolicy &policy) {
     assert(!request(afterReviewedDose, 299999).ml[nutrientA]);
     assert(!afterReviewedDose.requestNutrients(samples(299999), policy, 300000,
                                                nutrientPairMask, 2).ml[nutrientA]);
-    assert(journal.history.size() == 1 && journal.reservedMl(unassignedPH) == 0);
+    assert(journal.history.size() == 1 && journal.reservedMl(phDownPump) == 0);
     assert(request(afterReviewedDose, 300000).ml[nutrientA]);
 }
 
@@ -57,7 +57,7 @@ int main() {
         nutrients(nutrientPairMask, 1);
         assert(sim.phase() == DosePhase::Idle);
         auto pair = nutrients(nutrientPairMask, 2);
-        assert(pair.ml[nutrientA] == 1 && pair.ml[nutrientB] == 1 && !pair.ml[unassignedPH]);
+        assert(pair.ml[nutrientA] == 1 && pair.ml[nutrientB] == 1 && !pair.ml[phDownPump]);
         sim.report(dosePumpBit(nutrientA), false, start+10);
         assert(sim.phase()==DosePhase::Dispensing);
         sim.report(dosePumpBit(nutrientB), false, start+90);

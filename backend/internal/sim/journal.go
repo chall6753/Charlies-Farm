@@ -42,12 +42,12 @@ type DoseJournal struct {
 }
 
 func newJournal() DoseJournal {
-	// Accepted plain-water bench results from the wiring guide. Pump 3 has
-	// no pH direction or dosing allowance until its role is assigned.
+	// Accepted plain-water bench results from the wiring guide. Pump 3 is
+	// pH Down. The dose journal only exercises nutrient pairs.
 	return DoseJournal{Phase: "idle", History: []DoseEntry{}, Pumps: [pumpCount]PumpAllowance{
 		nutrientA: {Name: "Nutrient A", Address: 4, Limit: 2, Calibration: PumpCalibration{7.9, []float64{9.6, 9.6}, 1}},
 		nutrientB: {Name: "Nutrient B", Address: 3, Limit: 1, Calibration: PumpCalibration{9.0, []float64{10.0}, 0}},
-		phPump:    {Name: "Pump 3", Address: 1, Calibration: PumpCalibration{7.8, []float64{10.4}, 0}},
+		phPump:    {Name: "Pump 3 · pH Down", Address: phDownPumpAddress, Calibration: PumpCalibration{7.8, []float64{10.4}, 0}},
 	}}
 }
 func (j DoseJournal) snapshot(now time.Time) DoseJournal {
@@ -113,7 +113,7 @@ func (e *Engine) doseAction(action string, now time.Time) string {
 		}
 		j.mix(now)
 	case "dose_ph":
-		return "Pump 3 has no assigned pH dosing direction."
+		return "pH Down is a recommendation only. pH dosing is disabled."
 	case "dose_pair", "dose_pair_fail":
 		if j.Phase == "review" || j.Phase == "dispensing" {
 			return "Resolve the previous simulated dose first."

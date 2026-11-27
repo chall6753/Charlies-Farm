@@ -4,9 +4,9 @@
 #include <vector>
 
 namespace hydro {
-// The bench map has one pH pump, with its direction unassigned.
-constexpr unsigned nutrientA = 0, nutrientB = 1, unassignedPH = 2;
-constexpr std::array<uint8_t, 3> dosePumpAddresses{0x04, 0x03, 0x01};
+// Pump 3 is pH Down. This executor only reserves and dispatches nutrient pairs.
+constexpr unsigned nutrientA = 0, nutrientB = 1, phDownPump = 2;
+constexpr std::array<uint8_t, 3> dosePumpAddresses{0x04, 0x03, phDownPumpAddress};
 constexpr unsigned dosePumpBit(unsigned pump) { return 1u << pump; }
 constexpr unsigned nutrientPairMask = dosePumpBit(nutrientA) | dosePumpBit(nutrientB);
 struct DosePlan { std::array<unsigned, dosePumpAddresses.size()> ml{}; };

@@ -12,8 +12,9 @@
 namespace hydro {
 // There is no actuator interface or enable switch in this analysis module.
 constexpr bool dosingEnabled = false;
-enum class PhSuggestion { None, Raise, Lower };
-enum class DecisionReason { InRange, ThresholdCrossed, InvalidSensor, UnitsUnconfirmed, InvalidPolicy };
+constexpr uint8_t phDownPumpAddress = 0x01;
+enum class PhSuggestion { None, Lower };
+enum class DecisionReason { InRange, ThresholdCrossed, LowPhAttention, InvalidSensor, UnitsUnconfirmed, InvalidPolicy };
 /// One acquisition cycle; reset this snapshot before requesting new samples.
 struct WaterReadings { Reading ph; Reading ec; Reading temperature; };
 /// Comparison configuration for analysis only; EC threshold and reading units must match.
@@ -35,6 +36,7 @@ struct DosingPreview {
     Quality ecQuality = Quality::Missing;
     Quality temperatureQuality = Quality::Missing;
     PhSuggestion ph = PhSuggestion::None;
+    uint8_t phPumpAddress = 0; // Only set for a pH Down recommendation.
     bool nutrients = false;
     DecisionReason phReason = DecisionReason::InvalidSensor;
     DecisionReason nutrientReason = DecisionReason::InvalidSensor;
@@ -68,9 +70,15 @@ inline DosingPreview evaluateDosing(const WaterReadings &r, uint32_t now, const 
     // Independent branches: failed EC never becomes a nutrient recommendation;
     // failed pH never reuses a prior acid/base decision.
     if (result.phQuality == Quality::Valid) {
-        if (r.ph.value <= p.phLow) result.ph = PhSuggestion::Raise;
-        else if (r.ph.value >= p.phHigh) result.ph = PhSuggestion::Lower;
-        result.phReason = result.ph == PhSuggestion::None ? DecisionReason::InRange : DecisionReason::ThresholdCrossed;
+        if (r.ph.value <= p.phLow) {
+            result.phReason = DecisionReason::LowPhAttention;
+        } else if (r.ph.value >= p.phHigh) {
+            result.ph = PhSuggestion::Lower;
+            result.phPumpAddress = phDownPumpAddress;
+            result.phReason = DecisionReason::ThresholdCrossed;
+        } else {
+            result.phReason = DecisionReason::InRange;
+        }
     }
     // Temperature is required because the controller requests temperature-compensated EC.
     if (result.ecQuality == Quality::Valid && result.temperatureQuality == Quality::Valid) {
@@ -86,12 +94,13 @@ inline const char *reasonName(DecisionReason reason) {
     switch (reason) {
         case DecisionReason::InRange: return "in-range";
         case DecisionReason::ThresholdCrossed: return "threshold-crossed";
+    case DecisionReason::LowPhAttention: return "low-pH-attention";
         case DecisionReason::InvalidSensor: return "invalid-sensor";
         case DecisionReason::UnitsUnconfirmed: return "EC-units-unconfirmed";
         default: return "invalid-policy";
     }
 }
 inline const char *phName(PhSuggestion suggestion) {
-    return suggestion == PhSuggestion::Raise ? "raise-pH" : suggestion == PhSuggestion::Lower ? "lower-pH" : "none";
+    return suggestion == PhSuggestion::Lower ? "lower-pH" : "none";
 }
 } // namespace hydro

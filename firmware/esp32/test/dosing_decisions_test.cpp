@@ -41,16 +41,18 @@ int main() {
     policy.ecUnitsConfirmed = true; // simulated units only, not a hardware setting
     struct Scenario { float ph; float ec; PhSuggestion suggestion; bool nutrients; };
     const Scenario scenarios[] = {
-        {5.5f, 1199, PhSuggestion::Raise, true},
+        {5.5f, 1199, PhSuggestion::None, true},
         {5.5001f, 1200, PhSuggestion::None, false},
         {6.2999f, 1201, PhSuggestion::None, false},
         {6.3f, 1199, PhSuggestion::Lower, true},
-        {0, 0, PhSuggestion::Raise, true}, // actual valid zero is not a failed reading
+        {0, 0, PhSuggestion::None, true}, // Actual valid zero still calls for attention.
         {14, 1000000000, PhSuggestion::Lower, false}
     };
     for (const auto &s : scenarios) {
         p = evaluateDosing(readings(s.ph, s.ec), 1000, policy);
         assert(p.ph == s.suggestion && p.nutrients == s.nutrients);
+        assert(p.phPumpAddress == (s.suggestion == PhSuggestion::Lower ? 0x01 : 0));
+        if (s.ph <= policy.phLow) assert(p.phReason == DecisionReason::LowPhAttention);
     }
     show("Low pH / low EC", evaluateDosing(readings(5.4f, 1100), 1000, policy));
     show("High pH / target EC", evaluateDosing(readings(6.5f, 1200), 1000, policy));
@@ -67,18 +69,20 @@ int main() {
         assert(p.nutrients);
         r = readings(5.4f, 1100); r.ec = bad;
         p = evaluateDosing(r, 10001, policy);
-        assert(!p.nutrients && p.ph == PhSuggestion::Raise);
+        assert(!p.nutrients && p.ph == PhSuggestion::None && p.phReason == DecisionReason::LowPhAttention);
         r = readings(5.4f, 1100); r.temperature = bad;
         p = evaluateDosing(r, 10001, policy);
-        assert(!p.nutrients && p.ph == PhSuggestion::Raise);
+        assert(!p.nutrients && p.ph == PhSuggestion::None && p.phReason == DecisionReason::LowPhAttention);
     }
     // Age exactly at the limit is valid; one millisecond beyond is stale.
     r = readings(5.4f, 1100);
     p = evaluateDosing(r, 11000, policy);
-    assert(p.ph == PhSuggestion::Raise && p.nutrients);
+    assert(p.ph == PhSuggestion::None && p.phReason == DecisionReason::LowPhAttention && p.nutrients);
     p = evaluateDosing(r, 11001, policy);
     assert(p.ph == PhSuggestion::None && !p.nutrients);
     show("Stale cycle", p);
+    p = evaluateDosing(readings(6.5f), 11001, policy);
+    assert(p.ph == PhSuggestion::None && p.phPumpAddress == 0 && p.phReason == DecisionReason::InvalidSensor);
     const Range phRange{0, 14};
     assert(validate(ready(0), phRange, 1000, 10000) == Quality::Valid);
     assert(validate(ready(14), phRange, 1000, 10000) == Quality::Valid);

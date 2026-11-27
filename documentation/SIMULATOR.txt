@@ -204,8 +204,9 @@ command, volume, or enable switch.
 ## Three-pump dosing simulation
 
 The simulator lists nutrient A at 0x04, nutrient B at 0x03, and pump 3 at
-0x01. Pump 3 has no assigned pH direction. The pH preview can still show
-an adjustment recommendation. Automatic dosing is disabled.
+0x01 for pH Down. The pH preview recommends pH Down at or above 6.3.
+At or below 5.5 it calls for operator attention and recommends no pH dose.
+Both messages require a fresh, valid pH reading. Automatic dosing is disabled.
 
 In the Low pH and EC scenario, Simulate A + B dose starts both simulated
 pumps together and reserves 1 mL per pump. Confirm each delivery. A new

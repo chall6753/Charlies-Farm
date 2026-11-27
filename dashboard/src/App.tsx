@@ -198,8 +198,12 @@ export default function App() {
               <p className="subtitle">Simulated recommendations · Pumps disabled</p></div></div>
             <div className="outlet-grid">
               <article className="outlet-card" aria-label="pH recommendation">
-                <h3>pH</h3><strong>{snapshot.dosing.preview.ph === 'raise-pH' ? 'Raise pH' : snapshot.dosing.preview.ph === 'lower-pH' ? 'Lower pH' : 'No pH adjustment'}</strong>
-                <p>{snapshot.dosing.preview.phReason === 'invalid-sensor' ? 'Requires a fresh, valid pH reading.' : 'Preview thresholds: raise at 5.5 or below, lower at 6.3 or above.'}</p>
+                <h3>pH</h3><strong>{snapshot.dosing.preview.ph === 'lower-pH' ? 'pH Down recommended' :
+                  snapshot.dosing.preview.phReason === 'low-pH-attention' ? 'Low pH needs attention' : 'No pH adjustment'}</strong>
+                <p>{snapshot.dosing.preview.phReason === 'invalid-sensor' ? 'Requires a fresh, valid pH reading.' :
+                  snapshot.dosing.preview.phReason === 'low-pH-attention' ? 'Check the reservoir. No pH dose recommended.' :
+                  snapshot.dosing.preview.phPumpAddress !== undefined ? `Pump 3 · I²C 0x${snapshot.dosing.preview.phPumpAddress.toString(16).padStart(2, '0')}` :
+                  'pH Down at 6.3 or above. Operator attention at 5.5 or below.'}</p>
               </article>
               <article className="outlet-card" aria-label="Nutrient recommendation">
                 <h3>Nutrients</h3><strong>{snapshot.dosing.preview.nutrients ? 'Add nutrients A + B' : 'No nutrients recommended'}</strong>

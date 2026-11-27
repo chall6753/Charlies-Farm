@@ -82,7 +82,9 @@ inhibited by default. The telemetry payload contains only its source label and s
 HOST DOSING EXECUTOR
 dosing_executor.h exercises the nutrient path with fake pumps. It reserves
 1 mL each for A (0x04) and B (0x03) before requesting both starts in the
-same simulated tick. Pump 3 (0x01) has no assigned pH direction. Completion
+same simulated tick. Pump 3 (0x01) is assigned to pH Down. The advisory
+preview recommends it for fresh, valid readings at or above 6.3. A reading
+at or below 5.5 calls for operator attention and recommends no pH dose. Completion
 is tracked per pump. After both finish, a new pair requires five minutes
 of mixing and fresh EC and water-temperature readings sampled at or after
 the end of that interval.

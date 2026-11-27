@@ -32,7 +32,7 @@ func TestDoseJournalRestartAndLimits(t *testing.T) {
 	blocked("test-old-sample", "dose_pair", end)
 	fresh := end.Add(2 * time.Second)
 	blocked("test-budget", "dose_pair", fresh)
-	blocked("test-unassigned", "dose_ph", fresh)
+	blocked("test-ph-disabled", "dose_ph", fresh)
 	run("test-reboot2", "dose_restart", fresh.Add(time.Minute))
 	s := e.View(fresh.Add(time.Minute))
 	j = s.Dosing.Journal
@@ -42,6 +42,33 @@ func TestDoseJournalRestartAndLimits(t *testing.T) {
 	e.Reset(fresh.Add(time.Minute))
 	if j := e.View(fresh.Add(time.Minute)).Dosing.Journal; len(j.History) != 0 || j.Pumps[nutrientB].Reserved != 0 || j.Phase != "idle" {
 		t.Fatal(j)
+	}
+}
+
+func TestPhDownPreviewDoesNotReserveDoses(t *testing.T) {
+	e := New(epoch)
+	for _, tc := range []struct {
+		scenario, recommendation, reason string
+		address                          int
+	}{
+		{"dosing_low", "none", "low-pH-attention", 0},
+		{"dosing_high_ph", "lower-pH", "threshold-crossed", 0x01},
+		{"sensor_stale", "none", "invalid-sensor", 0},
+	} {
+		e.Scenario(tc.scenario, epoch)
+		view := e.View(epoch)
+		got := view.Dosing.Preview
+		if got.Ph != tc.recommendation || got.PhReason != tc.reason || got.PhPumpAddress != tc.address || view.Dosing.Enabled {
+			t.Fatalf("%s preview: %+v", tc.scenario, view.Dosing)
+		}
+		_, err := e.Command(Command{"ph-" + tc.scenario, "dose_ph", 0}, epoch)
+		if err == nil || err.Code != "dose_blocked" {
+			t.Fatalf("%s should block pH dosing: %v", tc.scenario, err)
+		}
+		journal := e.View(epoch).Dosing.Journal
+		if len(journal.History) != 0 || journal.Pumps[phPump].Address != 0x01 || journal.Pumps[phPump].Reserved != 0 {
+			t.Fatalf("%s journal: %+v", tc.scenario, journal)
+		}
 	}
 }
 

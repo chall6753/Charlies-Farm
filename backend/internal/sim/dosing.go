@@ -2,9 +2,12 @@ package sim
 
 import "time"
 
+const phDownPumpAddress = 0x01
+
 // DosingPreview is advisory. The simulator has no pump executor.
 type DosingPreview struct {
 	Ph             string `json:"ph"`
+	PhPumpAddress  int    `json:"phPumpAddress,omitempty"`
 	Nutrients      bool   `json:"nutrients"`
 	PhReason       string `json:"phReason"`
 	NutrientReason string `json:"nutrientReason"`
@@ -21,9 +24,10 @@ func dosingPreview(readings []Reading, now time.Time, ecUnitsConfirmed bool) Dos
 			if v, ok := freshValue(r, now, 0, 14); ok {
 				switch {
 				case v <= 5.5:
-					result.Ph, result.PhReason = "raise-pH", "threshold-crossed"
+					result.PhReason = "low-pH-attention"
 				case v >= 6.3:
 					result.Ph, result.PhReason = "lower-pH", "threshold-crossed"
+					result.PhPumpAddress = phDownPumpAddress
 				default:
 					result.PhReason = "in-range"
 				}

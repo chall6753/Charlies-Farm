@@ -259,10 +259,15 @@ export interface components {
         };
         DosingPreview: {
             /** @enum {string} */
-            ph: "none" | "raise-pH" | "lower-pH";
+            ph: "none" | "lower-pH";
+            /**
+             * @description Pump 3 address, present only for a pH Down recommendation.
+             * @constant
+             */
+            phPumpAddress?: 1;
             nutrients: boolean;
             /** @enum {string} */
-            phReason: "invalid-sensor" | "in-range" | "threshold-crossed" | "EC-units-unconfirmed";
+            phReason: "invalid-sensor" | "in-range" | "threshold-crossed" | "low-pH-attention";
             /** @enum {string} */
             nutrientReason: "invalid-sensor" | "in-range" | "threshold-crossed" | "EC-units-unconfirmed";
         };

@@ -795,7 +795,7 @@
           "watchdogMs"
         ]
       },
-      "DosingPreview": {"type": "object", "additionalProperties": false, "required": ["ph", "nutrients", "phReason", "nutrientReason"], "properties": {"ph": {"type": "string", "enum": ["none", "raise-pH", "lower-pH"]}, "nutrients": {"type": "boolean"}, "phReason": {"type": "string", "enum": ["invalid-sensor", "in-range", "threshold-crossed", "EC-units-unconfirmed"]}, "nutrientReason": {"type": "string", "enum": ["invalid-sensor", "in-range", "threshold-crossed", "EC-units-unconfirmed"]}}},
+      "DosingPreview": {"type": "object", "additionalProperties": false, "required": ["ph", "nutrients", "phReason", "nutrientReason"], "properties": {"ph": {"type": "string", "enum": ["none", "lower-pH"]}, "phPumpAddress": {"type": "integer", "const": 1, "description": "Pump 3 address, present only for a pH Down recommendation."}, "nutrients": {"type": "boolean"}, "phReason": {"type": "string", "enum": ["invalid-sensor", "in-range", "threshold-crossed", "low-pH-attention"]}, "nutrientReason": {"type": "string", "enum": ["invalid-sensor", "in-range", "threshold-crossed", "EC-units-unconfirmed"]}}},
       "DoseJournal": {
         "type": "object",
         "additionalProperties": false,

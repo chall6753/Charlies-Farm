@@ -97,8 +97,8 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 var scenarios = []Scenario{
-	{"dosing_low", "Low pH and EC", "Fresh pH 5.3 and synthetic EC 1050 show both recommendations."},
-	{"dosing_high_ph", "High pH", "Fresh pH 6.5 shows the lower-pH recommendation."},
+	{"dosing_low", "Low pH and EC", "Fresh pH 5.3 calls for attention. Synthetic EC 1050 recommends nutrients."},
+	{"dosing_high_ph", "High pH", "Fresh pH 6.5 recommends pH Down on pump 3."},
 	{"dosing_unknown_units", "Low EC, units unconfirmed", "Nutrient advice is withheld even though the simulated EC number is low."},
 
 	{"climate_missing_water", "Missing water temperature", "Heat demand clears. Fresh hot air still requests the fan."},

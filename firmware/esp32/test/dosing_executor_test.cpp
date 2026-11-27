@@ -53,7 +53,7 @@ public:
         assert(store_.load(durable) && !durable.history.empty());
         const auto &reservation = durable.history.back().reserved.ml;
         assert(reservation[nutrientA] == 1 && reservation[nutrientB] == 1);
-        assert(reservation[unassignedPH] == 0);
+        assert(reservation[phDownPump] == 0);
         auto &selected = pump(address);
         starts.push_back({address, ml, now});
         // A pump can start even when the caller never receives its reply.

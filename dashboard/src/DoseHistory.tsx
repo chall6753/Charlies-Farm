@@ -18,7 +18,7 @@ export default function DoseHistory({state, disabled, run}: Props) {
       <p className="subtitle">Simulated volumes · Each reservation is 1 mL per pump</p></div></div>
     <p>Choose a dosing scenario in the Simulation lab. The pair starts together, with 1 mL reserved for each pump. Confirm each simulated delivery to start the five-minute mixing interval.</p>
     <div className="outlet-grid">{pumps.map(p => <article className="outlet-card" key={p.address} aria-label={p.name + ' allowance'}>
-      <h3>{p.name}</h3>{p.address === 1 ? <p>pH dosing direction unassigned</p> :
+      <h3>{p.name}</h3>{p.address === 1 ? <p>pH dosing disabled</p> :
         <><strong>{p.limitMl - p.reservedMl} mL remaining</strong><p>{p.reservedMl} mL reserved of {p.limitMl} mL example limit</p></>}</article>)}</div>
     <p><strong>{phase === 'review' ? 'Review required' : phase === 'dispensing' ? 'Simulated delivery in progress' : phase === 'idle' ? 'Ready for a recommendation' :
       mixSecondsRemaining ? 'Mixing · ' + mixSecondsRemaining + ' seconds remaining' : 'Mixing interval complete'}</strong></p>

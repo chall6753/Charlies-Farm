@@ -73,7 +73,8 @@ static void independentCadences() {
                 TelemetryJob job{};
                 if (encodeTelemetry(job, readings, {}, {}, now)) ++published;
                 const auto preview = evaluateDosing(readings, now, DosingPolicy{});
-                assert(preview.ph == (completed % 2 == 0 ? PhSuggestion::Raise : PhSuggestion::None));
+                assert(preview.ph == PhSuggestion::None && preview.phPumpAddress == 0);
+                assert(preview.phReason == (completed % 2 == 0 ? DecisionReason::LowPhAttention : DecisionReason::InvalidSensor));
                 assert(!preview.nutrients && !dosingEnabled);
             }
             sensors.complete(action, now);

@@ -65,7 +65,7 @@ public:
         for (size_t i = 0; i < count; ++i) {
             const auto &event = journal.history[i];
             if (event.reserved.ml[nutrientA] != 1 || event.reserved.ml[nutrientB] != 1 ||
-                event.reserved.ml[unassignedPH] != 0 || (event.confirmedMask & ~nutrientPairMask)) return false;
+                event.reserved.ml[phDownPump] != 0 || (event.confirmedMask & ~nutrientPairMask)) return false;
             const auto flags = static_cast<uint8_t>(event.confirmedMask |
                 (event.reviewRequired ? needsReview : 0) | (event.reviewed ? reviewed : 0));
             if (!validFlags(flags, i + 1 == count)) return false;
