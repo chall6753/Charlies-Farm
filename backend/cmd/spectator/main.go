@@ -1,4 +1,4 @@
-// Command spectator serves the standalone, read-only simulation preview.
+// Command spectator serves the standalone, read-only spectator dashboard.
 package main
 
 import (
@@ -22,7 +22,7 @@ var publicFiles = map[string]struct{ file, contentType string }{
 	"/spectator.js":  {"site/spectator.js", "text/javascript; charset=utf-8"},
 }
 
-func spectatorHandler(now func() time.Time) http.Handler {
+func spectatorHandler(now func() time.Time, live *liveTelemetry) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -42,7 +42,11 @@ func spectatorHandler(now func() time.Time) http.Handler {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
 			if r.Method == http.MethodGet {
-				_ = json.NewEncoder(w).Encode(simulatedSnapshot(now()))
+				if live == nil {
+					_ = json.NewEncoder(w).Encode(simulatedSnapshot(now()))
+				} else {
+					_ = json.NewEncoder(w).Encode(live.snapshot(r.Context()))
+				}
 			}
 			return
 		}
@@ -61,18 +65,28 @@ func spectatorHandler(now func() time.Time) http.Handler {
 
 func main() {
 	port := flag.Int("port", 8082, "Local spectator preview port")
+	telemetryPort := flag.Int("telemetry-port", 0, "Loopback port of the dashboard telemetry API (0 uses simulation)")
 	flag.Parse()
 	if *port < 1024 || *port > 65535 {
 		log.Fatal("port must be between 1024 and 65535")
 	}
+	var live *liveTelemetry
+	mode := "simulated readings"
+	if *telemetryPort != 0 {
+		if *telemetryPort < 1024 || *telemetryPort > 65535 || *telemetryPort == *port {
+			log.Fatal("telemetry port must be between 1024 and 65535 and differ from the spectator port")
+		}
+		live = newLiveTelemetry(*telemetryPort)
+		mode = "live ESP32 readings"
+	}
 	server := &http.Server{
 		Addr:              fmt.Sprintf("127.0.0.1:%d", *port),
-		Handler:           spectatorHandler(time.Now),
+		Handler:           spectatorHandler(time.Now, live),
 		ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      5 * time.Second,
 		IdleTimeout:       30 * time.Second,
 	}
-	log.Printf("Spectator preview (simulated readings) at http://%s/", server.Addr)
+	log.Printf("Spectator preview (%s) at http://%s/", mode, server.Addr)
 	log.Fatal(server.ListenAndServe())
 }

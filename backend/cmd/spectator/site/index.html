@@ -22,7 +22,7 @@
         <p>Air and reservoir readings from the hydroponics system.</p>
       </div>
       <div class="status" role="status">
-        <strong>Simulated data</strong>
+        <strong id="data-mode">Spectator readings</strong>
         <span id="updated">Loading readings…</span>
       </div>
     </section>
@@ -30,7 +30,7 @@
       <h2 id="readings-title" class="section-title">Latest readings</h2>
       <dl class="readings" id="readings"></dl>
     </section>
-    <section class="trend" aria-labelledby="trend-title">
+    <section class="trend" id="trend" aria-labelledby="trend-title" hidden>
       <div class="trend-heading">
         <div>
           <h2 id="trend-title">24-hour trends</h2>

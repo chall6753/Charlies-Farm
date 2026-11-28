@@ -132,13 +132,23 @@ Start with the [code reading guide](documentation/CODE-GUIDE.txt) and follow
 go -C backend run ./cmd/spectator
 ```
 
-Open [the spectator dashboard](http://127.0.0.1:8082/) for the five
-simulated grow-room readings and 24-hour trends. The separate loopback
-server serves the page, its embedded assets, and `GET /api/spectator`.
-The public snapshot contains the simulation label, sample timestamps, air
-temperature, humidity, water temperature, reservoir pH, and EC. The
-operator dashboard and Tapo feed are served by their separate local
-processes. No images are included in the spectator preview.
+Open [the spectator dashboard](http://127.0.0.1:8082/) for simulated
+grow-room readings and 24-hour trends. To show real ESP32 reports, start the
+private dashboard with telemetry enabled, then give the spectator command
+the private dashboard's loopback port. This example uses port 8083.
+
+```powershell
+go -C backend run ./cmd/spectator -telemetry-port 8083
+```
+
+The spectator server binds to loopback and serves the page, its embedded
+assets, and `GET /api/spectator`. In live mode it reads the private receiver's
+latest ESP32 report over loopback and publishes only its status, receipt time,
+and five readings. EC is displayed in circuit units. Missing values are shown
+as unavailable, and values are cleared when a report reaches the receiver's
+20-second stale threshold. The live preview shows the latest report only.
+Operator actions, camera images, and the live Tapo feed stay on their own
+local services.
 
 ## Grow Camera
 

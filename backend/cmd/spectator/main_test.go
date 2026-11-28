@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -26,7 +27,7 @@ func requireFields(t *testing.T, object map[string]any, expected ...string) {
 func TestSpectatorSnapshotPublicFields(t *testing.T) {
 	now := time.Date(2026, 11, 27, 16, 24, 12, 0, time.UTC)
 	w := httptest.NewRecorder()
-	spectatorHandler(func() time.Time { return now }).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/spectator", nil))
+	spectatorHandler(func() time.Time { return now }, nil).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/spectator", nil))
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("unexpected API response: %d", w.Code)
 	}
@@ -75,7 +76,9 @@ func TestSpectatorSnapshotPublicFields(t *testing.T) {
 }
 
 func TestSpectatorRouteBoundary(t *testing.T) {
-	handler := spectatorHandler(time.Now)
+	// A live spectator still exposes the same public routes. A nil upstream
+	// response is sufficient here because the live data contract is tested below.
+	handler := spectatorHandler(time.Now, newLiveTelemetry(1))
 	for _, path := range []string{
 		"/api/v1/state", "/api/v1/commands", "/api/v1/scenario", "/api/v1/reset",
 		"/api/v1/telemetry", "/api/v1/health", "/api/v1/openapi.json", "/api/camera", "/api/camera/2026-11-26.jpg",
@@ -101,5 +104,70 @@ func TestSpectatorRouteBoundary(t *testing.T) {
 				t.Errorf("%s %s returned %d (%d body bytes), want %d", method, path, w.Code, w.Body.Len(), want)
 			}
 		}
+	}
+}
+
+func TestLiveSpectatorProjection(t *testing.T) {
+	const timestamp = "2026-11-28T18:05:42Z"
+	const current = `{"status":"current","receivedAt":"` + timestamp + `","report":{"source":"esp32","readings":{"air":15.8,"water":14.7,"humidity":32.7,"ph":null,"ec":549.2,"private":123},"deviceId":"private"},"cameraUrl":"private"}`
+	for _, test := range []struct {
+		name, body, wantStatus string
+		upstreamStatus         int
+		wantTimestamp          bool
+	}{
+		{"current", current, "current", http.StatusOK, true},
+		{"waiting", `{"status":"waiting","report":null}`, "waiting", http.StatusOK, false},
+		{"stale", `{"status":"stale","receivedAt":"` + timestamp + `","report":{"source":"esp32","readings":{"ph":7.6}}}`, "stale", http.StatusOK, true},
+		{"fixture", `{"status":"current","receivedAt":"` + timestamp + `","report":{"source":"fixture","readings":{"ph":7.6}}}`, "unavailable", http.StatusOK, false},
+		{"missing field", `{"status":"current","receivedAt":"` + timestamp + `","report":{"source":"esp32","readings":{"air":1,"water":2,"humidity":3,"ph":4}}}`, "unavailable", http.StatusOK, false},
+		{"invalid payload", `{"status":`, "unavailable", http.StatusOK, false},
+		{"receiver error", current, "unavailable", http.StatusBadGateway, false},
+		{"redirect", current, "unavailable", http.StatusFound, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.RequestURI() != "/api/v1/telemetry" || r.Header.Get("Authorization") != "" {
+					t.Errorf("unexpected upstream request: %s %s", r.Method, r.URL.RequestURI())
+				}
+				w.Header().Set("Location", "/private")
+				w.WriteHeader(test.upstreamStatus)
+				_, _ = w.Write([]byte(test.body))
+			}))
+			defer upstream.Close()
+			port := upstream.Listener.Addr().(*net.TCPAddr).Port
+			handler := spectatorHandler(time.Now, newLiveTelemetry(port))
+			req := httptest.NewRequest(http.MethodGet, "/api/spectator?path=/admin", nil)
+			req.Header.Set("Authorization", "Bearer public-request-header")
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("unexpected public response: %d", w.Code)
+			}
+			var snapshot map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &snapshot); err != nil {
+				t.Fatal(err)
+			}
+			requireFields(t, snapshot, "mode", "status", "updatedAt", "readings")
+			if snapshot["mode"] != "live" || snapshot["status"] != test.wantStatus {
+				t.Fatalf("unexpected public status: %v", snapshot)
+			}
+			var wantTimestamp any
+			if test.wantTimestamp {
+				wantTimestamp = timestamp
+			}
+			if snapshot["updatedAt"] != wantTimestamp {
+				t.Errorf("timestamp = %v, want %v", snapshot["updatedAt"], wantTimestamp)
+			}
+			if test.wantStatus != "current" {
+				if snapshot["readings"] != nil {
+					t.Errorf("expected readings to be withheld: %v", snapshot)
+				}
+				return
+			}
+			want := map[string]any{"airTemperatureC": 15.8, "waterTemperatureC": 14.7, "relativeHumidityPct": 32.7, "ph": nil, "ecCircuitUnits": 549.2}
+			if !reflect.DeepEqual(snapshot["readings"], want) {
+				t.Errorf("public readings = %v, want %v", snapshot["readings"], want)
+			}
+		})
 	}
 }

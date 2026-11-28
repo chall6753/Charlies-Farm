@@ -6,7 +6,9 @@ const metrics = [
   { key: 'ecMicrosiemensCm', label: 'Conductivity (EC)', short: 'EC', unit: 'µS/cm', digits: 0 },
 ]
 const readings = document.querySelector('#readings')
+const dataMode = document.querySelector('#data-mode')
 const statusText = document.querySelector('#updated')
+const trend = document.querySelector('#trend')
 const summary = document.querySelector('#trend-summary')
 const series = document.querySelector('#series')
 const canvas = document.querySelector('#plot')
@@ -32,7 +34,7 @@ for (const metric of metrics) {
   description.append(value, unit)
   card.append(title, description)
   readings.append(card)
-  cards.set(metric.key, value)
+  cards.set(metric.key, { value, unit })
 
   const button = document.createElement('button')
   button.type = 'button'
@@ -52,7 +54,7 @@ const display = (value, metric) => value.toLocaleString(undefined, {
 })
 
 function drawTrend() {
-  if (!snapshot) return
+  if (snapshot?.mode !== 'simulation') return
   const values = snapshot.history.map(sample => sample.readings[selected.key])
   const min = Math.min(...values)
   const max = Math.max(...values)
@@ -115,6 +117,16 @@ function drawTrend() {
   ctx.stroke()
 }
 
+function renderReadings(sample, live) {
+  for (const metric of metrics) {
+    const ec = live && metric.key === 'ecMicrosiemensCm'
+    const reading = sample?.[ec ? 'ecCircuitUnits' : metric.key]
+    const { value, unit } = cards.get(metric.key)
+    value.textContent = Number.isFinite(reading) ? display(reading, ec ? { digits: 1 } : metric) : 'Unavailable'
+    unit.textContent = Number.isFinite(reading) ? (ec ? 'circuit units' : metric.unit) : ''
+  }
+}
+
 async function refresh() {
   if (refreshing) return
   refreshing = true
@@ -124,16 +136,37 @@ async function refresh() {
     const next = await response.json()
     const validReadings = sample => metrics.every(metric => Number.isFinite(sample?.[metric.key]))
     const validTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value))
+    if (next.mode === 'live') {
+      const messages = {
+        waiting: 'Waiting for the first ESP32 report',
+        stale: 'ESP32 report is stale',
+        unavailable: 'ESP32 readings temporarily unavailable',
+      }
+      if ((next.status === 'current' || next.status === 'stale') && !validTime(next.updatedAt)) {
+        throw new Error('Unexpected report timestamp')
+      }
+      snapshot = next
+      trend.hidden = true
+      dataMode.textContent = 'ESP32 readings'
+      renderReadings(next.status === 'current' ? next.readings : null, true)
+      statusText.textContent = next.status === 'current'
+        ? 'Report received ' + formatUpdated.format(new Date(next.updatedAt))
+        : (messages[next.status] ?? messages.unavailable)
+      return
+    }
     if (next.mode !== 'simulation' || !validTime(next.updatedAt) || !validReadings(next.readings) ||
         next.history?.length !== 25 || !next.history.every(sample => validTime(sample?.at) && validReadings(sample.readings))) {
       throw new Error('Unexpected snapshot')
     }
     snapshot = next
-    for (const metric of metrics) cards.get(metric.key).textContent = display(next.readings[metric.key], metric)
+    trend.hidden = false
+    dataMode.textContent = 'Simulated data'
+    renderReadings(next.readings, false)
     statusText.textContent = 'Sample updated ' + formatUpdated.format(new Date(next.updatedAt))
     drawTrend()
   } catch {
-    statusText.textContent = snapshot
+    if (snapshot?.mode === 'live') renderReadings(null, true)
+    statusText.textContent = snapshot?.mode === 'simulation'
       ? 'Refresh unavailable · last sample ' + formatUpdated.format(new Date(snapshot.updatedAt))
       : 'Readings temporarily unavailable'
   } finally {
@@ -143,4 +176,4 @@ async function refresh() {
 
 new ResizeObserver(drawTrend).observe(canvas)
 void refresh()
-setInterval(refresh, 60000)
+setInterval(refresh, 5000)
