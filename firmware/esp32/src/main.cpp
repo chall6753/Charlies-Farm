@@ -62,15 +62,30 @@ int post(const char *url, const char *body) {
 void networkTask(void *) {
     // Blank credentials must not reconnect using credentials retained by the SDK.
     if (!FARM_WIFI_SSID[0] || !FARM_TELEMETRY_URL[0] || !FARM_TELEMETRY_TOKEN[0]) {
+        Serial.println("Telemetry disabled: missing Wi-Fi or receiver settings");
         vTaskDelete(nullptr);
         return;
     }
     hydro::Periodic reconnect(30000);
+    // Log connection milestones and the stack's disconnect reason without exposing credentials.
+    WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+        if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
+            Serial.println("Telemetry Wi-Fi associated; waiting for an IP address");
+        } else if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+            Serial.println("Telemetry Wi-Fi has an IP address");
+        } else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+            Serial.printf("Telemetry Wi-Fi disconnected (reason=%u)\n",
+                          static_cast<unsigned>(info.wifi_sta_disconnected.reason));
+        }
+    });
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(false); // retries are scheduled, not an unbounded startup wait
     for (;;) {
         const bool connected = WiFi.status() == WL_CONNECTED;
-        if (!connected && reconnect.due(millis())) WiFi.begin(FARM_WIFI_SSID, FARM_WIFI_PASSWORD);
+        if (!connected && reconnect.due(millis())) {
+            Serial.println("Telemetry Wi-Fi connecting");
+            WiFi.begin(FARM_WIFI_SSID, FARM_WIFI_PASSWORD);
+        }
         TelemetryJob job;
         if (xQueueReceive(telemetryQueue, &job, 0) == pdTRUE &&
             WiFi.status() == WL_CONNECTED && hydro::telemetryFresh(millis(), job.oldestSampleAtMs)) {
