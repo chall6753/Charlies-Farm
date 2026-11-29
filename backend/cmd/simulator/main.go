@@ -1,6 +1,6 @@
-// Command simulator serves a loopback dashboard with optional LAN telemetry ingestion.
-// The optional camera archive is read-only. There is no serial port or dosing
-// adapter. Process exit discards simulated state. See documentation/SIMULATOR.txt.
+// Command simulator serves a loopback dashboard with optional LAN telemetry
+// ingestion and bounded Wi-Fi outlet tests. It has no serial or dosing adapter.
+// Process exit discards test and simulator state. See documentation/SIMULATOR.txt.
 package main
 
 import (
@@ -25,8 +25,17 @@ func main() {
 	cameraDirectory := flag.String("camera-archive", "", "Directory containing daily camera JPEGs")
 	cameraLive := flag.Bool("camera-live", false, "Enable the local go2rtc player")
 	telemetryAddr := flag.String("telemetry-listen", "", "Optional device ingestion address (host:port)")
+	wifiOutletTest := flag.Bool("wifi-outlet-test", false, "Enable bounded manual Wi-Fi outlet tests")
 	flag.Parse()
 	var telemetry *httpapi.Telemetry
+	var outlets *httpapi.WiFiOutlets
+	if *wifiOutletTest {
+		key := os.Getenv("FARM_OUTLET_KEY")
+		if *telemetryAddr == "" || len(key) < 32 || key == os.Getenv("FARM_TELEMETRY_TOKEN") {
+			log.Fatal("Wi-Fi outlet test requires a device listener and a separate FARM_OUTLET_KEY of at least 32 characters")
+		}
+		outlets = httpapi.NewWiFiOutlets(key)
+	}
 	var receiver *http.Server
 	var deviceListener net.Listener
 	if *telemetryAddr != "" {
@@ -40,7 +49,15 @@ func main() {
 			log.Fatal(err)
 		}
 		telemetry = &httpapi.Telemetry{}
-		receiver = &http.Server{Handler: telemetry.Receiver(token, time.Now), ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+		sensorReceiver := telemetry.Receiver(token, time.Now)
+		deviceReceiver := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if outlets != nil && r.URL.Path == httpapi.WifiOutletDevice {
+				outlets.Poll(w, r, time.Now())
+				return
+			}
+			sensorReceiver.ServeHTTP(w, r)
+		})
+		receiver = &http.Server{Handler: deviceReceiver, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 		go func() {
 			if err := receiver.Serve(deviceListener); err != nil && err != http.ErrServerClosed {
 				log.Fatal(err)
@@ -56,7 +73,7 @@ func main() {
 	if _, err := os.Stat(filepath.Join(*web, "index.html")); err == nil {
 		static = http.FileServer(http.Dir(*web))
 	}
-	server := &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", *port), Handler: httpapi.Handler{Telemetry: telemetry, Engine: engine, Now: time.Now, Static: static, Camera: camera.Archive{Directory: *cameraDirectory, LiveEnabled: *cameraLive}}, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	server := &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", *port), Handler: httpapi.Handler{Telemetry: telemetry, Outlets: outlets, Engine: engine, Now: time.Now, Static: static, Camera: camera.Archive{Directory: *cameraDirectory, LiveEnabled: *cameraLive}}, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	go func() {
@@ -81,6 +98,9 @@ func main() {
 		_ = server.Shutdown(shutdown)
 	}()
 	log.Printf("SIMULATED CONTROLS • dosing disabled • http://%s", server.Addr)
+	if outlets != nil {
+		log.Print("Separate Wi-Fi outlet test panel enabled on loopback")
+	}
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 ESP32 -> UNO OUTLET COMMAND LINK v1
-LOCAL SOFTWARE / NOT UPLOADED / WIRING NOT COMMISSIONED
+BENCH VERIFIED ON BOTH CONTROLLERS — November 29, 2026
 
 WHAT THIS CHANGE DOES
 Physical outlet numbers cross the link; only the Uno knows relay pins/polarity.
@@ -8,13 +8,14 @@ The shared map is firmware/shared/include/outlet_map.h:
   Outlet 2: D8, mechanical IN1 COM-NC, HIGH ON / LOW OFF.
   Outlet 3: D10, SSR CH1, LOW ON / HIGH OFF.
   Outlet 4: D9, mechanical IN2 COM-NO, LOW ON / HIGH OFF.
-The existing Uno manual relay-test image uses this same map. Its human command
-interface and behavior are otherwise preserved. The new UART receiver is a
-SEPARATE build with its own machine protocol; these images do not run together.
+The Uno now runs the outlet-link receiver build. The older manual relay-test
+image remains a separate build with its own console commands.
 
 This is a bounded commissioning interface, not continuous farm automation.
 Manual runs use one outlet. Host climate tests use virtual outlets 1 and 4.
-Physical appliance assignments are still unset.
+Manual load tests confirmed water heater on outlet 1, grow light on outlet 3,
+and fan on outlet 4. Outlet 2 is reserved empty because its normally closed
+contact can energize the outlet during reset or loss of coil power.
 No PHP role, RTC schedule, sensor reading or dosing preview can authorize ON.
 Dosing remains disabled; no pump executor or chemical command was added.
 
@@ -30,20 +31,23 @@ PHP relay fetch and light/heater GPIO schedule in BOTH controller selections.
 RTC health and telemetry continue. This is not compatible with the original
 Uno raw-input-mirroring sketch: do not deploy one side as an isolated upgrade.
 
-PROPOSED TRANSPORT — NOT A CONFIRMED WIRING DIAGRAM
-  ESP32 UART2: GPIO17 TX, GPIO16 RX; USB Serial remains the human/log console.
-  Uno hardware UART: D0 RX, D1 TX; no human logs on this machine channel.
+BENCH-VERIFIED WIRING
+  ESP32 GPIO17 TX -> MH converter LV3 / HV3 -> Uno D0 RX.
+  Uno D1 TX -> MH converter HV4 / LV4 -> ESP32 GPIO16 RX.
   9600 baud, 8 data bits, no parity, one stop bit; bidirectional plus reference.
-These are proposed code pin assignments. The old D4-D7 control wires are not
-a UART connection. Verify board variant, unused pins, signal reference and a
-compatible logic-voltage interface before making a future wiring change.
-Uno D0/D1 also connect to its USB serial bridge: resolve exclusive UART ownership
-and programming/reset behavior before connecting the ESP32. Do not assume two
-UART transmitters can share the Uno RX line. No hardware was connected here.
+  Converter channels 1 and 2 remain on the sensor I2C bus. LV uses ESP32 3V3,
+  HV uses Uno 5 V, and both boards share logic ground.
+The old D4-D7 control wires were removed. The Uno USB bridge is held in reset
+with a removable jumper on its RESET and GND header pins beside the USB jack.
+With power off, remove D0/D1 wires and the bridge jumper before Uno USB
+programming. Restore them with power off afterward.
 Firmware OFF is not physical isolation: NC outlet 2 can conduct during reset,
 bootloader time or loss of relay coil power. ACK is never contact feedback.
 
-HUMAN COMMANDS — FUTURE ESP32 USB CONSOLE, NOT UNO
+HUMAN COMMANDS — ESP32 USB CONSOLE
+The USB-only ESP32 outlet-link build accepts the commands below. The later
+wifi-outlet-link build accepts USB STOP and STATUS and receives bounded
+pulses from the private Wi-Fi test page. See WIFI-OUTLET-TEST.md.
 USB console: 115200 baud; uppercase commands ending CR, LF or CRLF.
   CONNECT   Generate fresh nonzero random session token; handshake commands
             all OFF. Wait for state=2 (ready) before requesting a run.

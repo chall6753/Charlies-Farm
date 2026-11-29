@@ -3,7 +3,7 @@
  * @brief Cooperative sensor controller with isolated network work; dosing disabled.
  *
  * loop() owns I2C, RTC, samples and the optional outlet UART client. networkTask() alone owns
- * Wi-Fi/HTTP. A fixed-size queue copies data across that boundary; neither task
+ * Wi-Fi/HTTP. Fixed-size queues copy data across that boundary; neither task
  * shares mutable samples or String objects. See documentation/CONTROL-LOOP.txt.
  * Short bounded I2C/driver calls remain synchronous; this is not hard real time.
  */
@@ -26,6 +26,14 @@
 #include "dosing_decisions.h"
 #include "water_sensor_io.h"
 #include "outlet_link_io.h"
+#if FARM_WIFI_OUTLET_TEST
+#include "wifi_outlet_http.h"
+#if __has_include("wifi_outlet_config.h")
+#include "wifi_outlet_config.h"
+#else
+#include "wifi_outlet_config.example.h"
+#endif
+#endif
 
 namespace {
 static_assert(!hydro::dosingEnabled, "Dosing must remain disabled");
@@ -33,6 +41,25 @@ constexpr uint8_t retiredRelayPins[] = {12, 14, 26, 27};
 using hydro::TelemetryJob;
 // Capacity one: producers overwrite old pending work, never wait or grow a backlog.
 QueueHandle_t telemetryQueue = nullptr;
+#if FARM_WIFI_OUTLET_TEST
+QueueHandle_t outletGrants = nullptr, outletReports = nullptr;
+hydro::WifiOutletRun wifiOutletRun;
+
+void serviceWifiOutlets() {
+    if (!outletReports) return;
+    hydro::WifiOutletGrant grant{};
+    const bool received = xQueueReceive(outletGrants, &grant, 0) == pdTRUE;
+    if (outlet_io::manualStop) {
+        outlet_io::manualStop = false;
+        wifiOutletRun.cancel(outlet_io::client);
+    } else if (received) {
+        wifiOutletRun.offer(grant, millis(), esp_random(), outlet_io::client);
+    }
+    wifiOutletRun.service(millis(), outlet_io::client);
+    const auto report = wifiOutletRun.status();
+    xQueueOverwrite(outletReports, &report);
+}
+#endif
 hydro::AcquisitionSchedule acquisition;
 hydro::Periodic clockTimer(1000), rtcRetry(30000), airRetry(30000);
 hydro::WaterReadings samples;
@@ -58,7 +85,7 @@ int post(const char *url, const char *body) {
     return code;
 }
 
-/// Telemetry-only worker. Legacy PHP intent cannot authorize outlet commands.
+/// The worker owns HTTP. Only the opt-in test build accepts signed outlet grants.
 void networkTask(void *) {
     // Blank credentials must not reconnect using credentials retained by the SDK.
     if (!FARM_WIFI_SSID[0] || !FARM_TELEMETRY_URL[0] || !FARM_TELEMETRY_TOKEN[0]) {
@@ -67,6 +94,9 @@ void networkTask(void *) {
         return;
     }
     hydro::Periodic reconnect(30000);
+#if FARM_WIFI_OUTLET_TEST
+    hydro::Periodic outletPoll(250);
+#endif
     // Log connection milestones and the stack's disconnect reason without exposing credentials.
     WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
         if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
@@ -86,6 +116,16 @@ void networkTask(void *) {
             Serial.println("Telemetry Wi-Fi connecting");
             WiFi.begin(FARM_WIFI_SSID, FARM_WIFI_PASSWORD);
         }
+#if FARM_WIFI_OUTLET_TEST
+        if (connected && outletReports && outletPoll.due(millis())) {
+            hydro::WifiOutletStatus report{};
+            hydro::WifiOutletGrant grant{};
+            if (xQueuePeek(outletReports, &report, 0) == pdTRUE &&
+                hydro::pollWifiOutlet(FARM_OUTLET_URL, FARM_OUTLET_KEY, report, grant)) {
+                xQueueOverwrite(outletGrants, &grant);
+            }
+        }
+#endif
         TelemetryJob job;
         if (xQueueReceive(telemetryQueue, &job, 0) == pdTRUE &&
             WiFi.status() == WL_CONNECTED && hydro::telemetryFresh(millis(), job.oldestSampleAtMs)) {
@@ -184,6 +224,19 @@ void setup() {
     outlet_io::begin();
     busReady = Wire.begin(21, 22, 100000);
     Wire.setTimeOut(50);
+#if FARM_WIFI_OUTLET_TEST
+    if (FARM_OUTLET_URL[0] && strlen(FARM_OUTLET_KEY) >= 32 &&
+        strcmp(FARM_OUTLET_KEY, FARM_TELEMETRY_TOKEN) != 0) {
+        outletGrants = xQueueCreate(1, sizeof(hydro::WifiOutletGrant));
+        outletReports = xQueueCreate(1, sizeof(hydro::WifiOutletStatus));
+        if (!outletGrants || !outletReports) {
+            if (outletGrants) vQueueDelete(outletGrants);
+            if (outletReports) vQueueDelete(outletReports);
+            outletGrants = outletReports = nullptr;
+        }
+    }
+    if (!outletReports) Serial.println("Wi-Fi outlet tests inactive: settings or buffers unavailable");
+#endif
     telemetryQueue = xQueueCreate(1, sizeof(TelemetryJob));
     if (!telemetryQueue || xTaskCreate(networkTask, "farm-network", 8192, nullptr, 1, nullptr) != pdPASS) {
         if (telemetryQueue) vQueueDelete(telemetryQueue);
@@ -194,6 +247,9 @@ void setup() {
 
 void loop() {
     outlet_io::service();
+#if FARM_WIFI_OUTLET_TEST
+    serviceWifiOutlets();
+#endif
     serviceSensors(millis());
     serviceClock(millis());
     outlet_io::service();

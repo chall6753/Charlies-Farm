@@ -126,6 +126,9 @@ for either installed image. Nothing has been uploaded.
 Start with the [code reading guide](documentation/CODE-GUIDE.txt) and follow
 [commenting conventions](CONTRIBUTING.md) when editing project-owned code.
 
+The private dashboard also has an opt-in
+[manual Wi-Fi outlet test](documentation/WIFI-OUTLET-TEST.md) for the bench.
+
 ## Spectator preview
 
 ```powershell

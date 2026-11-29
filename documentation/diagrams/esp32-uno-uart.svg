@@ -1,22 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 380" role="img" aria-labelledby="title desc">
-<title id="title">Proposed ESP32–Uno UART wiring</title>
-<desc id="desc">GPIO17 TX crosses through a 3.3 to 5 V translator to Uno D0 RX. Uno D1 TX crosses through the reverse translator channel to GPIO16 RX. Both boards share ground. The Uno USB serial bridge shares D0 and D1.</desc>
+<title id="title">Bench-verified ESP32–Uno UART wiring</title>
+<desc id="desc">ESP32 GPIO17 TX reaches Uno D0 RX through LV3 and HV3. Uno D1 TX reaches ESP32 GPIO16 RX through HV4 and LV4. Both boards share ground. A removable jumper holds the Uno USB bridge in reset.</desc>
 <rect width="1000" height="380" fill="#f8faf6"/>
 <g font-family="Arial,sans-serif" font-size="17" fill="#173c32">
-<text x="26" y="37" font-size="23" font-weight="bold">ESP32 ↔ Arduino Uno UART · proposed</text>
+<text x="26" y="37" font-size="23" font-weight="bold">ESP32 ↔ Arduino Uno UART · bench verified</text>
 <text x="26" y="65">9600 baud · 8 data bits · no parity · 1 stop bit</text>
 <rect x="26" y="92" width="210" height="172" rx="10" fill="#e8eef7" stroke="#bdcec4"/>
 <rect x="320" y="92" width="300" height="172" rx="10" fill="#fff" stroke="#bdcec4"/>
 <rect x="704" y="92" width="270" height="172" rx="10" fill="#fff2dc" stroke="#bdcec4"/>
 <text x="43" y="120" font-weight="bold">ESP32 · 3.3 V logic</text>
-<text x="339" y="120" font-weight="bold">Push-pull UART translator</text>
+<text x="339" y="120" font-weight="bold">Shared MH level converter</text>
 <text x="723" y="120" font-weight="bold">Uno · 5 V logic</text>
-<text x="43" y="153">3V3 reference</text><text x="339" y="153">A: 3.3 V</text><text x="601" y="153" text-anchor="end">B: 5 V</text><text x="723" y="153">5 V reference</text>
-<text x="43" y="195">GPIO17 TX</text><text x="470" y="195" text-anchor="middle">3.3 V → 5 V</text><text x="723" y="195">D0 RX</text>
-<text x="43" y="229">GPIO16 RX</text><text x="470" y="229" text-anchor="middle">3.3 V ← 5 V</text><text x="723" y="229">D1 TX</text>
+<text x="43" y="153">3V3 reference</text><text x="339" y="153">LV: 3.3 V</text><text x="601" y="153" text-anchor="end">HV: 5 V</text><text x="723" y="153">5 V reference</text>
+<text x="43" y="195">GPIO17 TX</text><text x="470" y="195" text-anchor="middle">LV3 → HV3</text><text x="723" y="195">D0 RX</text>
+<text x="43" y="229">GPIO16 RX</text><text x="470" y="229" text-anchor="middle">LV4 ← HV4</text><text x="723" y="229">D1 TX</text>
+<text x="470" y="252" text-anchor="middle" font-size="14">Channels 1–2 carry sensor I²C</text>
 <path d="M236 147H320 M620 147H704 M236 189H320 M620 189H704 M236 223H320 M620 223H704" stroke="#376baf" stroke-width="2"/>
 <path d="M131 264V283H839V264 M470 264V283" stroke="#53645c" stroke-width="2" fill="none"/>
 <text x="470" y="307" text-anchor="middle">Common ground · separate board supplies</text>
-<text x="26" y="342" font-weight="bold">Uno USB serial bridge shares D0 and D1.</text>
-<text x="26" y="366">Isolate its TX for link tests. Disconnect both external UART wires before using Uno USB serial.</text>
+<text x="26" y="342" font-weight="bold">Hold the Uno USB bridge in reset with its removable RESET–GND jumper.</text>
+<text x="26" y="366">Power down and remove both UART wires and the jumper before using Uno USB serial.</text>
 </g></svg>

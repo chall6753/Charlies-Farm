@@ -18,3 +18,4 @@ dashboard/.sites-runtime/
 backend/*.exe
 backend/coverage.out
 firmware/esp32/include/telemetry_config.h
+firmware/esp32/include/wifi_outlet_config.h

@@ -31,7 +31,8 @@ export default function DeviceTelemetry() {
   const status = failed ? 'API unavailable' : !view ? 'Connecting' : {
     disabled:'Receiver disabled', waiting:'Waiting for first report', current:'Receiving reports', stale:'Stale report'
   }[view.status]
-  return <main className="device-page"><a href="/">← Simulator</a>
+  return <main className="device-page"><nav aria-label="Device views"><a href="/">← Simulator</a>{' · '}
+    <a href="/?view=wifi-outlets">Wi-Fi outlet test</a></nav>
     <section className="panel" aria-labelledby="device-title">
       <div className="panel-heading"><div><h1 id="device-title">Device telemetry</h1>
         <p>Read-only · Dosing disabled</p></div><strong role="status">{status}</strong></div>

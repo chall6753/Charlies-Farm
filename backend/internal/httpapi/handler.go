@@ -1,5 +1,5 @@
-// Package httpapi exposes simulation-only state and commands over loopback HTTP.
-// API acceptance is deliberately separate from a simulated controller ACK.
+// Package httpapi exposes the simulator and optional manual outlet tests.
+// Both operator surfaces bind to loopback. Acceptance is separate from an ACK.
 package httpapi
 
 import (
@@ -18,6 +18,7 @@ import (
 
 type Handler struct {
 	Telemetry *Telemetry
+	Outlets   *WiFiOutlets
 	Engine    *sim.Engine
 	Now       func() time.Time
 	Static    http.Handler
@@ -93,11 +94,14 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	method := "GET"
 	switch r.URL.Path {
+	case wifiOutletAdmin:
+		h.Outlets.admin(w, r, h.Now())
+		return
 	case "/api/v1/telemetry", "/api/v1/health", "/api/v1/state", "/api/v1/openapi.json":
 	case "/api/v1/commands", "/api/v1/scenario", "/api/v1/reset":
 		method = "POST"
 	default:
-		failure(w, 404, "not_found", "Unknown API route. No hardware or dosing endpoint exists.")
+		failure(w, 404, "not_found", "Unknown API route.")
 		return
 	}
 	if r.Method != method {

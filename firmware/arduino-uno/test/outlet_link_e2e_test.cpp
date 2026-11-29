@@ -9,6 +9,7 @@
 #include "outlet_receiver.h"
 #include "dosing_decisions.h"
 #include "climate_rules.h"
+#include "wifi_outlet_run.h"
 
 uint32_t clockMs = 0, nextSession = 100;
 unsigned uartBegins = 0;
@@ -207,6 +208,47 @@ void climateSimulation() {
     assert(!esp::client.hasAcknowledgement());
 }
 
+void wifiAndUsbDriveTheSamePins() {
+    hydro::WifiOutletRun wifi;
+    for (const uint8_t outlet : {1, 3, 4}) {
+        connect();
+        auto transitionsBefore = uno::transitions;
+        command("TEST " + std::to_string(outlet));
+        expectOutlet(outlet);
+        assert(esp::client.acknowledgedMask() == farm::outletMask(outlet));
+        const auto usbStart = clockMs;
+        for (uint32_t elapsed = 250; elapsed < 3000; elapsed += 250) step(usbStart + elapsed);
+        step(usbStart + 2999);
+        expectOutlet(outlet);
+        step(usbStart + 3000);
+        expectOutlet(0);
+        assert(uno::transitions == transitionsBefore + 2);
+
+        transitionsBefore = uno::transitions;
+        const auto wifiStart = clockMs + 1;
+        const uint64_t id = outlet;
+        const char action = static_cast<char>('0' + outlet);
+        wifi.offer({id, action, wifiStart}, wifiStart, esp_random(), esp::client);
+        step(wifiStart); // handshake traverses the production UART adapters
+        wifi.service(wifiStart, esp::client);
+        step(wifiStart); // run reaches the production Uno GPIO adapter
+        wifi.service(wifiStart, esp::client);
+        assert(wifi.status().state == 'a' && esp::client.acknowledgedMask() == farm::outletMask(outlet));
+        expectOutlet(outlet);
+        for (uint32_t elapsed = 250; elapsed < 3000; elapsed += 250) {
+            const auto at = wifiStart + elapsed;
+            wifi.offer({id, 'k', at}, at, 0, esp::client);
+            step(at);
+        }
+        step(wifiStart + 2999);
+        expectOutlet(outlet);
+        step(wifiStart + 3000);
+        wifi.service(clockMs, esp::client);
+        expectOutlet(0);
+        assert(wifi.status().state == 'd' && uno::transitions == transitionsBefore + 2);
+    }
+}
+
 int main() {
     static_assert(!hydro::dosingEnabled, "Automatic dosing must stay disabled");
     uno::setup();
@@ -224,6 +266,7 @@ int main() {
     disconnectedCable();
     restarts();
     climateSimulation();
+    wifiAndUsbDriveTheSamePins();
     std::cout << "End-to-end PASS: four outlets, lost/late ACK, duplicate RUN, cable loss, "
-                 "Uno and ESP32 restart, explicit recovery and climate mask reduction. Simulated hardware only.\n";
+                 "Uno and ESP32 restart, explicit recovery, climate mask reduction and USB/Wi-Fi GPIO parity.\n";
 }

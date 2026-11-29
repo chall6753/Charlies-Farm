@@ -81,6 +81,7 @@ func TestSpectatorRouteBoundary(t *testing.T) {
 	handler := spectatorHandler(time.Now, newLiveTelemetry(1))
 	for _, path := range []string{
 		"/api/v1/state", "/api/v1/commands", "/api/v1/scenario", "/api/v1/reset",
+		"/api/v1/wifi-outlets", "/api/v1/outlet-link",
 		"/api/v1/telemetry", "/api/v1/health", "/api/v1/openapi.json", "/api/camera", "/api/camera/2026-11-26.jpg",
 		"/stream.html", "/admin", "/.local/grow-camera/daily-photo.clixml", "/site/index.html",
 	} {

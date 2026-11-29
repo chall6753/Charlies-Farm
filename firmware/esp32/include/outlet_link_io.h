@@ -2,8 +2,8 @@
  * @file outlet_link_io.h
  * @brief ESP32 UART/USB-console adapter for the portable outlet client.
  * FARM_LINK_ENABLE defaults to 0. Only the explicit outlet-link build enables
- * GPIO16 RX / GPIO17 TX, a PROPOSED UART allocation, not verified wiring.
- * loop() is the sole owner. No Wi-Fi/RTC/dosing code can request an outlet run.
+ * GPIO16 RX / GPIO17 TX on the bench-verified link.
+ * loop() is the sole owner. The separate Wi-Fi test build keeps USB STOP/STATUS.
  */
 #pragma once
 #include <Arduino.h>
@@ -11,6 +11,9 @@
 #include "outlet_client.h"
 #ifndef FARM_LINK_ENABLE
 #define FARM_LINK_ENABLE 0
+#endif
+#ifndef FARM_WIFI_OUTLET_TEST
+#define FARM_WIFI_OUTLET_TEST 0
 #endif
 namespace outlet_io {
 #if FARM_LINK_ENABLE
@@ -21,16 +24,28 @@ char command[16] = {};
 uint8_t used = 0;
 bool discard = false;
 uint32_t commandAt = 0;
+#if FARM_WIFI_OUTLET_TEST
+bool manualStop = false;
+#endif
 
 /// Human commands are accepted only on USB Serial, never on the machine UART.
 void execute(uint32_t now) {
-    if (strcmp(command, "STOP") == 0) client.stop();
-    else if (strcmp(command, "CONNECT") == 0) {
-        const uint32_t session = esp_random();
-        if (!client.connect(session, now)) Serial.println("Connection token rejected; retry CONNECT");
+    if (strcmp(command, "STOP") == 0) {
+        client.stop();
+#if FARM_WIFI_OUTLET_TEST
+        manualStop = true;
+#endif
     } else if (strcmp(command, "STATUS") == 0) {
         Serial.printf("Link state=%u awaiting_ack=%u ack_valid=%u last_ack_mask=%u; commanded state only\n",
             static_cast<unsigned>(client.state()), client.waiting(), client.hasAcknowledgement(), client.acknowledgedMask());
+#if FARM_WIFI_OUTLET_TEST
+    } else {
+        (void)now;
+        Serial.println("Use the local Wi-Fi test panel; USB accepts STOP and STATUS");
+#else
+    } else if (strcmp(command, "CONNECT") == 0) {
+        const uint32_t session = esp_random();
+        if (!client.connect(session, now)) Serial.println("Connection token rejected; retry CONNECT");
     } else {
         uint8_t outlet = 0;
         uint16_t duration = 0;
@@ -44,12 +59,17 @@ void execute(uint32_t now) {
         } else if (!client.run(outlet, duration, now)) {
             Serial.println("Run rejected: CONNECT/ACK first, idle link required; no run queued");
         }
+#endif
     }
 }
 void begin() {
     peer.begin(9600, SERIAL_8N1, 16, 17);
+#if FARM_WIFI_OUTLET_TEST
+    Serial.println("WI-FI OUTLET TEST enabled: one bounded pulse; USB STOP | STATUS");
+#else
     Serial.println("OUTLET LINK enabled: CONNECT | TEST n | ON n | STOP | STATUS; n=1..4");
     Serial.println("One outlet; TEST=3s, ON<=30s; no automatic replay or physical feedback");
+#endif
     client.stop(); // first frame requests OFF; no automatic handshake/ON after reboot
 }
 /// Bounded serial work; the main loop calls this around synchronous sensor work.

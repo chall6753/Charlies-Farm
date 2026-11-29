@@ -46,3 +46,11 @@ $exe = Join-Path $output 'outlet-link-e2e.exe'
 if ($LASTEXITCODE -ne 0) { throw 'End-to-end outlet link compile failed.' }
 & $exe
 if ($LASTEXITCODE -ne 0) { throw 'End-to-end outlet link test failed.' }
+
+$source = Join-Path $repositoryRoot 'firmware/esp32/test/wifi_outlet_run_test.cpp'
+$exe = Join-Path $output 'wifi-outlet-run.exe'
+& $Compiler -std=c++17 -Wall -Wextra -Werror "-I$shared" "-I$sensors" $source -o $exe
+if ($LASTEXITCODE -ne 0) { throw 'Wi-Fi outlet run test compile failed.' }
+& $exe
+if ($LASTEXITCODE -ne 0) { throw 'Wi-Fi outlet run test failed.' }
+Write-Host 'Wi-Fi outlet run PASS: expiry, Wi-Fi loss, UART loss, cancellation, and no replay.'
