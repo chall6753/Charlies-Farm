@@ -1,0 +1,323 @@
+Firmware build result — November 15, 2026
+
+RESULT: SUCCESS
+Original command: .\build-firmware.ps1
+Environment: nodemcu-32s, release mode
+Full compilation, linking, size check and firmware.bin generation completed.
+No upload target was invoked. No serial port was opened. No hardware was tested.
+
+Memory report:
+  RAM:   47,404 / 327,680 bytes (14.5%)
+  Flash: 953,861 / 1,310,720 bytes (72.8% of application partition)
+
+Resolved build packages:
+  PlatformIO Core 6.1.18, Python 3.12.16
+  Espressif32 platform 6.12.0
+  framework-arduinoespressif32 3.20017.241212+sha.dcc1105b
+  toolchain-xtensa-esp32 8.4.0+2021r2-patch5
+  tool-esptoolpy 2.40900.250804 (esptool 4.9.0)
+  tool-scons 4.40801.0
+
+Application dependencies:
+  EZO I2C Library 1.1.0+sha.5140af6
+    Full commit: 5140af60b780123e6b3c5bf0f444ceb0b6c4d4cd
+  RTClib 2.1.4
+  Adafruit HTU21DF Library 1.1.2
+  Adafruit BusIO 1.17.4
+  Adafruit Unified Sensor 1.1.15
+  Framework-provided HTTPClient, SPI, WiFi and Wire 2.0.0
+
+Changes:
+  Declared missing libraries and pinned platform/application dependencies.
+  Corrected two serial-output literals in src/main.cpp.
+  Added compile-only PowerShell wrapper and build instructions.
+  Installed build tools under ../.tools; no global Python setup was changed.
+
+Installation issue resolved:
+  The uv-created environment initially lacked pip, required by the ESP32
+  image-tool installer. Installed pip, removed only the incomplete local
+  tool-esptoolpy package, and retried successfully. One download mirror
+  failed; PlatformIO recovered using another mirror.
+
+Limits:
+  A successful build verifies compilation and linking, not runtime behavior.
+  Wiring inventory, diagnostic mode, sensor checks and control safeguards
+  remain pending. Existing dosing, relay and network defects are unchanged.
+
+STRUCTURE CLEANUP VERIFICATION — November 15, 2026
+  Current command from repository root: .\scripts\build-firmware.ps1
+  PlatformIO project directory: firmware/
+  Result: SUCCESS; full recompilation and linking in the relocated project.
+  RAM: 47,404 bytes (14.5%); flash: 953,861 bytes (72.8%), unchanged.
+  Outputs: firmware/.pio/build/nodemcu-32s/firmware.elf and firmware.bin.
+  Verified all 12 moved source/configuration files against the prior commit:
+  firmware, platform configuration and legacy web source content unchanged.
+  The restricted compiler launch failed; rerunning with approved execution
+  access completed successfully. No upload or serial access was performed.
+
+DIAGNOSTIC MODE VERIFICATION — November 15, 2026
+  Default build now selects diagnostic, with only diagnostic.cpp included.
+  Diagnostic build: SUCCESS; RAM 21,936 bytes (6.7%), flash 303,309 bytes (23.1%).
+  Original nodemcu-32s build: SUCCESS; RAM/flash unchanged from the baseline.
+  Host C++17 parser tests: PASS (identity matching, malformed/nonfinite input,
+  range boundaries and preservation of output on failure).
+  Diagnostic ELF symbol inspection: no original step1/2/3, pump globals,
+  Ezo_board command API, HTTPClient or WiFiClass symbols present.
+  Original main.cpp is unchanged. No upload, serial access or hardware tests.
+  See DIAGNOSTICS.txt for expected wiring, reports and physical limitations.
+
+SEPARATE ESP32 / UNO PROJECTS — November 16, 2026
+Command: .\scripts\build-firmware.ps1 -Controller all
+All three environments compiled and linked successfully:
+  firmware/esp32, diagnostic: RAM 21,936 / 327,680 bytes;
+    flash 303,309 / 1,310,720 bytes (unchanged).
+  firmware/esp32, nodemcu-32s: RAM 47,404 / 327,680 bytes;
+    flash 953,861 / 1,310,720 bytes (unchanged).
+  firmware/arduino-uno, uno: RAM 196 / 2,048 bytes (9.6%);
+    flash 2,336 / 32,256 bytes (7.2%). firmware.elf and firmware.hex generated.
+
+Uno resolved packages:
+  Atmel AVR platform 5.1.0
+  framework-arduino-avr 5.2.0
+  toolchain-atmelavr 1.70300.191015 (GCC 7.3.0)
+  No third-party libraries. PlatformIO automatically converts the original .ino.
+  Two package downloads retried another mirror after connection aborts;
+  installation and compilation then completed successfully.
+
+Source preservation:
+  All nine tracked ESP32 project files match the previous commit's content
+  after relocation (allowing Git checkout newline conversion).
+  Uno source bytes exactly match upstream commit
+  4ca5c6859da372f6e95a5a05bd3f02d93a6191a5 in arduino-four-relay-control.
+  Full provenance and SHA-256 are in firmware/arduino-uno/README.md.
+  No controller behavior was changed in this integration.
+
+Other checks:
+  Existing C++17 diagnostic parser tests PASS from relocated paths.
+  HTML local file links, fragment targets and unique IDs verified.
+  Updated field guide rendered and visually inspected in a headless browser.
+  No upload target, device enumeration, serial connection or hardware test.
+  No push. The Uno project is original actuator firmware, NOT diagnostics.
+  Installed Uno firmware, external input biasing, signal mapping and relay
+  active polarity remain unverified; ESP32 diagnostics cannot disable the Uno.
+  Diff whitespace check: one inherited trailing-space line in the verbatim Uno sketch; all other changed files pass.
+
+UNO INPUT DIAGNOSTIC MODE — November 16, 2026
+Uno diagnostic: SUCCESS; RAM 220 / 2,048 bytes (10.7%);
+  flash 2,910 / 32,256 bytes (9.0%). firmware.hex and firmware.elf generated.
+Uno original controller: SUCCESS; RAM 196 bytes; flash 2,336 bytes, unchanged.
+ESP32 diagnostic and original environments: SUCCESS; memory usage unchanged.
+Build helper now selects diagnostic for either controller by default; all
+selects four builds. Original Uno requires -Controller uno -Environment uno.
+The initial .ino-only filter excluded PlatformIO's generated .ino.cpp;
+including the exact sketch basename with .ino* fixed the original build.
+Diagnostic compilation includes only src/diagnostic.cpp, excluding the sketch.
+
+Host checks PASS: D4-D11 input-only startup, serial baud/banner state report,
+sample timing, independent change counts, periodic reports and millis rollover.
+Fake GPIO tests do not model electrical behavior. Installed Arduino AVR core
+inspection confirms pinMode(INPUT) disables internal pull-ups.
+Diagnostic ELF inspection: no digitalWrite or analogWrite symbols present.
+Build helper rejects invalid controller/environment combinations before build.
+Original Uno sketch verified unchanged against HEAD.
+HTML local links/anchors and unique IDs checked; field guide visually rendered.
+Git diff whitespace check passed. No upload, device enumeration, serial session,
+hardware test or push.
+
+MANUAL UNO RELAY TEST — November 16, 2026
+Command: .\scripts\build-firmware.ps1 -Controller uno -Environment relay-test
+Result: SUCCESS. RAM 303 / 2,048 bytes (14.8%); flash 3,622 / 32,256 (11.2%).
+Artifacts: firmware/arduino-uno/.pio/build/relay-test/firmware.elf and firmware.hex.
+Uno diagnostic and original environments rebuilt successfully with unchanged
+memory usage. ESP32 source/configuration untouched; its builds were not rerun.
+Manual mode source filter includes only relay_test.cpp. Default remains diagnostic.
+
+Host checks PASS for both active polarities: startup no-drive, inactive latch
+before output enable, single-channel pulses D8-D11, required rearming, STOP,
+busy-command rejection, malformed/oversized lines, polarity locking, arm
+expiration, pulse completion and unsigned millis rollover. Fake hardware only.
+Build helper rejects relay-test for ESP32. Original Uno and input-diagnostic
+source files match HEAD. HTML local links/anchors verified and page visually
+rendered. No upload, serial connection, relay operation or push.
+Relay input polarity and physical outlet mapping remain unverified. Wrong
+polarity may energize multiple relays; software inactive is not measured OFF.
+
+BENCH SESSION UPDATE — November 16, 2026
+Uno USB identified on COM4: VID:PID 2341:0043; AVR signature 0x1e950f.
+relay-test upload SUCCESS: 3,622 flash bytes written and verified by avrdude.
+Startup: UNO MANUAL RELAY TEST - DISARMED; STATUS showed UNCONFIGURED / INPUT.
+Subsequent isolated Uno test, user confirmed USB only and all wiring removed:
+  Uno 5V-to-GND approximately 5 V.
+  D8, D9, D10, D11 each near 0 V, about 5 V during a one-second pulse,
+  then near 0 V. User read the Fluke 115; no automated meter capture.
+Firmware acknowledged pulse completion and STOP. Serial helper was closed.
+Later user reported enclosure checks complete, relay power connected, cover
+closed, and lamp OFF in outlet 1. The next device scan returned no serial ports;
+no ARM/TEST command was sent to the connected enclosure in that attempt.
+Outlet mapping and polarity remain unverified. Testing paused at user request.
+Recommended mains/USB disconnection communicated; physical shutdown unconfirmed.
+See wiring-map.html for diagrams, observations and unresolved measurements.
+No push performed. This record does not certify mains wiring or relay safety.
+
+WIRING RECORD UPDATE — November 19, 2026
+User-confirmed final lamp-test map, superseding earlier partial observations:
+  Outlet 1: D11 -> new active-LOW SSR CH2; LOW ON / HIGH OFF.
+  Outlet 2: D8 -> mechanical IN1 COM-NC; HIGH ON / LOW OFF.
+  Outlet 3: D10 -> new active-LOW SSR CH1; LOW ON / HIGH OFF.
+  Outlet 4: D9 -> mechanical IN2 COM-NO; LOW ON / HIGH OFF.
+Both mechanical channels passed unpowered/energized contact checks and Uno
+pulses. Both new SSR input indicators responded; lamp tests verified outputs.
+The earlier high-trigger SSR is excluded from this installed mapping.
+November 18: manual test pulse increased to 3 seconds, host checks and build
+passed; 3,622 bytes uploaded and verified. This occurred BEFORE the current
+no-upload documentation/firmware task. That duration code is not part of this
+documentation-only commit.
+Guide and SVG maps now distinguish confirmed control paths from partly traced
+power distribution. Appliance assignments, load ratings, protection and startup
+behavior remain pending. No hardware commands or upload for this docs update.
+
+LOCAL PER-OUTLET CONTROL v2 — November 19, 2026 — NOT UPLOADED
+Documentation checkpoint: 556bf05 (documentation and diagrams only).
+Updated only the explicit Uno relay-test implementation; original sketch and
+input diagnostic remain separate. Commands now address outlets 1-4, with
+confirmed mapping 1=D11 LOW-on, 2=D8 HIGH-on, 3=D10 LOW-on, 4=D9 LOW-on.
+Startup preloads all OFF latches before enabling outputs. NC outlet 2 still
+requires coil power to stay OFF; reset/bootloader and physical faults are not
+covered by a firmware guarantee. One outlet at a time, ARM for each ON/TEST.
+TEST=3s; ON=30s maximum. OFF / ALL OFF / STOP need no arming. STATUS reports
+commanded levels, intended states and remaining time, not measured load state.
+Host acceptance checks PASS with g++ -std=c++17 -Wall -Wextra -Werror:
+  independent outlet map; ON/TEST for every outlet; startup latch order;
+  status without writes; exact timing boundaries; OFF and unrelated OFF;
+  STOP/ALL OFF; arm expiry; busy/no renewal; no restoration after reset;
+  corrupt/oversized/partial lines; old-protocol rejection; timer rollover.
+PlatformIO Uno builds PASS (atmelavr 5.1.0, Arduino AVR 5.2.0):
+  relay-test: RAM 278/2048 bytes; flash 4682/32256 bytes.
+  diagnostic: RAM 220/2048 bytes; flash 2910/32256 bytes.
+  uno: RAM 196/2048 bytes; flash 2336/32256 bytes.
+No upload, serial connection, device command, or push in this task.
+Firmware and associated v2 documentation are committed separately from the documentation checkpoint; this revision remains not uploaded.
+
+ESP32 PURE SENSOR / DOSING PREVIEW REFACTOR — November 19, 2026
+Committed locally with explanatory comments and the code guide; no upload, serial access, hardware commands or push.
+New sensor_validation.h and dosing_decisions.h are hardware-independent C++.
+water_sensor_io.h is a restricted three-sensor I2C adapter, tested with fake Wire.
+main.cpp now resets sample snapshots, validates latest read status/format/age/
+range, skips invalid temperature compensation and reports advisory decisions.
+All pump objects and pump commands removed; dosingEnabled=false asserted.
+EC units unconfirmed by default, so nutrient previews remain blocked outside
+simulations. No dose volumes or execution interface exists. Legacy telemetry
+pump flags stay zero; invalid samples skip telemetry instead of reusing values.
+Default diagnostic behavior is unchanged (comments added). Legacy controller GPIO/network/RTC
+behavior and five-minute delay remain; this is not commissioning approval.
+Host tests: scripts/test-esp32-logic.ps1 PASS with C++17 -Wall -Wextra -Werror.
+  Existing diagnostic parser regression checks.
+  Simulated threshold endpoints, invalid/missing/stale readings, failed reads
+  after valid cycles, independent decision branches, invalid policy and rollover.
+  Strict EZO framing/numeric validation, plus sensor-only adapter payloads,
+  forbidden addresses and no response reuse after failed requests.
+ESP32 builds PASS, espressif32@6.12.0 / Arduino 3.20017.241212+sha.dcc1105b:
+  nodemcu-32s: RAM 47,252 / 327,680 bytes; flash 954,305 / 1,310,720 bytes.
+  diagnostic: RAM 21,936 / 327,680 bytes; flash 303,309 / 1,310,720 bytes.
+See SENSOR-LOGIC.txt for assumptions, module boundaries and reproducible tests.
+
+COMMENTING / CODE GUIDE VERIFICATION — November 19, 2026
+Added repository commenting conventions, a cross-file reading guide, and
+purpose/contracts/invariant notes in 28 project-owned source/script files.
+Executable tokens were unchanged by the commenting pass. ESP32 host suites
+and both Uno host suites passed afterward. Frozen source snapshots and
+third-party libraries were not edited. Dosing remains disabled.
+
+ESP32 SCHEDULED CONTROL LOOP — November 19, 2026
+Local checkpoint: control-loop changes, tests and documentation committed together; no push or upload.
+Replaced Sequencer3 / five-minute delay with portable acquisition timing and
+independent RTC/relay and publication schedules. Wi-Fi/HTTP run in a separate
+FreeRTOS task with capacity-one copy queues and best-effort request timeouts.
+Missing RTC/network no longer halt local sampling. Short HTU/I2C calls remain
+synchronous. Default diagnostic source and Uno firmware are unchanged.
+Dosing remains disabled; there are no chemical pump objects or commands.
+
+Host checks PASS: scripts/test-esp32-logic.ps1, C++17 -Wall -Wextra -Werror.
+All four suites passed, including new simulated conversion/timeout boundaries,
+recovery, rollover, network retries, strict remote parsing, expiry and clock
+schedule boundaries. Eleven simulated minutes: 132 completed sensor cycles,
+661 clock ticks, three telemetry opportunities; missing RTC and ten minutes
+without worker polling do not stop portable local schedules. No real sleeps,
+network calls or hardware access. Tests do not emulate FreeRTOS/HTTPClient.
+
+Final PlatformIO builds PASS, espressif32@6.12.0:
+  nodemcu-32s: RAM 22,024 / 327,680; flash 320,037 / 1,310,720 bytes.
+  diagnostic: RAM 21,936 / 327,680; flash 303,309 / 1,310,720 bytes.
+Blank credentials exit the worker before Wi-Fi initialization; optimization
+removes unused networking code from this default binary. The network-linked
+version also built during implementation (RAM 47,316; flash 952,233 bytes),
+before adding that guard. Runtime worker/queue heap costs are not static RAM.
+Verification used no serial port, live endpoint, device command, upload or push.
+See CONTROL-LOOP.txt for architecture, changes in fallback behavior and pending
+hardware timing, endpoint compatibility and ESP32-to-Uno integration checks.
+
+ESP32 -> UNO UART OUTLET LINK — November 19, 2026
+Local checkpoint: serial-link implementation, tests and documentation committed together; no push or upload.
+Confirmed outlet map moved to shared/include/outlet_map.h and reused by both
+Uno actuator images. New portable frame/parser/client/receiver modules use
+session/sequence correlation, CRC, bounded buffers, ACK/heartbeat expiry and
+independent run limits. One outlet, TEST=3s, ON<=30s; no automatic ON retries.
+Real UART adapters have bounded RX work and capacity checks before TX.
+Protocol/core comments and OUTLET-LINK.txt document semantics and limits.
+
+Old ESP32 four-wire writes, PHP relay fetch and RTC light/heater action removed.
+Retired PHP parsing/relay helpers and tests removed; acquisition, telemetry and
+sensor validation coverage remains. Default diagnostics unchanged. nodemcu-32s
+disables UART control; separate outlet-link images opt in. No appliance policy
+or chemical dosing path introduced. Existing manual relay-test behavior passes
+regression after sharing the confirmed pin/polarity map.
+
+PASS: scripts/test-outlet-link.ps1 (four C++17 host executables, -Wall -Wextra -Werror).
+  Portable ESP32 client -> encoded UART frames -> actual Uno loop -> fake GPIO.
+  Independent pin/polarity oracle; startup latch order and all four outlets.
+  Run/lease/ACK boundaries, dropped replies/STOP, CRC, malformed/oversized/partial
+  traffic, duplicates/gaps/stale sessions, resets, backpressure and clock rollover.
+  Existing manual-relay regression; actual ESP32 UART/console adapter with fake
+  ports both enabled and disabled, explicit connect/run, reconnect boundary,
+  invalid console input, priority STOP and congested-transmit cancellation.
+PASS: scripts/test-esp32-logic.ps1 (four host executables).
+  Parser, validation/preview, sensor-only adapter and nonblocking schedule regressions.
+No tests used real hardware, serial ports, network endpoints or sleeping clocks.
+
+PASS: all seven PlatformIO selections through scripts/build-firmware.ps1 -Controller all:
+  ESP32 diagnostic, nodemcu-32s, outlet-link.
+  Uno diagnostic, uno, relay-test, outlet-link.
+Both ESP32 controller selections rebuilt after final recovery/status refinements.
+Final explicit link images:
+  ESP32 outlet-link: RAM 22,208 / 327,680; flash 322,581 / 1,310,720 bytes.
+  Uno outlet-link: RAM 299 / 2,048; flash 4,416 / 32,256 bytes.
+No new library dependency; shared headers build against existing pinned platforms.
+HTML guide/roadmap local links and anchors checked. Historical snapshots unchanged.
+Verification used no push, upload, live controller command or endpoint request.
+UART pins, voltage interface, Uno USB/UART ownership and physical timing remain
+unverified. No software ACK establishes real contact state or NC power-loss safety.
+
+
+GO SIMULATOR + REACT/TYPESCRIPT DASHBOARD — November 19, 2026
+Local checkpoint: simulator, dashboard, API contract and documentation committed together; no push, upload, board access or deployment.
+OpenAPI 3.1 /api/v1 contract, Go explicit-time simulation engine, loopback HTTP
+service, generated TypeScript API types and responsive React dashboard added.
+Dosing is fixed disabled, hardwareConnected=false, physical state unverified.
+Confirmed mixed-polarity outlet map is checked against an independent oracle
+and the shared C++ header. No firmware source or build configuration changed.
+
+PASS: scripts/test-simulator.ps1 -Race -Browser
+  Go tests with race detector and go vet; generated OpenAPI TypeScript types;
+  TypeScript strict checks and Vite production build; five Edge browser tests.
+  Tests cover timings, ACK/lease/STOP loss, limits, missing/stale recovery,
+  reset/no replay, idempotency/cache capacity, concurrent snapshot ownership,
+  API validation, simulated user commands, outage, and mobile/desktop layout.
+  Browser tests run against their own Go server at 127.0.0.1:18080.
+Tested Go 1.26.4, Node 24.14.0, npm 11.9.0, React 19.3.1, TypeScript 5.9.3,
+Vite 8.3.8, Playwright 1.65.1 with installed Microsoft Edge. Windows race checks
+used C:\msys64\ucrt64\bin\gcc.exe. Dependency lockfile supplied with source.
+Desktop and mobile screenshots reviewed; runtime/build artifacts ignored.
+
+Model behavior is not execution of the C++ protocol or validation of electrical
+contacts, mains, sensor calibration or NC startup behavior. Physical integration,
+persistent storage and production authentication remain future work.

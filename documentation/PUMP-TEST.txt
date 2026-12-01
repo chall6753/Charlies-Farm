@@ -1,0 +1,61 @@
+ESP32 PUMP BENCH TEST
+
+Build only:
+  .\scripts\build-firmware.ps1 -Environment pump-test
+
+The default diagnostic image remains sensor-only. The scheduled controller
+has automatic dosing recommendations, with execution disabled. The pump-test
+image accepts USB serial commands at 115200 baud and has no sensor trigger,
+network connection, Uno outlet control, or way to enable automatic dosing.
+
+For a future supervised test, isolate mains and connect only one confirmed
+Atlas EZO-PMP on a verified 3.3 V-compatible I2C bus. Route plain water into
+a catch container. Keep motor power disconnected while setting up. Verify
+the pump model, motor supply, independent motor power cutoff, tubing and
+startup behavior before applying motor power. The pump may have retained
+its own startup behavior independently of the ESP32.
+
+  ARM <decimal I2C address>  Checks PMP identity, startup dose zero and idle.
+  TEST                      Consumes the arm and requests nominal 1 mL.
+  PRIME                     Consumes the arm and requests up to 10 mL of water.
+  Enter on an empty line    Requests stop while running.
+  STOP                      Cancels arming or requests stop during a run.
+
+The arm expires after 15 seconds. The ESP32 requests a stop after 5 seconds
+for TEST or 15 seconds for PRIME and checks idle. An uncertain start or stop locks out new tests until reset.
+The nominal volume is not a measured delivery. A stalled I2C bus, ESP32
+reset, or wiring fault can prevent STOP from reaching the pump. Keep direct
+access to the motor power cutoff. Never assume USB removal stops the motor.
+
+Atlas EZO-PMP protocol:
+https://files.atlas-scientific.com/EZO_PMP_Datasheet.pdf
+
+Interactive priming from the Charlies-Farm directory (PowerShell):
+  & ../.tools/pio-venv/Scripts/python.exe -m serial.tools.miniterm COM5 115200 --echo --eol LF
+
+For nutrient A, type ARM 4 and press Enter. Wait for the arm confirmation,
+then type PRIME and press Enter. Press Enter on an empty line to stop early.
+Wait for the idle/disarmed report before rearming. If the pump keeps moving,
+use the motor power cutoff. Ctrl+] closes the terminal after the pump stops.
+
+Fixed-volume calibration measurement (plain water only):
+  ARM 4, then MEASURE (each on its own line) for nutrient A.
+  Collect the entire nominal 10 mL run in an empty graduated cylinder or
+  tared cup. The ESP32 polls D,? for a running-to-idle transition. Only use
+  the sample if the console prints "MEASURE completed" and you caught the
+  entire dispense. Record the measured amount and units. MEASURE does not
+  write calibration data. Enter or STOP cancels the run. A 60-second timeout
+  requests STOP; discard interrupted, timed-out, or unverified samples.
+
+Corrections for the completed 10 mL runs:
+  Nutrient A: ARM 4, then CAL 7.9 (already saved and water-tested).
+  Nutrient B: ARM 3, then CAL 9.0.
+  Pump 3:     ARM 1, then CAL 7.8.
+  Keep pump logic powered between the measurement and correction. With
+  motor power off, enter the matching ARM and CAL commands on separate lines.
+  The console writes the correction once and reads Cal,? to confirm
+  fixed-volume calibration. That reply
+  reports the calibration mode. Verify actual delivery with a fresh sample.
+  After confirmation, empty the cylinder and power only the selected pump's
+  motor. Arm that address again and enter MEASURE. Record the collected
+  volume after completion.

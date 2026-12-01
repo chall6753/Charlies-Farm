@@ -1,0 +1,9 @@
+title = "Charlie's Farm secret scanning"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public localStorage key used by the water-calibration notebook, not a credential"
+regexTarget = "secret"
+regexes = ['''^charlies-farm\.water-calibration\.v1$''']

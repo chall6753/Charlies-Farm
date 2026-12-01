@@ -1,0 +1,95 @@
+ESP32 SENSOR VALIDATION AND DOSING PREVIEWS
+November 19, 2026 — LOCAL CHANGES ONLY; NO UPLOAD
+
+LAYERS
+  include/sensor_validation.h: portable reading model, strict EZO response
+    decoding, finite/range/status/age checks. No Arduino or I2C dependency.
+  include/dosing_decisions.h: pure evaluateDosing(readings, now, policy).
+    Returns pH direction and nutrient suggestion with explicit reasons.
+    No pump command, dose volume, hardware access or actuation enable setting.
+  include/water_sensor_io.h: I2C adapter restricted to pH=50, EC=60, RTD=102.
+    Only read requests and EC temperature-compensated reads are exposed.
+  src/main.cpp: resets each cycle, collects samples, evaluates, reports.
+    The old dosing commands and four pump objects have been REMOVED.
+
+DOSING REMAINS DISABLED
+hydro::dosingEnabled is false, checked by static_assert in main.cpp and tests.
+There is no executor to translate a suggestion into a pump command. Changing
+thresholds or confirming simulated EC units does not enable dosing. Legacy
+telemetry pump-request fields are constant zero (not measured pump feedback).
+No stop command is sent to pumps either; this cannot stop already-running
+equipment. Existing physical dosing isolation must not be inferred from code.
+
+VALIDATION CONTRACT
+Reading includes value, latest attempt status and monotonic sample timestamp.
+Missing, read-error, malformed, non-finite, out-of-range and stale are distinct
+qualities. Latest failed attempts replace prior successes. Each new cycle
+clears the snapshot, preventing prior values or suggestions from carrying over.
+Status 1 plus a complete null-terminated single numeric field is required for
+EZO success. Pending/failed/no-data/unknown status, missing termination, NaN,
+infinity, overflow/underflow, CSV, units and partial numbers are rejected.
+No failed reading becomes zero. A genuine numeric zero is distinguishable.
+Timestamps must use the same boot and monotonic millisecond clock. Maximum
+age defaults to 10 seconds; exactly that age is valid, older is stale.
+Unsigned subtraction handles one clock wrap; snapshots are not persisted.
+
+PREVIEW POLICY (NOT APPROVED GROWING OR DOSING SETTINGS)
+Legacy comparison thresholds: pH <= 5.5 suggests raise, pH >= 6.3 suggests
+lower; otherwise no pH suggestion. EC < 1200 suggests nutrients A+B only if
+EC units are explicitly confirmed for that threshold and both EC and water
+temperature are valid/fresh. At EC 1200 no nutrient suggestion is made.
+The deployed policy in main.cpp leaves ecUnitsConfirmed=false; its nutrient
+preview is blocked. Only host simulations confirm fictional matching units.
+pH and nutrient branches are independent: an invalid pH sample blocks its
+direction; invalid EC/temperature blocks nutrients. All invalid policy
+configurations block suggestions. Every result is labeled PREVIEW ONLY.
+Sanity ranges retain the diagnostic instrument bounds: pH 0..14, RTD
+-200..850 C, EC 0..1e9 in unconfirmed circuit units. These broad bounds are NOT
+safe crop/chemical operating ranges or proof of calibration. Air telemetry
+uses -40..125 C and 0..100% RH. Operational ranges require future decisions.
+This is a stateless comparison model, not a complete dosing controller:
+no volumes, delivery calibration, mixing interval, cumulative budget, level/
+flow interlocks or hardware feedback have been implemented. Nothing can dose.
+
+CONTROLLER INTEGRATION
+Invalid temperature now skips the EC request instead of silently substituting
+25 C. The controller uses strict response decoding instead of permissive atof
+and cached library readings. Request failures prevent response reuse.
+Valid preview and quality/reason messages are logged on serial. Invalid water
+or air data skips the legacy telemetry POST instead of posting stale/NaN values.
+The missing ampersand before ph_down_pump in the legacy payload is corrected.
+HTU driver CRC checking, verified sensor identity/calibration and EC units
+remain unresolved. Diagnostic mode has its existing identity checks.
+
+BUILD AND RUN WITHOUT HARDWARE
+From the repository root:
+  .\scripts\test-esp32-logic.ps1
+Optional compiler override:
+  .\scripts\test-esp32-logic.ps1 -Compiler C:\msys64\ucrt64\bin\g++.exe
+The runner compiles four C++17 executables with -Wall -Wextra -Werror into
+ignored firmware/esp32/.pio/host-tests/, then executes them locally:
+  diagnostic_parse_test: existing diagnostic parser regression checks.
+  dosing_decisions_test: simulated success/failure/boundaries/staleness,
+    invalid configuration, independent branches, clock wrap, strict frames.
+    Prints illustrative scenarios; every row explicitly says DOSING DISABLED.
+  water_sensor_io_test: fake Wire transport checks only sensor-address payloads,
+    compensation syntax, malformed replies and no reads after failed requests.
+  controller_schedule_test: simulated conversion deadlines, cycle timeout,
+    cycle recovery, freshness, rollover and independent timing.
+No serial port, hardware, Wi-Fi, remote server or upload tool is used by tests.
+
+ESP32 compile-only checks:
+  .\scripts\build-firmware.ps1                         # default diagnostics
+  .\scripts\build-firmware.ps1 -Environment nodemcu-32s # controller with dosing removed
+
+SCOPE LIMITS
+Default diagnostic remains sensor-only and unchanged. The explicit nodemcu-32s
+controller is not the sensor-only diagnostic image: it retains telemetry
+and can optionally include the new UART outlet client in the outlet-link build.
+Legacy GPIO relay writes and PHP/clock outlet policy are retired. The five-minute
+delay and startup/RTC waits have been replaced with independent schedules and
+an isolated network task. See CONTROL-LOOP.txt and OUTLET-LINK.txt for timing,
+build gating, protocol behavior and remaining synchronous calls.
+It is no longer a verbatim original dosing implementation; historical
+source snapshots and Git preserve the old version. Neither ESP32 image has
+been uploaded in this task. Hardware state is untouched; the new Uno UART image is a separate, not-uploaded build.

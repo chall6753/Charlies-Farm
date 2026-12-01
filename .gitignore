@@ -3,3 +3,34 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+firmware/*/.vscode/.browse.c_cpp.db*
+firmware/*/.vscode/c_cpp_properties.json
+firmware/*/.vscode/launch.json
+firmware/*/.vscode/ipch
+
+# Local simulator/dashboard outputs; source, contract and lockfile stay tracked.
+dashboard/node_modules/
+dashboard/dist/
+dashboard/test-results/
+dashboard/playwright-report/
+dashboard/.sites-runtime/
+.local/
+backend/*.exe
+backend/coverage.out
+firmware/esp32/include/telemetry_config.h
+firmware/esp32/include/wifi_outlet_config.h
+firmware/esp32/include/dosing_config.h
+
+# Credentials, deployment state, and machine-local overrides.
+.wrangler/
+.env
+.env.*
+!.env.example
+*.local.jsonc
+*.pem
+*.key
+*.pfx
+*.p12
+*.dpapi
+.venv/
+__pycache__/

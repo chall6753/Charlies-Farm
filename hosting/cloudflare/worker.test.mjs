@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import worker from './worker.mjs'
+
+test('only projected readings and the two approved photos reach spectators', async () => {
+  const entries = new Map()
+  const env = {
+    FARM_PUBLISH_TOKEN: 'fixture-only-secret-with-over-32-characters',
+    ADMIN_URL: 'https://admin.example.com/?view=wifi-outlets',
+    FARM_PUBLIC: {
+      prepare(sql) {
+        return { bind: (key, version, content) => ({
+          first: async column => entries.get(key)?.[column],
+          async run() {
+            assert.match(sql, /INSERT INTO publication/)
+            if (entries.get(key)?.version > version) return { meta: { changes: 0 } }
+            entries.set(key, { version, content: content instanceof ArrayBuffer ? Array.from(new Uint8Array(content)) : content })
+            return { meta: { changes: 1 } }
+          },
+        }) }
+      },
+    },
+  }
+  const request = (path, options) => worker.fetch(new Request('https://farm.example.com' + path, options), env)
+  const put = (path, type, body, other) => request(path, {
+    method: 'PUT', body,
+    headers: { Authorization: 'Bearer ' + env.FARM_PUBLISH_TOKEN, 'Content-Type': type, ...other },
+  })
+  assert.equal((await request('/publish/telemetry', { method: 'PUT' })).status, 401)
+  const readings = {
+    airTemperatureC: 20, relativeHumidityPct: 50, waterTemperatureC: null,
+    ph: 7, ecCircuitUnits: 300, privateProbe: 'secret',
+  }
+  const report = { mode: 'live', status: 'current', updatedAt: new Date().toISOString(), readings, privateID: 'secret' }
+  assert.equal((await put('/publish/telemetry', 'application/json', JSON.stringify({ ...report, mode: 'simulation' }))).status, 400)
+  assert.equal((await put('/publish/telemetry', 'application/json', JSON.stringify(report))).status, 204)
+  const photo = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+  assert.equal((await put('/publish/photo', 'image/jpeg', photo, { 'X-Photo-Date': '2026-02-30' })).status, 400)
+  assert.equal((await put('/publish/photo', 'image/jpeg', photo, { 'X-Photo-Date': '2026-11-29' })).status, 204)
+  assert.equal((await put('/publish/photo', 'image/jpeg', photo, { 'X-Photo-Date': '2026-11-28' })).status, 409)
+  assert.equal((await request('/publish/photo/earlier', {method:'PUT'})).status, 401)
+  assert.equal((await request('/photo/earlier.jpg')).status, 404)
+  assert.equal((await put('/publish/photo/earlier', 'image/jpeg', photo, { 'X-Photo-Date': '2026-11-22' })).status, 204)
+  assert.equal((await request('/photo/earlier.jpg')).headers.get('Content-Type'), 'image/jpeg')
+  assert.equal((await request('/photo/2026-11-22.jpg')).status, 404)
+  assert.equal((await request('/assets/grow-camera/live.mp4')).status, 404)
+  const publicData = await (await request('/api/spectator')).json()
+  assert.equal(publicData.photoDate, '2026-11-29')
+  assert.equal(publicData.earlierPhotoDate, '2026-11-22')
+  assert.equal(publicData.readings.waterTemperatureC, null)
+  assert.equal(publicData.readings.privateProbe, undefined)
+  assert.equal(publicData.privateID, undefined)
+  assert.equal((await request('/photo/latest.jpg')).headers.get('Content-Type'), 'image/jpeg')
+  assert.equal((await request('/api/camera')).status, 404)
+  assert.equal((await request('/api/v1/wifi-outlets')).status, 404)
+  assert.equal((await request('/api/v1/wifi-outlets', { method: 'POST' })).status, 405)
+  assert.equal((await request('/admin')).headers.get('Location'), env.ADMIN_URL)
+  entries.get('telemetry.json').content = JSON.stringify({ ...report, updatedAt: new Date(Date.now() - 100_000).toISOString() })
+  const stale = await (await request('/api/spectator')).json()
+  assert.equal(stale.status, 'stale')
+  assert.equal(stale.readings, null)
+  assert.equal(stale.photoDate, '2026-11-29')
+})

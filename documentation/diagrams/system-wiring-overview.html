@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Charlie’s Farm wiring overview</title><style>:root{--font-size-base:16px;--background:#fff;--foreground:#173c32;--muted-foreground:#52665b;--viz-series-1:#27674f;--viz-series-2:#3066a2;--viz-series-3:#995424}body{max-width:800px;margin:auto;padding:24px;color:var(--foreground);font:16px/1.5 system-ui,sans-serif}h2,h3,p{margin:0}.text-small{font-size:14px}a{color:#24694f}</style><body><a href="../wiring-map.html">Back to wiring guide</a><main><section id="farm-wiring" aria-label="Charlie's Farm low-voltage wiring overview">
+<style>
+#farm-wiring { display:grid; gap:calc(var(--font-size-base) * 1.2); }
+#farm-wiring .lane { display:grid; gap:calc(var(--font-size-base) * .45); }
+#farm-wiring .trace { display:grid; grid-template-columns:minmax(0,1fr) minmax(50px,.85fr) minmax(0,1fr); align-items:center; gap:8px; }
+#farm-wiring .trace > :last-child { text-align:left; }
+#farm-wiring .trace > :first-child { text-align:right; }
+#farm-wiring .wire { display:block; position:relative; border-bottom:2px solid var(--viz-series-1); text-align:center; padding-bottom:3px; overflow-wrap:anywhere; }
+#farm-wiring .proposed { border-bottom-style:dashed; }
+#farm-wiring .return { border-color:var(--viz-series-2); }
+#farm-wiring .ground { border-color:var(--foreground); }
+#farm-wiring .power { border-color:var(--viz-series-3); }
+#farm-wiring .boards { display:grid; grid-template-columns:1fr .85fr 1fr; gap:8px; text-align:center; align-items:end; }
+#farm-wiring .boards strong, #farm-wiring .device strong { display:block; font-weight:500; }
+#farm-wiring .pcb { display:block; width:68px; max-width:100%; height:40px; margin:0 auto 4px; }
+#farm-wiring .silk { fill:var(--background); stroke:var(--muted-foreground); stroke-width:1; }
+#farm-wiring .chip { fill:color-mix(in srgb,var(--foreground) 15%,var(--background)); stroke:var(--muted-foreground); stroke-width:1; }
+#farm-wiring .branch { border-inline-start:2px dashed var(--viz-series-1); margin-inline-start:10px; display:grid; gap:8px; }
+#farm-wiring .device { display:grid; grid-template-columns:24px minmax(0,1fr); column-gap:8px; align-items:center; }
+#farm-wiring .device::before { content:""; border-bottom:2px dashed var(--viz-series-1); }
+#farm-wiring .legend { display:flex; flex-wrap:wrap; gap:8px 18px; }
+#farm-wiring .legend span { display:inline-flex; align-items:center; gap:7px; }
+#farm-wiring .legend i { width:24px; }
+#farm-wiring code { white-space:nowrap; }
+</style>
+<h2>Charlie’s Farm wiring overview</h2>
+<div class="legend text-small">
+  <span><i class="wire" aria-hidden="true"></i> Confirmed relay signal</span>
+  <span><i class="wire proposed" aria-hidden="true"></i> Proposed connection</span>
+</div>
+<section class="lane" aria-label="ESP32 and sensor bus">
+  <h3>ESP32 → sensors and clock</h3>
+  <div class="trace"><strong>ESP32</strong><span></span><strong>3.3 V I²C bus</strong></div>
+  <div class="trace"><code>GPIO21 / P21</code><span class="wire proposed">SDA</span><span>Data</span></div>
+  <div class="trace"><code>GPIO22 / P22</code><span class="wire proposed return">SCL</span><span>Clock</span></div>
+  <div class="trace"><span>Verified 3.3 V supply</span><span class="wire proposed power">3.3 V</span><span>Module power</span></div>
+  <div class="trace"><code>GND</code><span class="wire proposed ground">Ground</span><span>Logic return</span></div>
+  <div class="branch" aria-label="Each module branches off the same proposed I2C bus">
+    <div class="device"><div><strong>HTU21D-F <code>0x40</code></strong><p class="text-small">Air temperature and humidity</p></div></div>
+    <div class="device"><div><strong>EZO-pH <code>0x32</code></strong><p class="text-small">Isolated carrier → pH probe</p></div></div>
+    <div class="device"><div><strong>EZO-EC <code>0x3C</code></strong><p class="text-small">Isolated carrier → conductivity probe</p></div></div>
+    <div class="device"><div><strong>EZO-RTD <code>0x66</code></strong><p class="text-small">RTD water temperature probe</p></div></div>
+    <div class="device"><div><strong>DS3231 <code>0x68</code></strong><p class="text-small">Real-time clock · verify breakout supply</p></div></div>
+  </div>
+  <p class="text-small">Addresses are expected. Original SDA and SCL measured about 5 V with the old pull-ups. The proposed ESP32 bus uses pull-ups to 3.3 V only.</p>
+</section>
+<section class="lane" aria-label="Proposed translated serial connection">
+  <h3>ESP32 ↔ Arduino Uno</h3>
+  <div class="boards">
+    <div>
+      <svg class="pcb" viewBox="0 0 68 40" aria-hidden="true"><rect class="silk" x="6" y="1" width="56" height="38" rx="4"/><rect class="chip" x="26" y="10" width="27" height="20" rx="2"/><rect class="chip" x="2" y="14" width="12" height="12"/><path d="M16 6H55M16 34H55" stroke="currentColor" stroke-dasharray="2 3"/></svg>
+      <strong>ESP32</strong><span class="text-small">3.3 V logic</span>
+    </div>
+    <div><strong>Level shifter</strong><span class="text-small">3.3 V / 5 V</span></div>
+    <div>
+      <svg class="pcb" viewBox="0 0 68 40" aria-hidden="true"><path class="silk" d="M6 1H57L64 8V39H6Z"/><rect class="chip" x="28" y="14" width="28" height="10" rx="2"/><rect class="chip" x="2" y="8" width="14" height="10"/><rect class="chip" x="5" y="25" width="11" height="10"/><path d="M19 6H57M21 34H58" stroke="currentColor" stroke-dasharray="2 3"/></svg>
+      <strong>Arduino Uno</strong><span class="text-small">5 V logic</span>
+    </div>
+  </div>
+  <div class="trace"><code>GPIO17 TX</code><span class="wire proposed">3.3 → 5 V</span><code>D0 RX</code></div>
+  <div class="trace"><code>GPIO16 RX</code><span class="wire proposed return">3.3 ← 5 V</span><code>D1 TX</code></div>
+  <div class="trace"><code>GND</code><span class="wire proposed ground">Common</span><code>GND</code></div>
+  <p class="text-small">Uno D0/D1 also serve USB serial. Resolve USB bridge ownership before connecting the proposed UART. Keep the 3.3 V and 5 V supply rails separate.</p>
+</section>
+<section class="lane" aria-label="Confirmed Uno relay input and outlet mapping">
+  <h3>Arduino Uno → relay boards</h3>
+  <div class="trace"><code>D8</code><span class="wire">IN1</span><span>Mechanical → Outlet 2 · NC</span></div>
+  <div class="trace"><code>D9</code><span class="wire">IN2</span><span>Mechanical → Outlet 4 · NO</span></div>
+  <div class="trace"><code>D10</code><span class="wire">CH1</span><span>Solid-state relay → Outlet 3</span></div>
+  <div class="trace"><code>D11</code><span class="wire">CH2</span><span>Solid-state relay → Outlet 1</span></div>
+  <p class="text-small">Relay control signals only. Appliance assignments await verification.</p>
+</section>
+</section>
+</main></body></html>

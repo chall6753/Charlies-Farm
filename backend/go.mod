@@ -1,0 +1,3 @@
+module charlies-farm/simulator
+
+go 1.26.0

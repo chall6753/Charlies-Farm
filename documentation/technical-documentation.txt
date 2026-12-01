@@ -1,0 +1,223 @@
+CHARLIE’S FARM — TECHNICAL DOCUMENTATION
+Reviewed November 15, 2026
+
+01 / What the system does
+=========================
+Charlie’s Farm combines an ESP32 running the Arduino framework, I²C instruments, four chemical dosing channels, four GPIO outputs, and a PHP/MySQL web application. It measures air temperature, humidity, water temperature, pH and conductivity; requests doses; follows a daily output schedule; and uploads readings.
+
+This guide describes the supplied source, reviewed November 15, 2026. It does not establish what is physically installed or whether the historical server is running. The firmware is a prototype with unresolved control and reporting defects.
+
+RESERVOIR + AIRMeasure
+
+EZO RTD · EZO pH · EZO EC
+HTU21DF air sensor
+
+↔LOCAL CONTROLLERESP32
+
+I²C sensors + dosing
+DS3231 clock + GPIO outputs
+
+↔WI-FI / HTTPPHP + MySQL
+
+Reading history
+Relay request interface
+
+Logical architecture, not a power-wiring schematic. Chemical pumps use I²C commands; relay loads use separate GPIO control signals.
+
+platformio.ini:11–17 [source-reference.html#platformio-ini-L11] · src/main.cpp:1–41 [source-reference.html#src-main-cpp-L1]
+
+
+
+02 / Hardware & wiring evidence
+===============================
+Confirmed in code: NodeMCU-32S build target, EZO-compatible EC/RTD/pH circuits, four EZO pump objects, HTU21DF and DS3231. Pump models, relay board, supply ratings, probes, plumbing and enclosure are not recorded. Comments mention outputs “to arduino,” but no second Arduino program or interface is included.
+
+I²C device / role | Address used (decimal / hex) | Evidence |
+
+pH circuit | 50 / 0x32 | src/main.cpp:15 [source-reference.html#src-main-cpp-L15] |
+
+EC circuit | 60 / 0x3C | src/main.cpp:13 [source-reference.html#src-main-cpp-L13] |
+
+RTD water temperature | 102 / 0x66 | src/main.cpp:14 [source-reference.html#src-main-cpp-L14] |
+
+pH up pump | 1 / 0x01 | src/main.cpp:16 [source-reference.html#src-main-cpp-L16] |
+
+pH down pump | 2 / 0x02 | src/main.cpp:17 [source-reference.html#src-main-cpp-L17] |
+
+Nutrient A pump | 3 / 0x03 | src/main.cpp:18 [source-reference.html#src-main-cpp-L18] |
+
+Nutrient B pump | 4 / 0x04 | src/main.cpp:19 [source-reference.html#src-main-cpp-L19] |
+
+DS3231 clock | Library-selected; not explicitly set | src/main.cpp:21 [source-reference.html#src-main-cpp-L21] |
+
+HTU21DF air sensor | Library-selected; not explicitly set | src/main.cpp:22 [source-reference.html#src-main-cpp-L22] |
+
+The address literals are authoritative for this firmware, including pump-up address 1 despite the comment saying 50. They are not proof that devices have been configured accordingly. Addresses 0x01–0x04 fall within the reserved low I²C range; verify hardware support and consider a coordinated address revision before commissioning.
+
+ESP32 · Wire.begin()Shared SDA + SCL busRTD &nbsp; | &nbsp; pH &nbsp; | &nbsp; EC &nbsp; | &nbsp; HTU21DF &nbsp; | &nbsp; DS3231 &nbsp; | &nbsp; 4 pump controllers
+
+No SDA/SCL pins are explicitly passed. Generic ESP32 defaults are SDA GPIO21 and SCL GPIO22; this is a framework-based inference, not a wiring drawing. Confirm the selected board’s pin definition and installed wiring. Espressif I²C documentation [https://docs.espressif.com/projects/arduino-esp32/en/latest/api/i2c.html].
+
+ESP32 output | Source label | Actual code rule |
+
+GPIO12 | Pump | HIGH when parsed pumpStatus is “1”; otherwise LOW |
+
+GPIO14 | Light | HIGH for RTC hours 07–21 inclusive |
+
+GPIO26 | Fan | HIGH when parsed fanStatus is “1”; otherwise LOW |
+
+GPIO27 | Heater | Same 07:00–22:00 schedule as GPIO14; no temperature control |
+
+src/main.cpp:44–60 [source-reference.html#src-main-cpp-L44] · src/main.cpp:92–141 [source-reference.html#src-main-cpp-L92]. HIGH/LOW describes electrical logic only; relay polarity and actual load activation are unverified. The GPIO27 “heater” comment conflicts with “brights” terminology elsewhere.
+
+Wiring boundary: this repository provides no circuit schematic, relay contact mapping, isolation details, pull-up values, power distribution or fuse specifications. Verify logic voltage compatibility, bus pull-ups, grounding/isolation and driver requirements against the actual hardware. GPIO lines are control signals, not motor or mains power connections. Do not treat this diagram as an executable mains-wiring plan.
+
+
+
+03 / One control cycle
+======================
+1Fetch & measure
+
+POST “id” to GetData.php. Extract four fixed character positions. Read RTC, update GPIOs, request RTD/pH, read air sensor.
+
+2Correct pH
+
+Receive RTD/pH. Request temperature-compensated EC. On successful pH read, request up/down dose or stop each pH pump.
+
+3Feed & report
+
+Receive EC; request A+B doses if EC < 1200. Read air sensor again, POST telemetry if connected, then block for 300 seconds.
+
+Sequencer parameters are 815 ms, 815 ms and 2000 ms. The library implementation is not included, so exact cadence is not established. The explicit delay(300000) dominates every cycle; HTTP requests add latency. Relay changes, schedule transitions and fresh sensor decisions therefore wait roughly five minutes or longer between passes, not milliseconds. src/main.cpp:39–41 [source-reference.html#src-main-cpp-L39] · src/main.cpp:67–252 [source-reference.html#src-main-cpp-L67]
+
+Decision | Condition | Command / result |
+
+pH up | Successful pH read ≤ 5.5 | PMP_UP d,1; otherwise x |
+
+pH down | Successful pH read ≥ 6.3 | PMP_DOWN d,1; otherwise x |
+
+pH between thresholds | 5.5 < pH < 6.3, successful read | Both pH pumps receive x |
+
+Nutrients | EC < 1200, with no EC success guard | PMP_A d,1 and PMP_B d,1 |
+
+EC at / above threshold | EC ≥ 1200 | Flags set to 0; no explicit stop command to A/B |
+
+Water temperature unavailable | RTD error or reading ≤ −1000 | EC compensated at 25°C; water_temp retains previous value |
+
+d,1 requests a 1 mL volume on a compatible EZO-PMP protocol, despite comments saying 0.5 mL. Actual delivery depends on correct hardware, calibration and successful command execution; no pump acknowledgment is checked. Atlas EZO-PMP manual, volume dispensing [https://files.atlas-scientific.com/EZO_PMP_Datasheet.pdf]. src/main.cpp:155–203 [source-reference.html#src-main-cpp-L155]
+
+EC unit/output mode and calibration are not configured in the repository. Treat 1200 as the raw comparison threshold until the circuit’s output is confirmed. pH has no temperature-compensation call. There is no reservoir-volume model, daily dose cap, level/flow interlock, or measured pump feedback.
+
+
+
+05 / Dashboard, database & data contracts
+=========================================
+The root dashboard selects the latest 100 sensor rows in descending ID order and refreshes every 300 seconds. The relay page submits GET requests that update database rows. It does not read back relay states, acknowledge physical switching, or control the ESP32 immediately. index.php:4–17 [source-reference.html#index-php-L4] · src/relay_toggle.php:63–108 [source-reference.html#src-relay_toggle-php-L63]
+
+Component | Role / expected input |
+
+src/database.php | Reads CLEARDB_DATABASE_URL; parses host, user, password and database path; opens mysqli connection |
+
+src/post-esp-data.php | POST form fields: temp_air, humidity, temp_water, pH, ec, ph_up_pump, ph_down_pump, pmp_a, pmp_b |
+
+src/GetData.php | Nonempty POST triggers SELECT * FROM relays; concatenates id:…status:… without separators or ORDER BY |
+
+src/Update_Relay_DB.php | GET id and status interpolate directly into an UPDATE query |
+
+sensor_data table | Expected columns: id, date and all nine telemetry fields above |
+
+relays table | Expected columns: id, status. UI assigns 1=pump, 2=lights, 3=brights, 4=fan |
+
+Schema is inferred from queries. No SQL migration, database dump, column types, defaults or seed data is supplied. A restoration needs an explicit schema design, including ID generation and timestamp defaults; the telemetry INSERT supplies neither id nor date. src/database.php:3–12 [source-reference.html#src-database-php-L3] · src/post-esp-data.php:15–30 [source-reference.html#src-post-esp-data-php-L15] · src/GetData.php:4–15 [source-reference.html#src-GetData-php-L4]
+
+Relay parsing mismatch: for four one-digit IDs and statuses, each response chunk is 12 characters (for example id:1status:1). Offsets 11, 23, 35 and 47 read successive rows, not named IDs. Firmware calls the third position “fanStatus,” whereas the UI’s fan is ID4. With rows ordered 1–4, the Brights button drives GPIO26 and Fan is ignored. The query has no ORDER BY, so even that ordering is not guaranteed. GPIO14 and GPIO27 follow the clock regardless of the web light/brights values. src/main.cpp:92–141 [source-reference.html#src-main-cpp-L92] · src/relay_toggle.php:79–93 [source-reference.html#src-relay_toggle-php-L79]
+
+The “pump” web control affects GPIO12 only. It does not disable the four chemical dosing channels. Telemetry pump flags mean requested actions, not verified dispensing or current motor state.
+
+
+
+06 / Configuration & restoration
+================================
+This is a restoration checklist, not a claim that the unmodified checkout is ready to run.
+
+Inventory the physical build. Confirm board, relay/load labels, active polarity, sensor and pump models, supplies, and actual addresses. Start with loads and chemical delivery disconnected.
+
+Complete firmware dependencies. Open Charlies-Farm as the PlatformIO project. The environment is nodemcu-32s, platform espressif32, framework arduino. Only adafruit/RTClib@^2.0.2 is declared. EZO I²C (including sequencer3 and Ezo_i2c_util) and Adafruit_HTU21DF are also required by includes but are not declared or vendored. Resolve compatible versions and record them before claiming a reproducible build. platformio.ini:11–17 [source-reference.html#platformio-ini-L11] · src/main.cpp:1–11 [source-reference.html#src-main-cpp-L1]
+
+Set firmware configuration. Fill ssid/password at lines 27–28; replace both historical Heroku URLs at lines 30–31 with verified endpoints. Adjust COM10 to the board’s actual upload port; serial monitor is 115200 baud. Review addresses, pH thresholds, EC threshold, dose volume, GPIO mapping and delay in source. There is no settings screen or persistent configuration layer.
+
+Restore PHP/MySQL. Provision PHP with mysqli and a MySQL-compatible database. Supply CLEARDB_DATABASE_URL in the format mysql://USER:PASSWORD@HOST/DATABASE. Create the reviewed schema and relay rows; no provisioning script is supplied. Update the absolute dashboard navigation links as well as firmware URLs. The repository includes an empty package.json, not a working JavaScript build setup.
+
+Resolve the defects below before live use. In particular, replace positional relay parsing, repair telemetry encoding, validate sensor readings, and define failure states. Secure server write endpoints before connecting them to actuators.
+
+Commission sensors and clock separately. Confirm I²C communication and device configuration, calibrate pH/EC/pumps using the exact installed hardware procedures, and set/check the DS3231 time. Firmware does not set RTC time, check lost power or establish a timezone. Review the pump address range before relying on it.
+
+Build, then upload deliberately. In a configured PlatformIO terminal, use pio run -e nodemcu-32s; after successful compilation and a disconnected-load review, upload with pio run -e nodemcu-32s -t upload. Monitor with pio device monitor -b 115200. These commands are guidance; no build or upload was performed for this documentation.
+
+Bench-test with water and inactive loads. Verify each sensor, address, output polarity, 07:00/22:00 transitions, threshold boundaries, pump volumes and all failure cases. Confirm the database receives separate numeric fields and the UI reflects the intended physical output before reconnecting chemical delivery.
+
+
+
+07 / Operation & troubleshooting
+================================
+Observation | What the source indicates / check |
+
+Serial prints Connecting repeatedly | setup waits forever for Wi-Fi before pinMode calls. Check credentials and connection; the program has not reached normal control. |
+
+Couldn’t find RTC | step1 loops forever after rtc.begin failure. Outputs may retain prior levels; repair clock communication before restarting. |
+
+Web button appears ineffective | Wait for a new control pass, then check positional parsing and GPIO mapping. Lights are clock-controlled; UI does not show actual state. |
+
+pH-down missing in database | The upload string lacks & before ph_down_pump. It merges this text into ph_up_pump. |
+
+Water temperature stuck or zero | Failed RTD readings leave the previous global value (initially zero); EC falls back to 25°C compensation. |
+
+Nutrient request with questionable EC | EC error state is not checked before comparison. There is no freshness or plausibility validation. |
+
+HTTP “success” but no database row | Firmware accepts any positive HTTP code; PHP prints Insertion Success regardless of query result. Check status, server logs and actual rows. |
+
+During supervised operation, compare fresh serial readings and database timestamps, verify reservoir mixing and actual output behavior, and measure delivered volumes independently. A five-minute dashboard refresh is separate from the five-minute firmware pause.
+
+There is no software-wide emergency stop. The relay Pump Off button is not a dosing stop. Use the installed physical isolation method for shutdown; the code cannot guarantee an immediate response during its blocking delay. After a restart, configuration is reloaded from the compiled firmware and the next valid readings can trigger new doses.
+
+
+
+08 / Known defects & limitations
+================================
+Priority | Finding and practical consequence | Source |
+
+Before actuation | EC dosing does not check read success; pH errors do not reset flags or explicitly stop pH pumps. Stale/error readings and flags can propagate. | src/main.cpp:155–203 [source-reference.html#src-main-cpp-L155] |
+
+Before actuation | No maximum dose/day, water-level or flow checks, pump acknowledgment, calibrated-volume verification or global dosing enable. | src/main.cpp:166–203 [source-reference.html#src-main-cpp-L166] |
+
+Before actuation | Wi-Fi setup blocks before output initialization; RTC failure halts control; initial GPIO levels are not explicitly assigned. No designed fail-safe state. | src/main.cpp:43–60 [source-reference.html#src-main-cpp-L43] · src/main.cpp:97–101 [source-reference.html#src-main-cpp-L97] |
+
+Before actuation | Five-minute blocking delay prevents prompt relay or schedule updates. No local override or independent emergency-stop logic. | src/main.cpp:252 [source-reference.html#src-main-cpp-L252] |
+
+Correctness | Missing ampersand joins ph_up_pump and ph_down_pump fields in telemetry. | src/main.cpp:228 [source-reference.html#src-main-cpp-L228] |
+
+Correctness | Fixed-position relay parsing and UI ID mismatch; HTTP error pages can be treated as response data. | src/main.cpp:76–95 [source-reference.html#src-main-cpp-L76] · src/GetData.php:7–15 [source-reference.html#src-GetData-php-L7] |
+
+Correctness | GPIO27 labeled heater but clock-switched with lights; no thermostat. Web light request is unused. | src/main.cpp:117–141 [source-reference.html#src-main-cpp-L117] |
+
+Correctness | No RTC set/lost-power/timezone handling. Debug message uses a different hour boundary from actual output control. | src/main.cpp:97–117 [source-reference.html#src-main-cpp-L97] |
+
+Server exposure | Unauthenticated telemetry and relay writes; relay SQL directly interpolates GET parameters. No CSRF protection; telemetry SQL uses concatenation rather than parameter binding. | src/Update_Relay_DB.php:5–9 [source-reference.html#src-Update_Relay_DB-php-L5] · src/post-esp-data.php:16–42 [source-reference.html#src-post-esp-data-php-L16] |
+
+Reliability | Unconditional database insertion success message; no retry/queue for telemetry, verified reconnect strategy, or server health contract. | src/post-esp-data.php:27–30 [source-reference.html#src-post-esp-data-php-L27] · src/main.cpp:204–249 [source-reference.html#src-main-cpp-L204] |
+
+Reproducibility | Missing declared sensor libraries, unpinned platform, no schema, no wiring drawing, no actual tests; generic README placeholders only. | platformio.ini:11–17 [source-reference.html#platformio-ini-L11] |
+
+These are findings in the reviewed version, not repairs made by this documentation task. The historical hosting endpoint was not contacted, and its availability and credentials were not tested.
+
+
+
+09 / Source map & verification
+==============================
+Reviewed folder: C:\Users\chall\projects\hydroponics\Charlies-Farm. Repository origin: chall6753/Charlies-Farm [https://github.com/chall6753/Charlies-Farm]. Local Git HEAD: 2be3d9518bb13a77acdb2c7c8f88068b949a398c. The guide describes the files read from disk; that commit is provenance, not proof the working files match it.
+
+Open the numbered source snapshot [source-reference.html] for offline evidence. It contains the firmware, PHP application, configuration and small supporting files as reviewed, with SHA-256 hashes. Each source citation in this guide opens the relevant line.
+
+All application/configuration files were reviewed. include/, lib/ and test/ contain generic PlatformIO instructions, with no supplied private libraries or tests. src/index.js only looks up relay1 and is not loaded by the supplied pages; practice-php-forms.php is a standalone form experiment.
+
+Verification limits: static source review only for the actual system. No connected ESP32, live chemical dosing, relay operation, database restoration, firmware compile, PHP execution or historical endpoint test was performed. PlatformIO and PHP executables were not available on PATH. The HTML guide is independent of the farm: it needs no account, server or internet for its diagrams and simulation.

@@ -1,0 +1,161 @@
+CHARLIE'S FARM — CODE READING GUIDE
+
+START HERE
+1. Read README.md for repository layout and current build choices.
+2. Read firmware/<controller>/platformio.ini: source filters select ONE entry
+   point per image. All .cpp files in a folder do not run together.
+3. For sensor decisions, follow the ESP32 path below. For outlet commands,
+   follow the Uno path. These are separate microcontrollers and protocols.
+4. Read the host tests alongside each module to see executable examples.
+5. Use wiring-map.html for physical mapping and evidence, not firmware guesses.
+Comment conventions are in ../CONTRIBUTING.md. Paths below are repo-relative.
+
+ESP32 — PURE LOGIC FIRST
+  firmware/esp32/include/sensor_validation.h
+    Reading represents the LATEST ATTEMPT: value, status and timestamp.
+    validate() classifies policy/status/number/range/age. A valid zero is not a
+    failed read. decodeEzoResponse() requires a complete single numeric field.
+  firmware/esp32/include/dosing_decisions.h
+    DosingPolicy holds comparison assumptions, not calibrated operating settings.
+    evaluateDosing() consumes a snapshot and explicit time and produces a NEW
+    DosingPreview every call. It is pure: same inputs, same outputs, no hardware.
+    pH and nutrient branches have independent validity gates. Nutrient preview
+    also needs fresh temperature and confirmed EC units. No executor exists.
+  firmware/esp32/include/water_sensor_io.h
+    Hardware boundary: only pH/EC/RTD addresses receive fixed read commands.
+    Request success is passed to receiveReading(); failed requests cannot reuse
+    an old response. Conversion waits are controlled by the caller.
+  firmware/esp32/include/controller_schedule.h
+    Pure sensor state machine, periodic timers and telemetry freshness rules.
+    poll(now) returns one sensor action; complete(action, nowAfterIo) starts
+    the next conversion wait. Missed periods coalesce; stale cycles abort.
+  firmware/esp32/src/main.cpp (explicit nodemcu-32s build)
+    setup: release legacy GPIOs, initialize optional UART/bus/telemetry worker.
+    loop: service UART around sensors, RTC health and telemetry.
+    networkTask: telemetry-only Wi-Fi/HTTP, isolated by one capacity-one queue.
+    Five-second sensor cycles and five-minute publication run independently.
+    No long startup/RTC/network wait or pump commands in the control loop.
+    Short driver calls remain synchronous. nodemcu-32s disables UART control;
+    outlet-link explicitly enables the client. Old PHP/clock relay actions are
+    retired; no appliance policy is inferred from historical GPIO labels.
+    Read CONTROL-LOOP.txt for timing, failure behavior and test limitations.
+  firmware/esp32/src/diagnostic.cpp (DEFAULT diagnostic build)
+    Separate entry point: inventory -> identity -> sensor reading -> repeat.
+    Includes clock and air reporting, no relay writes or network operations.
+    diagnostic_parse.h provides its pure identity/numeric parsing helpers.
+
+ESP32 TESTS
+  scripts/test-esp32-logic.ps1 compiles/runs four host-only executables.
+  diagnostic_parse_test.cpp checks identity and numeric parsing.
+  dosing_decisions_test.cpp supplies simulated values, failures and timestamps.
+  water_sensor_io_test.cpp supplies fake Wire replies and inspects bus requests.
+  controller_schedule_test.cpp advances virtual time through conversions,
+    cycle recovery, telemetry expiry and an 11-minute run without sleeping.
+  test/host/Wire.h is selected only by the host compiler include path. It does
+  not model real I2C timing or electrical failure. See SENSOR-LOGIC.txt for
+  examples, thresholds, freshness rules and work still required before dosing.
+
+ESP32 -> UNO — SHARED SERIAL PROTOCOL
+  firmware/shared/include/outlet_map.h
+    Confirmed pin/polarity map shared by both Uno actuator images; outlet IDs
+    are physical 1..4, not appliance labels, GPIO numbers or database IDs.
+  firmware/shared/include/outlet_protocol.h
+    Fixed 37-byte frame, CRC, bounded parser and first-byte timeout.
+  firmware/shared/include/outlet_client.h
+    ESP32 connection/run state; only matching ACK advances a pending command.
+    No uncertain ON retry. Fault/STOP/reboot requires fresh explicit authorization.
+  firmware/shared/include/outlet_receiver.h
+    Uno session/sequence checks, one-outlet run and independent link/run expiry.
+    Duplicate frames acknowledge current intent without renewing deadlines.
+  firmware/esp32/include/outlet_link_io.h
+    Build-gated UART2 adapter and bounded human USB console. No automated ON.
+  firmware/arduino-uno/src/outlet_link.cpp (explicit outlet-link image)
+    Preload OFF, apply mapped intent before ACK, service deadlines despite UART
+    congestion. D0/D1 is exclusively machine traffic; D4-D7 are unused inputs.
+  scripts/test-outlet-link.ps1
+    Portable client -> real Uno loop -> fake GPIO; independent mapping oracle.
+    Also checks existing manual control and the real ESP32 adapter enabled/disabled.
+  Read OUTLET-LINK.txt for protocol, proposed wiring, reset/NC/USB limitations.
+
+UNO — PER-OUTLET CONTROL
+  firmware/arduino-uno/src/relay_test.cpp (explicit relay-test build)
+    Start with shared outlet_map.h: array index 0 is physical outlet 1, not D0.
+    Outlet 1=D11 LOW-on; 2=D8 HIGH-on; 3=D10 LOW-on; 4=D9 LOW-on.
+    offLevel()/setOutlet() translate semantic state into an electrical level.
+    allOff() applies the mixed OFF levels and cancels authorization/run state.
+    setup() preloads latches before enabling output drivers.
+    loop() services deadlines, accumulates bounded serial input, then execute().
+    execute() handles OFF/STOP first; ARM authorizes one ON or TEST, not a queue.
+    serviceTimers() ends a run or expires arming. STATUS never renews deadlines.
+    Outlet 2's NC contact requires an energized coil to stay OFF. Firmware
+    cannot guarantee OFF during reset, bootloader time or loss of coil power.
+    RELAY-TEST.txt contains exact protocol, durations and deployment status.
+  firmware/arduino-uno/src/diagnostic.cpp (DEFAULT diagnostic build)
+    Observes D4-D7 every 20ms, reports every second; D8-D11 stay inputs.
+    It cannot switch or prove the state of an outlet.
+  Practice_control_relays_from_arduino.ino (historical explicit uno build)
+    Raw input mirror D4->D8, D5->D9, D6->D10, D7->D11, then 3-second delay.
+    No per-outlet logic or timeout. Comments were added; upstream executable
+    behavior is preserved. Its original-source hash is in the Uno README.
+  test/relay_test_test.cpp and test/diagnostic_test.cpp
+    Fake serial/GPIO/time drive real controller functions. Checks verify intended
+    commands, boundaries, cancellation and rollover, not actual contact state.
+
+LEGACY WEB — REFERENCE, NOT THE FUTURE GO/REACT APP
+  legacy-web/src/database.php: reads CLEARDB_DATABASE_URL, creates $conn.
+  post-esp-data.php: POST -> sensor_data insert; legacy validation/SQL limitations.
+  index.php: renders latest 100 rows; browser refreshes every 300 seconds.
+  relay_toggle.php -> Update_Relay_DB.php: UI GET -> relays database update.
+  GetData.php: POST -> concatenated id/status rows. The current ESP32 no
+  longer polls this legacy relay endpoint; its role mismatch is not a source
+  of outlet commands. The old web UI only changes stored legacy intent.
+  style.css controls appearance; index.js and practice-php-forms.php are old
+  experiments, not the control path. Source comments identify known weaknesses;
+  comments are not repairs. No database migration or production API is supplied.
+
+BUILD / REVIEW WITHOUT HARDWARE
+  scripts/build-firmware.ps1: compile-only environment selection and errors.
+  scripts/test-esp32-logic.ps1: portable tests, compiler override, no device I/O.
+  documentation/BUILD-RESULT.txt: chronological verification/deployment record.
+  documentation/source-reference.html: frozen historical code, not current source.
+  Default diagnostic images and explicit controllers have different side effects.
+  No compile/test result means firmware was uploaded or equipment was verified.
+
+
+GO SIMULATOR / REACT DASHBOARD — READING ORDER
+  Start with SIMULATOR.txt for commands, invariants, scenarios and scope.
+  backend/api/openapi.json: versioned HTTP contract, separate from UART frames.
+  backend/internal/sim/model.go: snapshot vocabulary, nullability, outlet map.
+  backend/internal/sim/engine.go: explicit-time state machine; trace Command ->
+    queue -> advance -> View. Requested/ACK/Uno state have distinct ownership.
+    The mutex protects mutation and snapshots; returned nested values are copied.
+    STOP, lease expiry, receipt deduplication and no-replay comments explain why.
+  backend/internal/httpapi/handler.go: strict JSON/host/origin boundaries,
+    routing, structured errors and static assets. No device transport is hidden here.
+  backend/cmd/simulator/main.go: loopback listener, ticker and process shutdown.
+  backend/internal/*/*_test.go: deterministic-time behavior and API boundaries.
+    The map test reads the shared firmware header to detect C++/Go drift.
+  dashboard/src/api-schema.d.ts: generated by npm run api:types; do not hand-edit.
+  dashboard/src/api.ts: typed request boundary, abort timeouts, no mutation retries.
+  dashboard/src/App.tsx: polling, stale/error state, deliberate commands, charts,
+    outlet intent versus acknowledgment, and scenario controls. HTTP 202 is not ON.
+  dashboard/src/styles.css: responsive layout, readable mobile chart caption,
+    keyboard focus and reduced-motion behavior. No external fonts/assets needed.
+  dashboard/tests/dashboard.spec.ts: browser interaction against a real local Go
+    server; Playwright config owns an isolated port and uses installed Edge.
+  scripts/start-simulator.ps1 / test-simulator.ps1: repeatable local entry points.
+  After a contract edit, regenerate types and run the simulator checks. For a
+    behavior change, update explicit-time tests and the contract/docs together.
+  This Go model does not execute or replace the C++ protocol state machines.
+    Physical adapters, storage and production authentication are not implemented.
+
+Climate decisions (host tests)
+  firmware/esp32/include/climate_rules.h evaluates water temperature for heat and air temperature and humidity for the fan
+  with example thresholds. It is exercised by scripts/test-esp32-logic.ps1
+  and currently has no connection to a firmware loop or outlet.
+  Heater starts at 18 C and stops at 20 C. The fan starts at 26 C or 75% RH.
+  Its temperature demand clears at 24 C and its humidity demand at 65% RH.
+  Each demand retains its previous value between thresholds. Missing,
+  invalid, or older-than-10-second readings clear demands from that input.
+  Either valid input can still request the fan. These settings are for
+  simulation and must be reviewed before connecting an appliance.

@@ -1,0 +1,147 @@
+ESP32 SCHEDULED CONTROL LOOP
+November 19, 2026 — LOCAL IMPLEMENTATION; NOT UPLOADED
+
+PURPOSE AND OWNERSHIP
+The explicit nodemcu-32s controller replaces Sequencer3 and delay(300000)
+with a cooperative acquisition state machine. Default diagnostics are unchanged.
+loop() owns I2C, samples, preview decisions, RTC and the optional outlet UART.
+networkTask() owns Wi-Fi and all synchronous HTTP requests. Neither task waits
+for the other: one capacity-one FreeRTOS queue copies telemetry value objects.
+No shared mutable sensor snapshots or Arduino String objects cross tasks.
+Queue/task allocation failure leaves local sampling running without networking.
+
+Reading order:
+  include/controller_schedule.h — portable scheduling and freshness policy.
+  src/main.cpp — hardware adapters and queue/task ownership.
+  test/controller_schedule_test.cpp — executable simulated-time examples.
+  SENSOR-LOGIC.txt — reading validation and preview-only dosing rules.
+
+TIMING (MONOTONIC MILLISECONDS, NOT RTC WALL TIME)
+  Water sampling: first loop, then a new cycle every 5,000 ms when idle.
+  Phase 1: clear snapshot, request RTD and pH.
+  Phase 2: at least 1,000 ms AFTER requests finish, receive RTD/pH;
+           request compensated EC only when temperature is valid.
+  Phase 3: at least 1,000 ms AFTER phase 2 finishes, receive EC;
+           collect air data, evaluate and log previews.
+  Cycle timeout: 8,000 ms since phase 1 finished. On the next loop, discard
+                 incomplete data instead of completing an overdue cycle.
+  RTC health: service every 1,000 ms; no automatic relay schedule.
+  Missing RTC / failed air initialization: retry every 30,000 ms.
+  Wi-Fi connection attempts: at most every 30,000 ms while disconnected.
+  Telemetry: once per completed sensor acquisition (normally every five seconds).
+
+Each completed cycle replaces queued network work. Missing or invalid sensor
+fields are sent as JSON null. The dashboard labels EC in circuit units.
+Offline or expired queued telemetry is dropped; the next scheduled opportunity
+uses a new snapshot. There is no immediate upload-on-reconnect or retry backlog.
+A response with uncertain delivery is not retried automatically.
+
+Periodic deadlines coalesce missed work; they never replay all missed periods.
+Only one sensor transition is performed per loop. Conversion deadlines use time
+AFTER actual request traffic, so bus latency cannot shorten a conversion wait.
+Unsigned elapsed-time subtraction supports millis() rollover. Poll frequently;
+timestamps are from one boot only, not persisted across reboot or a full wrap.
+The 8-second timeout is detected between driver calls; it cannot interrupt one.
+
+WHAT CAN STILL TAKE TIME
+No sensor conversion or network connection is awaited with a long loop delay.
+loop() retains delay(1) solely to yield to the RTOS. The pinned HTU21DF driver
+still waits 50 ms per temperature/humidity read and 15 ms on reset. I2C has a
+50 ms transaction timeout; an operation may contain multiple transactions.
+RTC operations and serial logging remain synchronous. This is not hard real time.
+Wire initialization failure leaves samples invalid until restart.
+
+HTTPClient uses 1,000 ms connect / 1,500 ms read timeouts in the network worker.
+DNS/TLS or library behavior can exceed these limits; isolating HTTP keeps those
+waits out of loop(). The worker yields 20 ms between iterations. Runtime task
+stack/heap usage, watchdog behavior and actual timing require ESP32 bench tests.
+The 8,192-byte worker stack and queue use heap, beyond the reported static RAM.
+Blank credentials exit the worker before Wi-Fi initialization; retained SDK
+credentials must not unexpectedly start networking. No endpoint was contacted.
+
+TELEMETRY AND OUTLET CONTROL
+Queued telemetry is checked before HTTP begins and discarded when its oldest
+sample exceeds 10,000 ms. This does not guarantee freshness at server arrival.
+The network worker no longer fetches PHP relay intent. Historical fan/pump/light
+roles and RTC output schedules are retired instead of assigning appliances
+implicitly to the newly confirmed physical outlet numbers.
+
+Old GPIO12/14/26/27 are plain inputs. nodemcu-32s does not enable outlet UART;
+the explicit outlet-link build services its client before and after sensor work.
+The new Uno UART image owns the confirmed relay polarity map. Timed requests,
+acknowledgments and communication-loss behavior are detailed in OUTLET-LINK.txt.
+This is not compatible with the original Uno raw-input mirror. Hardware/wiring
+commissioning is pending; no firmware has been uploaded for this change.
+
+DOSING IS STILL DISABLED
+static_assert checks dosingEnabled=false. The controller has no pump executor,
+pump objects, dosing command path or dose volumes. Faster sampling only creates
+more preview observations. EC units remain unconfirmed; nutrient previews stay
+inhibited by default. The telemetry payload contains only its source label and sensor readings.
+
+HOST DOSING EXECUTOR
+dosing_executor.h exercises the nutrient path with fake pumps. It reserves
+1 mL each for A (0x04) and B (0x03) before requesting both starts in the
+same simulated tick. Pump 3 (0x01) is assigned to pH Down. The advisory
+preview recommends it for fresh, valid readings at or above 6.3. A reading
+at or below 5.5 calls for operator attention and recommends no pH dose. Completion
+is tracked per pump. After both finish, a new pair requires five minutes
+of mixing and fresh EC and water-temperature readings sampled at or after
+the end of that interval.
+
+A start refusal, missing reply or completion timeout requests both fake
+pumps to stop and requires review. A simulated reboot with an unfinished
+dose also requests stop and enters review. It restores a journal from
+persistent storage and never replays a start. Reservations survive review. Both pumps
+must report idle before review can start a new mixing interval. The dosing
+executor is exercised by the host runner. The scheduled ESP32 image
+continues to publish dosing previews.
+
+PERSISTENT DOSE JOURNAL
+The executor commits both reservations in one snapshot before requesting
+either start. It saves completion and review transitions. The snapshot is
+versioned, checksummed, and bounded to 64 pairs. A full journal blocks new
+pairs and keeps its history. Per-pump allowances are boot configuration.
+
+The ESP32 adapter uses the NVS namespace hydro-dose and key journal. The
+scheduled firmware compiles the adapter. Host tests inject a fake flash
+backend and construct fresh executor state from saved bytes after a cut.
+A missing, unreadable or invalid snapshot blocks dosing. Provisioning an
+empty snapshot is a future commissioning step. A failed write latches a
+storage fault for the current boot, including if it occurs during review.
+
+USB JOURNAL DIAGNOSTIC
+  .\scripts\build-firmware.ps1 -Environment dose-journal-diagnostic
+
+The dedicated diagnostic uses the hydro-dose-lab NVS namespace and the same
+snapshot codec as the dosing journal. The ESP32 USB serial console runs at
+115200 baud. Use only USB power during a future bench check.
+
+  INIT      Commit an empty diagnostic snapshot if the key is missing.
+  STATUS    Read the saved entry count, reservations and last completion.
+  SIMULATE  Write one interrupted pair to an empty diagnostic journal.
+            Both pumps reserve 1 mL and only A has a saved completion.
+  RECOVER   Reload the snapshot and apply the cold-boot recovery rules.
+            The interrupted pair reports review required.
+
+For an on-device check, read the empty snapshot after INIT, run SIMULATE,
+power-cycle the ESP32, then run STATUS and RECOVER. STATUS and RECOVER only
+read storage. INIT and SIMULATE preserve existing entries. The diagnostic
+has no pump commands and automatic dosing is disabled.
+
+VERIFICATION WITHOUT HARDWARE
+  .\scripts\test-esp32-logic.ps1
+  .\scripts\build-firmware.ps1 -Environment nodemcu-32s
+  .\scripts\build-firmware.ps1
+
+ESP32 host suites cover parsers, sensor validation/decisions, restricted
+I2C commands and scheduling. Timing checks cover exact conversion/timeout
+boundaries, request latency, recovery in both waiting phases, rollover,
+coalescing and telemetry expiry. An 11-minute virtual run completes 132
+acquisitions, 661 clock service ticks and 132 telemetry reports without
+servicing a network worker. Alternating valid/missing samples remain preview-only.
+The separate test-outlet-link.ps1 runner tests protocol, real UART adapters and
+the shared map without hardware. Retired PHP parser/relay helpers were removed.
+These simulations do not prove FreeRTOS timing, HTTP transport, calibration or
+physical contact state. Builds check integration with pinned Arduino libraries.
+No serial port, upload, push or hardware actuation is part of these checks.

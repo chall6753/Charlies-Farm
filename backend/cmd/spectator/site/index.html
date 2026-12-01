@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Read-only spectator dashboard for Charlie’s Farm.">
+  <title>Grow room | Charlie’s Farm</title>
+  <link rel="stylesheet" href="/spectator.css">
+  <script src="/spectator.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <span class="brand">Charlie’s Farm</span>
+      <a id="admin-link" href="/admin" hidden>Admin sign-in</a>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro" aria-labelledby="overview-title">
+      <div>
+        <h1 id="overview-title">Grow room overview</h1>
+        <p>Air and reservoir readings from the hydroponics system.</p>
+      </div>
+      <div class="status" role="status">
+        <strong id="data-mode">Spectator readings</strong>
+        <span id="updated">Loading readings…</span>
+      </div>
+    </section>
+    <section id="photo" class="grow-photo" aria-labelledby="photo-title" hidden>
+      <h2 id="photo-title" class="section-title">Grow photo</h2>
+      <div id="photo-pair" class="photo-pair">
+        <figure id="earlier-figure" hidden>
+          <img id="earlier-photo" alt="Earlier daily photo of the hydroponic grow room" decoding="async">
+          <figcaption><strong>Earlier</strong><time id="earlier-date"></time></figcaption>
+        </figure>
+        <figure>
+          <img id="grow-photo" alt="Latest daily photo of the hydroponic grow room" decoding="async">
+          <figcaption><strong>Latest</strong><time id="photo-date"></time></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section aria-labelledby="readings-title">
+      <h2 id="readings-title" class="section-title">Latest readings</h2>
+      <dl class="readings" id="readings"></dl>
+    </section>
+    <section class="trend" id="trend" aria-labelledby="trend-title" hidden>
+      <div class="trend-heading">
+        <div>
+          <h2 id="trend-title">24-hour trends</h2>
+          <p id="trend-summary">Select a reading to explore the last 24 hours.</p>
+        </div>
+        <div class="series" role="group" aria-label="Trend reading" id="series"></div>
+      </div>
+      <canvas id="plot" role="img" aria-label="Readings over the last 24 hours"></canvas>
+    </section>
+  </main>
+</body>
+</html>

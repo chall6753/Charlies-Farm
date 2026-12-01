@@ -1,0 +1,161 @@
+package main
+
+import (
+	"bytes"
+	"charlies-farm/simulator/internal/camera"
+	"context"
+	"encoding/json"
+	"fmt"
+	"image/jpeg"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+func publish(ctx context.Context, live *liveTelemetry, remote, archive, token string) error {
+	host, err := url.Parse(remote)
+	if err != nil || host.Scheme != "https" || host.Hostname() == "" || host.User != nil ||
+		(host.Path != "" && host.Path != "/") || host.RawQuery != "" || host.Fragment != "" {
+		return fmt.Errorf("the public host must be an HTTPS origin")
+	}
+	client := &http.Client{
+		Timeout:       8 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	send := func(path, contentType, date string, data []byte) error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPut, host.JoinPath(path).String(), bytes.NewReader(data))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", contentType)
+		if date != "" {
+			req.Header.Set("X-Photo-Date", date)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return err
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			return fmt.Errorf("public host returned HTTP %d", resp.StatusCode)
+		}
+		return nil
+	}
+	var lastReport time.Time
+	published := map[string]string{}
+	nextPhotoCheck := time.Time{}
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		snapshot := live.snapshot(ctx)
+		if snapshot.Status == "current" && snapshot.UpdatedAt.After(lastReport) {
+			body, err := json.Marshal(snapshot)
+			if err == nil {
+				err = send("publish/telemetry", "application/json", "", body)
+			}
+			if err != nil {
+				log.Printf("Public readings update failed: %v", err)
+			} else {
+				lastReport = *snapshot.UpdatedAt
+			}
+		}
+		if archive != "" && time.Now().After(nextPhotoCheck) {
+			nextPhotoCheck = time.Now().Add(time.Minute)
+			latest, earlier, err := publicPhotoDates(archive)
+			if err != nil {
+				log.Printf("Public grow photo archive unavailable: %v", err)
+			} else {
+				for _, photo := range []struct{ path, date string }{
+					{"publish/photo", latest}, {"publish/photo/earlier", earlier},
+				} {
+					if photo.date == "" || photo.date <= published[photo.path] {
+						continue
+					}
+					body, err := encodePublicPhoto(archive, photo.date)
+					if err == nil {
+						err = send(photo.path, "image/jpeg", photo.date, body)
+					}
+					if err != nil {
+						log.Printf("Public grow photo update failed for %s: %v", photo.date, err)
+						continue
+					}
+					published[photo.path] = photo.date
+					log.Printf("Published grow photo for %s", photo.date)
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+
+// Select a weekly comparison when available. Shorter archives use the oldest
+// available capture so the comparison can still show progress.
+func publicPhotoDates(archive string) (latest, earlier string, err error) {
+	entries, err := os.ReadDir(archive)
+	if err != nil {
+		return "", "", err
+	}
+	var dates []string
+	for _, entry := range entries {
+		date, jpg := strings.CutSuffix(entry.Name(), ".jpg")
+		if !jpg || !entry.Type().IsRegular() {
+			continue
+		}
+		if _, err := time.Parse(camera.DateFormat, date); err == nil {
+			dates = append(dates, date)
+		}
+	}
+	if len(dates) == 0 {
+		return "", "", nil
+	}
+	slices.Sort(dates)
+	latest = dates[len(dates)-1]
+	if len(dates) == 1 {
+		return latest, "", nil
+	}
+	newest, _ := time.Parse(camera.DateFormat, latest)
+	cutoff := newest.AddDate(0, 0, -7).Format(camera.DateFormat)
+	for i := len(dates) - 2; i >= 0; i-- {
+		if dates[i] <= cutoff {
+			return latest, dates[i], nil
+		}
+	}
+	return latest, dates[0], nil
+}
+
+func encodePublicPhoto(archive, date string) ([]byte, error) {
+	source, err := os.Open(filepath.Join(archive, date+".jpg"))
+	if err != nil {
+		return nil, err
+	}
+	data, readErr := io.ReadAll(io.LimitReader(source, 8*1024*1024+1))
+	source.Close()
+	if readErr != nil {
+		return nil, readErr
+	}
+	size, err := jpeg.DecodeConfig(bytes.NewReader(data))
+	if err != nil || len(data) > 8*1024*1024 || int64(size.Width)*int64(size.Height) > 12_000_000 {
+		return nil, fmt.Errorf("invalid or oversized grow photo for %s", date)
+	}
+	decoded, err := jpeg.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	var photo bytes.Buffer
+	// Re-encoding removes metadata and camera-specific application segments.
+	if err := jpeg.Encode(&photo, decoded, &jpeg.Options{Quality: 85}); err != nil {
+		return nil, err
+	}
+	return photo.Bytes(), nil
+}

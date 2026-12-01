@@ -1,0 +1,138 @@
+ESP32 SENSOR / WIRING DIAGNOSTICS
+
+BUILD ONLY — no upload has been performed.
+From the repository root:
+  .\scripts\build-firmware.ps1
+or:
+  pio run --project-dir firmware/esp32 --environment diagnostic
+
+The default PlatformIO environment and build helper now select diagnostic.
+Image: firmware/esp32/.pio/build/diagnostic/firmware.bin
+The old controller remains explicitly available for compile-only comparison:
+  .\scripts\build-firmware.ps1 -Environment nodemcu-32s
+That controller now contains preview-only dosing logic with no pump commands;
+it still drives legacy relay GPIOs and uses networking, so it is not diagnostic
+firmware. See SENSOR-LOGIC.txt for the November 19 refactor.
+
+DESIGN
+The diagnostic environment includes only src/diagnostic.cpp, excluding main.cpp.
+There are no dose/stop commands, manual actuation commands, network connections,
+configuration changes to EZO devices, or clock-setting calls in diagnostics.
+Serial input is not interpreted. Sensor sampling never triggers an actuator.
+
+GPIO12, 14, 26 and 27 are configured as inputs without internal pull-ups.
+No output polarity is assumed. This DOES NOT guarantee equipment is off:
+floating relay inputs, boot behavior and independent pump startup settings are
+outside this firmware's control. It also cannot stop a pump already operating.
+Before any future powered test, isolate pump motor power and switched loads,
+identify supplies/logic voltage and verify the partially disconnected wiring.
+Do not reconnect loose wires while powered. Relay/load actuation testing is
+deliberately outside this mode.
+
+EXPECTED WIRING (must be checked physically)
+  ESP32 SDA GPIO21, SCL GPIO22; I2C 100 kHz, 50 ms transaction timeout.
+  pH 50 (0x32), EC 60 (0x3C), RTD 102 (0x66).
+  HTU21DF 64 (0x40), DS3231 104 (0x68).
+  Pump controller addresses 1, 2, 3, 4 are checked by address-only probes.
+Addresses describe the existing source, not verified installed hardware.
+
+WHAT TO EXPECT LATER, AFTER AN EXPLICITLY AUTHORIZED UPLOAD
+Serial speed: 115200. No Wi-Fi credentials or old PHP server are needed.
+The startup banner says DIAGNOSTIC ONLY. A cycle starts approximately every
+five seconds, slower if bus timeouts dominate. Each cycle includes:
+  - Address scan of 0x08..0x77 plus original pump addresses 0x01..0x04.
+    Progress prints every 16 addresses; slow probes print their Wire error and
+    elapsed time. Two consecutive timeouts or a four-second sweep limit abort
+    the inventory and skip later reads for that cycle. Missing addresses (NACK)
+    do not trigger that limit. SDA/SCL digital levels are shown as clues, not
+    voltage measurements. A fault retries on the next five-second cycle.
+    Empty address probes send no command payload. ACK identifies an address,
+    not a device model or correct wiring. Other reserved addresses are skipped.
+  - Missing/ACK report for expected EZO sensor and pump addresses.
+  - EZO identity query 'i', then 'r' only if type matches pH, EC or RTD.
+    Identity is rechecked each cycle; mismatched or missing devices are skipped.
+    No pump address receives a command payload.
+  - Fresh pH, RTD and EC readings, or explicit protocol/format/read errors.
+    No old reading or zero substitute is reported on a failed transaction.
+  - HTU21DF air temperature and humidity, or initialization/read errors.
+  - RTC date/time and oscillator-stop flag, or a read/invalid-date error.
+    Clock is never adjusted, and the power-loss flag is not cleared.
+
+LIMITATIONS
+This is a wiring/sensor aid, not a calibration or operational validation.
+EZO identity matching is based on '?I,pH,...', '?I,RTD,...', '?I,EC,...'.
+Wrong-mode UART devices will not respond as expected. EC is reported in its
+configured circuit units: no unit is assumed and no RTD compensation command
+is applied. Multi-field EC output is flagged rather than silently truncated.
+Finite/range checks catch gross errors but do not prove accuracy.
+HTU21DF initialization performs a sensor reset; its pinned driver does not
+validate CRC. A device at 0x40 is assumed to be that sensor; verify it first.
+RTC register reads assume DS3231 at 0x68; dates beyond 2099 are flagged.
+Short library delays (HTU21DF conversions/reset) and bounded I2C operations
+remain. EZO conversion waits use millis() scheduling, not long delays.
+An ACK does not establish relay wiring, pump calibration, actual flow or load
+state. Fully stuck buses may need wiring repair and a restart. Power down to
+change wiring; missing devices are retried on subsequent cycles.
+
+HOST PARSER TESTS (no board needed)
+With a host C++17 compiler on PATH, from the repository root:
+  g++ -std=c++17 -Wall -Wextra -Werror -Ifirmware/esp32/include firmware/esp32/test/diagnostic_parse_test.cpp -o firmware/esp32/.pio/diagnostic-parse-test.exe
+  .\firmware\esp32\.pio\diagnostic-parse-test.exe
+Tests cover exact identity matching, empty/malformed/multi-field numbers,
+NaN/infinity/overflow, range boundaries and unchanged output on failure.
+These tests do not exercise real I2C hardware or validate the physical wiring.
+
+UNO INPUT / WIRING DIAGNOSTICS — November 16, 2026
+Build only:
+  .\scripts\build-firmware.ps1 -Controller uno
+  pio run --project-dir firmware/arduino-uno --environment diagnostic
+Image: firmware/arduino-uno/.pio/build/diagnostic/firmware.hex
+The Uno project defaults to diagnostic. The preserved original relay sketch
+requires explicit -Controller uno -Environment uno. Neither build uploads.
+
+DIAGNOSTIC BEHAVIOR
+  D4, D5, D6, D7: plain INPUT, internal pull-ups disabled.
+  D8, D9, D10, D11: plain INPUT, internal pull-ups disabled; no relay drive.
+  Serial TX remains active for logging at 9600 baud; this is not all-pins isolation.
+  Startup banner: UNO DIAGNOSTIC ONLY - NO RELAY DRIVE.
+  An initial state report, then reports approximately every second:
+    ms=1000 D4=LOW changes=0 D5=HIGH changes=0 D6=LOW changes=0 D7=LOW changes=0
+  Sample interval: 20 ms; cumulative change counts reset at startup and wrap
+  after 2^32 changes. Short pulses between samples can be missed. Counts are
+  observations, not debounce, a logic analyzer, or proof of continuity.
+  Reports use millis uptime, which wraps after about 49.7 days; timing uses
+  unsigned subtraction to continue through the wrap.
+  No serial commands, pull-up toggles, relay writes or automatic actuation.
+
+FUTURE HARDWARE CHECK — only after a separately authorized upload
+  1. Remove all power before changing connections. Keep switched equipment
+     and relay control connections D8-D11 disconnected for input-only testing.
+     Keep dosing motor power isolated. Record existing connections first.
+  2. Verify supply arrangement, grounds and signal voltage compatibility before
+     connecting USB or signals. Do not assume a rail's voltage from its color.
+  3. After the eventual upload, use 9600-baud serial and confirm the diagnostic
+     banner. A different banner or repeated bare high/low lines means stop and
+     verify the loaded image before proceeding.
+  4. Observe D4-D7, then test one verified low-voltage signal at a time using
+     an agreed wiring setup. Match the named pin and its sampled changes.
+     No ad hoc connection to 5V/12V or mains is prescribed here.
+  5. Record signal source, pin, observed states, external biasing and continuity
+     results. Trace relay outputs to loads separately with all power removed.
+
+LIMITS
+High-impedance outputs do NOT guarantee a relay is off; the bootloader/reset
+period and external wiring remain outside this diagnostic program's control.
+Floating inputs can show either level or chatter; a stable LOW/HIGH does not
+prove connection. Internal pull-ups are deliberately disabled to avoid adding
+bias to an unverified ESP32 connection. Neither board's diagnostic mode drives
+the inter-board control signals, so two diagnostic images alone cannot prove
+end-to-end signaling. This mode does not test relay polarity or appliance state.
+Original mapping remains D4->D8, D5->D9, D6->D10, D7->D11 in normal firmware only.
+No hardware has been tested or uploaded.
+Arduino digital-pin reference: https://docs.arduino.cc/learn/microcontrollers/digital-pins/
+
+UNO HOST TEST (no board)
+  g++ -std=c++17 -Wall -Wextra -Werror -Ifirmware/arduino-uno/test/host firmware/arduino-uno/test/diagnostic_test.cpp -o firmware/arduino-uno/.pio/diagnostic-host-test.exe
+  .\firmware\arduino-uno\.pio\diagnostic-host-test.exe
+Uses fake GPIO/serial/time APIs to check input-only startup, sampling, reports,
+independent change counters and millis rollover. It does not model electronics.

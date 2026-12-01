@@ -1,0 +1,83 @@
+UNO PER-OUTLET CONTROL v2 — BUILT LOCALLY, NOT UPLOADED
+Updated November 19, 2026
+
+BUILD SELECTION
+  .\scripts\build-firmware.ps1 -Controller uno -Environment relay-test
+  pio run --project-dir firmware/arduino-uno --environment relay-test
+Image: firmware/arduino-uno/.pio/build/relay-test/firmware.hex
+Serial: 115200 baud. The default remains input-only diagnostic.
+Original .ino, ESP32 firmware and input diagnostic code remain unchanged.
+The last uploaded image is the earlier global-polarity three-second test.
+This document describes NEW LOCAL CODE, not that installed image.
+The old computer-side uno-lamp-session.py helper uses the old protocol/banner
+and must not be used with v2. No helper, serial connection or upload was run
+for this change. No command below applies to the installed v1 image.
+
+CONFIRMED MAP (outlet numbers, not Uno pin numbers)
+  Outlet 1 -> D11 -> new active-LOW SSR CH2: LOW ON / HIGH OFF.
+  Outlet 2 -> D8  -> mechanical IN1 COM-NC: HIGH ON / LOW OFF.
+  Outlet 3 -> D10 -> new active-LOW SSR CH1: LOW ON / HIGH OFF.
+  Outlet 4 -> D9  -> mechanical IN2 COM-NO: LOW ON / HIGH OFF.
+All board inputs activate LOW. NC makes outlet 2 behave oppositely at the load.
+The old high-trigger SSR is excluded. Appliance/load ratings remain unverified.
+
+STARTUP AND PHYSICAL LIMITS
+setup() preloads OFF latches for all four outputs before enabling any output:
+  D8 LOW, D9 HIGH, D10 HIGH, D11 HIGH.
+That ENERGIZES mechanical IN1 to open its NC contact. D4-D7 remain plain INPUT
+and are never read. There is no original ESP32-input mirroring in this image.
+The bootloader/reset interval occurs before setup(); firmware cannot guarantee
+OFF during that interval or on loss of relay power. Outlet 2 can conduct via
+NC whenever its coil loses power and mains is still present. A software OFF
+command is not electrical isolation. No physical output feedback is available.
+No ON state is stored or restored after reset.
+
+COMMANDS (uppercase, exact spacing; finish with CR, LF or CRLF)
+  STATUS   Report every outlet number, pin, commanded HIGH/LOW, intended ON/OFF,
+           arming/run state and remaining run/arm time. Does not renew timeouts.
+  ARM      Permit ONE ON or TEST command in the next 30 seconds. Does not turn
+           an outlet on. Repeating while idle restarts the arm window; while
+           an outlet is running ARM is rejected and cannot extend its run.
+  ON n     With ARM: command outlet n ON for at most 30 seconds, then all OFF.
+  TEST n   With ARM: command outlet n ON for about 3 seconds, then all OFF.
+  OFF n    Command outlet n OFF without ARM; cancel pending arming. If another
+           outlet is running, it continues only to its original deadline.
+  ALL OFF  Command all four outlets OFF; cancel any run and arming.
+  STOP     Same as ALL OFF.
+Here n is exactly 1, 2, 3 or 4. ON is deliberately time-limited for supervised
+commissioning, not continuous production operation. Only one outlet may be
+commanded ON at a time. A running outlet must be stopped before another can
+be armed. No command is queued and repeated ON/TEST cannot extend a run.
+
+Example after a future authorized upload and disconnected-equipment review:
+  STATUS
+  ARM
+  TEST 2
+TEST 2 commands D8 HIGH for three seconds (outlet 2 ON), then D8 LOW (OFF).
+TEST 1 commands D11 LOW for three seconds (outlet 1 ON), then D11 HIGH (OFF).
+After either test all four outlets are commanded OFF and disarmed.
+
+INVALID INPUT AND TIMEOUTS
+Old ARM ACTIVE_HIGH/LOW, TEST 8..11, ALL HIGH/LOW, and arbitrary pin commands
+are rejected and command all outlets OFF. Invalid outlet numbers, suffixes,
+spacing and unknown commands also stop/disarm. Blank lines do nothing.
+Overlong or non-printable lines stop immediately, even before newline;
+their remainder is discarded to prevent a valid suffix becoming a command.
+Input handling processes at most 32 bytes and one complete line per loop.
+Timers are serviced before and after input processing, with rollover-safe
+unsigned subtraction. Partial lines cannot block the timeout loop.
+USB disconnection itself is not detected: while powered and running, an ON
+expires after 30 seconds and TEST after 3 seconds even if no more bytes arrive.
+These are software deadlines, not hard real-time or hardware emergency stops.
+Serial printing, MCU stalls, resets and electrical faults can affect behavior.
+
+VERIFICATION
+  g++ -std=c++17 -Wall -Wextra -Werror -Ifirmware/arduino-uno/test/relay-host firmware/arduino-uno/test/relay_test_test.cpp -o firmware/arduino-uno/.pio/relay-host-test.exe
+  .\firmware\arduino-uno\.pio\relay-host-test.exe
+Host checks use an independent pin/level oracle matching the user's map.
+Coverage: all outlets, ON and TEST boundaries, preload-before-output startup,
+status without writes, arming expiry, one-shot authorization, OFF/ALL OFF/STOP,
+busy rejection, no timeout renewal, partial/corrupt/oversized lines, CRLF,
+reset behavior and millis rollover. Tests simulate GPIO/serial/time; they do
+not establish actual relay power, contact state, load suitability or startup
+behavior on hardware. No upload, hardware commands or push for this revision.

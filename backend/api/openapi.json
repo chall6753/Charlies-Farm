@@ -1,0 +1,1318 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Charlie's Farm Simulation API",
+    "version": "1.0.0",
+    "description": "Local-only simulator. Optional read-only device monitoring uses an independent telemetry listener. Dosing is disabled. Proposed application API, not the byte-level UART protocol. Commands and events are in memory; restarts discard state."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080",
+      "description": "Local simulation only"
+    }
+  ],
+  "paths": {
+    "/api/v1/telemetry": {
+  "get": {
+    "summary": "Latest device report or saved ESP32 history on the operator dashboard",
+    "parameters": [{
+      "name": "history",
+      "in": "query",
+      "description": "Return one saved real ESP32 report per minute from the last 24 hours.",
+      "schema": {"type": "string", "enum": ["24h"]}
+    }],
+    "responses": {
+      "200": {
+        "description": "Latest report with receipt freshness, or a chronological list when history=24h",
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {"$ref": "#/components/schemas/DeviceView"},
+                {"type": "array", "items": {"$ref": "#/components/schemas/TelemetrySample"}}
+              ]
+            }
+          }
+        }
+      },
+      "404": {"description": "Saved telemetry history is disabled"}
+    }
+  },
+  "post": {
+    "summary": "Publish one complete sensor cycle on the optional telemetry listener",
+    "servers": [
+      {
+        "url": "http://{host}:{port}",
+        "variables": {
+          "host": {
+            "default": "127.0.0.1"
+          },
+          "port": {
+            "default": "8081"
+          }
+        }
+      }
+    ],
+    "security": [
+      {
+        "deviceToken": []
+      }
+    ],
+    "requestBody": {
+      "required": true,
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/DeviceReport"
+          }
+        }
+      }
+    },
+    "responses": {
+      "204": {
+        "description": "Accepted"
+      },
+      "400": {
+        "description": "Invalid report"
+      },
+      "401": {
+        "description": "Device token required"
+      }
+    }
+  }
+},
+    "/api/v1/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Simulation process health",
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Non-loopback Host or unapproved Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Wrong HTTP method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/state": {
+      "get": {
+        "operationId": "state",
+        "summary": "Atomic simulated state and bounded event/trend history",
+        "description": "Poll around every 500 ms. Values are synthetic; last 60 points and 100 events only. Physical outlet state is always unverified. Ages use the server clock. Initial history is a synthetic two-minute baseline.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Non-loopback Host or unapproved Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Wrong HTTP method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/commands": {
+      "post": {
+        "operationId": "command",
+        "summary": "Accept a simulated outlet command",
+        "description": "202 means API acceptance, NOT controller acknowledgment. test/on require outletId 1..4; connect/stop omit outletId. Manual TEST lasts 3 seconds and ON at most 30 seconds, each for a single outlet. climate_test runs one requested appliance or both for up to 30 seconds. restart_uno preserves sensor demand and cancels the test. Matching requestId/body returns its original receipt; conflicting reuse is 409. No automatic retry of uncertain commands. Deduplication lasts this process, survives simulation reset, and stores at most 1024 commands. STOP remains available at capacity.",
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Non-loopback Host or unapproved Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Wrong HTTP method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not ready, busy, conflicting requestId or session receipt capacity reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Command"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scenario": {
+      "post": {
+        "operationId": "scenario",
+        "summary": "Select a fault scenario",
+        "description": "Returning to normal never reconnects or replays an ON request. Sensor scenarios do not gate explicit manual simulated outlet tests.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Non-loopback Host or unapproved Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Wrong HTTP method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not ready, busy, conflicting requestId or session receipt capacity reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reset": {
+      "post": {
+        "operationId": "reset",
+        "summary": "Reset simulated state to disconnected",
+        "description": "All simulated outputs OFF; history is reseeded. Deduplication receipts are retained. No physical device exists.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Non-loopback Host or unapproved Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Wrong HTTP method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not ready, busy, conflicting requestId or session receipt capacity reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/openapi.json": {
+      "get": {
+        "operationId": "contract",
+        "summary": "This OpenAPI document",
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {"deviceToken":{"type":"http","scheme":"bearer"}},
+    "schemas": {
+      "DeviceReport": {
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "source",
+    "readings"
+  ],
+  "properties": {
+    "source": {
+      "type": "string",
+      "enum": [
+        "esp32",
+        "fixture"
+      ]
+    },
+    "readings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ph",
+        "ec",
+        "water",
+        "air",
+        "humidity"
+      ],
+      "properties": {
+        "ph": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 14
+        },
+        "ec": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "water": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -200,
+          "maximum": 850
+        },
+        "air": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -40,
+          "maximum": 125
+        },
+        "humidity": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    }
+  }
+},
+      "TelemetrySample": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "readings"],
+        "properties": {
+          "at": {"type": "string", "format": "date-time"},
+          "readings": {"$ref": "#/components/schemas/DeviceReport/properties/readings"}
+        }
+      },
+      "DeviceView": {
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "receivedAt",
+    "report"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "disabled",
+        "waiting",
+        "current",
+        "stale"
+      ]
+    },
+    "receivedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "report": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/DeviceReport"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+},
+      "Reading": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "ph",
+              "ec",
+              "water",
+              "air",
+              "humidity"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "missing",
+              "stale"
+            ]
+          },
+          "sampledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ageMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "value",
+          "unit",
+          "quality",
+          "sampledAt",
+          "ageMs"
+        ]
+      },
+      "Point": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ph": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ec": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "water": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "air": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "humidity": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at",
+          "ph",
+          "ec",
+          "water",
+          "air",
+          "humidity"
+        ]
+      },
+      "Outlet": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "pin": {
+            "type": "integer"
+          },
+          "board": {
+            "type": "string"
+          },
+          "contact": {
+            "type": "string"
+          },
+          "onLevel": {
+            "type": "string",
+            "enum": [
+              "HIGH",
+              "LOW"
+            ]
+          },
+          "requested": {
+            "type": "boolean"
+          },
+          "acknowledged": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "controllerCommanded": {
+            "type": "boolean"
+          },
+          "physicalState": {
+            "type": "string",
+            "const": "unverified"
+          },
+          "remainingMs": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "pin",
+          "board",
+          "contact",
+          "onLevel",
+          "requested",
+          "acknowledged",
+          "controllerCommanded",
+          "physicalState",
+          "remainingMs"
+        ]
+      },
+      "Link": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "disconnected",
+              "connecting",
+              "ready",
+              "running",
+              "fault"
+            ]
+          },
+          "awaitingAck": {
+            "type": "boolean"
+          },
+          "ackKnown": {
+            "type": "boolean"
+          },
+          "lastAckAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ackTimeoutMs": {
+            "type": "integer"
+          },
+          "watchdogMs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "awaitingAck",
+          "ackKnown",
+          "lastAckAt",
+          "ackTimeoutMs",
+          "watchdogMs"
+        ]
+      },
+      "DosingPreview": {"type": "object", "additionalProperties": false, "required": ["ph", "nutrients", "phReason", "nutrientReason"], "properties": {"ph": {"type": "string", "enum": ["none", "lower-pH"]}, "phPumpAddress": {"type": "integer", "const": 1, "description": "Pump 3 address, present only for a pH Down recommendation."}, "nutrients": {"type": "boolean"}, "phReason": {"type": "string", "enum": ["invalid-sensor", "in-range", "threshold-crossed", "low-pH-attention"]}, "nutrientReason": {"type": "string", "enum": ["invalid-sensor", "in-range", "threshold-crossed", "EC-units-unconfirmed"]}}},
+      "DoseJournal": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "phase": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "mixing",
+              "dispensing",
+              "review"
+            ]
+          },
+          "mixSecondsRemaining": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pumps": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "address": {
+                  "type": "integer",
+                  "enum": [4, 3, 1]
+                },
+                "calibration": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "inputMl": { "type": "number" },
+                    "tenMlResults": { "type": "array", "items": { "type": "number" } },
+                    "oneMlResult": { "type": "number" }
+                  },
+                  "required": ["inputMl", "tenMlResults"]
+                },
+                "limitMl": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reservedMl": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "name",
+                "address",
+                "calibration",
+                "limitMl",
+                "reservedMl"
+              ]
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "reviewed": {
+                  "type": "boolean"
+                },
+                "portions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "pump": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "confirmed": {
+                        "type": "boolean"
+                      },
+                      "startFailed": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "pump",
+                      "confirmed",
+                      "startFailed"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "at",
+                "reviewed",
+                "portions"
+              ]
+            }
+          }
+        },
+        "required": [
+          "phase",
+          "mixSecondsRemaining",
+          "pumps",
+          "history"
+        ]
+      },
+      "Dosing": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "journal": { "$ref": "#/components/schemas/DoseJournal" },
+          "preview": { "$ref": "#/components/schemas/DosingPreview" },
+          "enabled": {
+            "type": "boolean",
+            "const": false
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "journal",
+          "preview",
+          "enabled",
+          "reason"
+        ]
+      },
+      "Event": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warn"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "level",
+          "kind",
+          "message"
+        ]
+      },
+      "Scenario": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "sensor_missing",
+              "sensor_stale",
+              "dosing_low",
+              "dosing_high_ph",
+              "dosing_unknown_units",
+              "climate_cold",
+              "climate_both",
+              "climate_missing_water",
+              "climate_stale_water",
+              "climate_hot",
+              "climate_missing_air",
+              "climate_stale_humidity",
+              "lost_ack",
+              "link_loss",
+              "controller_reset"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description"
+        ]
+      },
+      "ClimateDemand": {"type": "object", "additionalProperties": false, "required": ["heaterOutlet", "fanOutlet", "heater", "fan", "fanForTemperature", "fanForHumidity"], "properties": {"heaterOutlet": {"type": "integer", "const": 1}, "fanOutlet": {"type": "integer", "const": 4}, "heater": {"type": "boolean"}, "fan": {"type": "boolean"}, "fanForTemperature": {"type": "boolean"}, "fanForHumidity": {"type": "boolean"}}, "description": "Demand is independent of outlet acknowledgment. Outlet assignments apply only to the simulator."},
+      "Snapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "climate": { "$ref": "#/components/schemas/ClimateDemand" },
+          "mode": {
+            "type": "string",
+            "const": "simulation"
+          },
+          "hardwareConnected": {
+            "type": "boolean",
+            "const": false
+          },
+          "instanceId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "serverNow": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dosing": {
+            "$ref": "#/components/schemas/Dosing"
+          },
+          "link": {
+            "$ref": "#/components/schemas/Link"
+          },
+          "scenario": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "sensor_missing",
+              "sensor_stale",
+              "dosing_low",
+              "dosing_high_ph",
+              "dosing_unknown_units",
+              "climate_cold",
+              "climate_both",
+              "climate_missing_water",
+              "climate_stale_water",
+              "climate_hot",
+              "climate_missing_air",
+              "climate_stale_humidity",
+              "lost_ack",
+              "link_loss",
+              "controller_reset"
+            ]
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Scenario"
+            }
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reading"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            }
+          },
+          "outlets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Outlet"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            }
+          }
+        },
+        "required": [
+          "climate",
+          "mode",
+          "hardwareConnected",
+          "instanceId",
+          "revision",
+          "serverNow",
+          "dosing",
+          "link",
+          "scenario",
+          "scenarios",
+          "readings",
+          "history",
+          "outlets",
+          "events"
+        ]
+      },
+      "Command": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "connect",
+              "climate_test",
+              "dose_ph",
+              "dose_pair",
+              "dose_pair_fail",
+              "dose_confirm",
+              "dose_restart",
+              "dose_review",
+              "restart_uno",
+              "test",
+              "on",
+              "stop"
+            ]
+          },
+          "outletId": {
+            "description": "For climate_test, omit to test both climate requests. Manual runs require a single outlet.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          }
+        },
+        "required": [
+          "requestId",
+          "action"
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "const": "accepted"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "connect",
+              "climate_test",
+              "dose_ph",
+              "dose_pair",
+              "dose_pair_fail",
+              "dose_confirm",
+              "dose_restart",
+              "dose_review",
+              "restart_uno",
+              "test",
+              "on",
+              "stop"
+            ]
+          },
+          "outletId": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "durationMs": {
+            "type": "integer",
+            "enum": [
+              0,
+              3000,
+              30000
+            ]
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "requestId",
+          "status",
+          "action",
+          "outletId",
+          "durationMs",
+          "acceptedAt"
+        ]
+      },
+      "ScenarioRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "sensor_missing",
+              "sensor_stale",
+              "dosing_low",
+              "dosing_high_ph",
+              "dosing_unknown_units",
+              "climate_cold",
+              "climate_both",
+              "climate_missing_water",
+              "climate_stale_water",
+              "climate_hot",
+              "climate_missing_air",
+              "climate_stale_humidity",
+              "lost_ack",
+              "link_loss",
+              "controller_reset"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "Empty": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "OK": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          },
+          "mode": {
+            "type": "string",
+            "const": "simulation"
+          },
+          "dosingEnabled": {
+            "type": "boolean",
+            "const": false
+          },
+          "hardwareConnected": {
+            "type": "boolean",
+            "const": false
+          }
+        },
+        "required": [
+          "status",
+          "mode",
+          "dosingEnabled",
+          "hardwareConnected"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    }
+  }
+}

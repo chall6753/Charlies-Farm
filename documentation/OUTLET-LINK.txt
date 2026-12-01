@@ -1,0 +1,151 @@
+ESP32 -> UNO OUTLET COMMAND LINK v1
+BENCH VERIFIED ON BOTH CONTROLLERS — November 29, 2026
+
+WHAT THIS CHANGE DOES
+Physical outlet numbers cross the link; only the Uno knows relay pins/polarity.
+The shared map is firmware/shared/include/outlet_map.h:
+  Outlet 1: D11, SSR CH2, LOW ON / HIGH OFF.
+  Outlet 2: D8, mechanical IN1 COM-NC, HIGH ON / LOW OFF.
+  Outlet 3: D10, SSR CH1, LOW ON / HIGH OFF.
+  Outlet 4: D9, mechanical IN2 COM-NO, LOW ON / HIGH OFF.
+The Uno now runs the outlet-link receiver build. The older manual relay-test
+image remains a separate build with its own console commands.
+
+This is a bounded commissioning interface, not continuous farm automation.
+Manual runs use one outlet. Host climate tests use virtual outlets 1 and 4.
+Manual load tests confirmed water heater on outlet 1, grow light on outlet 3,
+and fan on outlet 4. Outlet 2 is reserved empty because its normally closed
+contact can energize the outlet during reset or loss of coil power.
+No PHP role, RTC schedule, sensor reading or dosing preview can authorize ON.
+Dosing remains disabled; no pump executor or chemical command was added.
+
+BUILD SELECTION (COMPILE ONLY)
+  .\scripts\build-firmware.ps1 -Controller esp32 -Environment outlet-link
+  .\scripts\build-firmware.ps1 -Controller uno -Environment outlet-link
+  .\scripts\build-firmware.ps1 -Controller all
+The helper's all option now builds seven images. No upload target is used.
+Both projects still default to diagnostic. ESP32 nodemcu-32s builds the sensor
+controller with FARM_LINK_ENABLE=0; only its explicit outlet-link build sets 1.
+The new ESP32 code releases GPIO12/14/26/27 as plain inputs and retires the old
+PHP relay fetch and light/heater GPIO schedule in BOTH controller selections.
+RTC health and telemetry continue. This is not compatible with the original
+Uno raw-input-mirroring sketch: do not deploy one side as an isolated upgrade.
+
+BENCH-VERIFIED WIRING
+  ESP32 GPIO17 TX -> MH converter LV3 / HV3 -> Uno D0 RX.
+  Uno D1 TX -> MH converter HV4 / LV4 -> ESP32 GPIO16 RX.
+  9600 baud, 8 data bits, no parity, one stop bit; bidirectional plus reference.
+  Converter channels 1 and 2 remain on the sensor I2C bus. LV uses ESP32 3V3,
+  HV uses Uno 5 V, and both boards share logic ground.
+The old D4-D7 control wires were removed. The Uno USB bridge is held in reset
+with a removable jumper on its RESET and GND header pins beside the USB jack.
+With power off, remove D0/D1 wires and the bridge jumper before Uno USB
+programming. Restore them with power off afterward.
+Firmware OFF is not physical isolation: NC outlet 2 can conduct during reset,
+bootloader time or loss of relay coil power. ACK is never contact feedback.
+
+HUMAN COMMANDS — ESP32 USB CONSOLE
+The USB-only ESP32 outlet-link build accepts the commands below. The later
+wifi-outlet-link build accepts USB STOP and STATUS and receives bounded
+pulses from the private Wi-Fi test page. See WIFI-OUTLET-TEST.md.
+USB console: 115200 baud; uppercase commands ending CR, LF or CRLF.
+  CONNECT   Generate fresh nonzero random session token; handshake commands
+            all OFF. Wait for state=2 (ready) before requesting a run.
+  TEST n    Explicit outlet 1..4 request, up to 3000 ms.
+  ON n      Explicit outlet 1..4 request, up to 30000 ms.
+  STOP      Priority all-OFF request; disconnect and cancel pending intent.
+  STATUS    Report link state, pending ACK and validity/value of last command
+            acknowledgment. Neither this nor the ACK measures physical power.
+States: 0=disconnected, 1=connecting, 2=ready, 3=running, 4=fault.
+Each run consumes the ready state. Completion/STOP/fault requires CONNECT plus
+a NEW explicit run request. A busy or unacknowledged link rejects runs; nothing
+is queued for later. If a heartbeat is awaiting ACK, retry after it completes.
+Invalid/oversized/nonprintable/unfinished console input faults and queues STOP.
+The console has a 15-character line limit and 1000 ms first-byte deadline.
+
+WIRE FORMAT (EXACTLY 37 BYTES, INCLUDING LF)
+  CF1|K|1234ABCD|00000003|0|00000|CCCC\n
+  0..2   CF1: protocol marker/version
+  4      kind: H hello, R manual run, C climate test, K heartbeat, X stop, A ack, E rejected/error
+  6..13  session: 8 uppercase hexadecimal digits
+  15..22 sequence: 8 uppercase hexadecimal digits
+  24     outlet bitmask: one hex digit (bit 0=outlet 1 through bit 3=outlet 4)
+  26..30 duration: 5 decimal milliseconds (ACK reports remaining run time)
+  32..35 CRC: 4 uppercase hex digits, covers bytes 0..31 including separator
+  36     LF. Machine protocol does not accept CRLF or free-form text.
+CRC-16: polynomial 0x1021, initial 0xFFFF, no reflection/final XOR.
+The standard string 123456789 checks to 0x29B1. CCCC above is a placeholder,
+not an example that can be transmitted; encode() calculates the actual value.
+
+H: nonzero new session, sequence=1, mask=0, duration=0; all OFF, establish session.
+R: exact next sequence, one of masks 1/2/4/8, duration 1..30000 ms; require idle.
+C: exact next sequence, nonzero subset of mask 9. Start from idle with
+   duration 30000 ms, or remove an active outlet with duration 0. A reduction
+   preserves the original deadline. ESP32 USB commands remain manual.
+K: exact next sequence, mask=0, duration=0; keep link alive, NOT extend a run.
+X: mask=0, duration=0; all OFF and forget session, even with unknown session/seq.
+A: echo request session/sequence; report mask and remaining time at processing.
+E: echo parsed request session/sequence; all OFF, session forgotten.
+Unframed/corrupt traffic gets no ACK because its correlation fields are untrusted.
+
+The ESP32 uses stop-and-wait: at most one unacknowledged H/R/C/K. Sequences start
+at 1 and cannot wrap; reconnect with a fresh token before exhaustion. Only an
+ACK matching the pending session/sequence and expected mask permits progress.
+Wrong/late correlation is ignored; rejected/unexpected status faults the link.
+Exact duplicate requests return current commanded state but do not refresh the
+link lease or restart a run. Conflicting duplicates and gaps fail closed to OFF.
+No automatic retry of an uncertain ON and no remembered ON after reset.
+
+TIMING AND FAILURE HANDLING (MONOTONIC UINT32 MILLISECONDS)
+  Sender ACK timeout: 500 ms from enqueue, including any local TX congestion.
+  Sender heartbeat: 500 ms after a valid ACK, while ready or running.
+  Receiver link timeout: 1500 ms since a fresh accepted H/R/C/K.
+  Receiver run timeout: requested duration, maximum 30000 ms, never renewed by K.
+  Partial machine frame timeout: 200 ms from FIRST byte, not most recent byte.
+  Source/destination timers use unsigned subtraction across millis rollover.
+
+On missing ACK or corrupt response, the ESP32 cancels intent, latches fault and
+queues STOP once. If STOP is lost, the Uno's independent lease ends the run.
+A heartbeat arriving at/after lease expiration cannot resurrect the session.
+STOP supersedes the client's unsent frame; bytes already in a UART buffer cannot
+be recalled. Receiver limits remain the fallback. A stalled/reset CPU or electrical
+fault is outside software guarantees. Timers run when loop() is serviced.
+
+Buffers are fixed-size; no String/heap in the protocol/state machines. Adapters
+check room for a whole frame before writing and bound per-loop RX processing.
+Uno applies output intent before ACK, using OFF-before-ON changes. Malformed or
+overlong lines discard through LF; partial lines time out even if bytes trickle.
+CONNECT sends a leading LF on the ESP32 adapter to recover a leftover partial
+frame before its new handshake. A blank line at the Uno commands OFF, not ON.
+ACK can age in transit; it reports command processing, not guaranteed current
+state at arrival. Client local run deadlines and receiver limits still apply.
+
+Session IDs/sequence/CRC protect ordinary correlation and accidental corruption.
+They are NOT authentication or cryptographic replay protection. There is no
+persistent boot nonce on Uno or adversarial transport security; do not expose
+this protocol to untrusted senders. Future production control needs explicit
+appliance policy, confirmed wiring, operational limits and physical feedback.
+
+CODE READING ORDER
+  shared/include/outlet_map.h       One source of truth for pin/polarity.
+  shared/include/outlet_protocol.h  Framing/checksum and bounded parser.
+  shared/include/outlet_receiver.h  Uno session/run/lease policy; pure functions.
+  shared/include/outlet_client.h    ESP32 connection/ACK/heartbeat/run state.
+  esp32/include/outlet_link_io.h    UART2 and USB-console adapter, build gated.
+  esp32/src/main.cpp               Services link around sensor/clock/telemetry work.
+  arduino-uno/src/outlet_link.cpp   Applies map and emits ACK after GPIO commands.
+Paths above are under firmware/. Comments document ownership and side effects.
+
+HOST VERIFICATION
+  .\scripts\test-outlet-link.ps1
+  .\scripts\test-esp32-logic.ps1
+The first runner exercises the production portable ESP32 client, frame codec,
+Uno parser/receiver and actual Uno loop with fake UART/GPIO/time, plus the
+existing manual-relay regression. It also tests the actual ESP32 UART/console
+adapter with fake ports, both enabled and disabled. An independent oracle asserts all four pins
+and polarities. Cases cover startup latch order, every outlet, 3s/30s boundaries,
+heartbeat/loss, dropped ACK and STOP, resets, CRC/partial/oversized traffic,
+duplicates, invalid fields, stale session/ACK, backpressure and clock rollover.
+No sleep, hardware, serial connection, network call or upload is used by tests.
+Build checks cover actual Arduino/ESP32 APIs. UART waveform/voltage, ESP32 task
+timing, USB contention, relay contacts and load suitability remain unverified.

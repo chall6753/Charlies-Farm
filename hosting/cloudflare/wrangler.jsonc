@@ -1,0 +1,18 @@
+{
+  "name": "charlies-farm-spectator",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-29",
+  "assets": {
+    "directory": "../../backend/cmd/spectator/site",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "FARM_PUBLIC",
+      "database_name": "charlies-farm-public",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ]
+}
