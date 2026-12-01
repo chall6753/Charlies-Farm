@@ -38,4 +38,3 @@ try {
     [IO.Directory]::Move($stage,$dest)
     Write-Output "Restored and verified $($manifest.files.Count) files in $dest"
 } finally { $zip.Dispose() }
-
