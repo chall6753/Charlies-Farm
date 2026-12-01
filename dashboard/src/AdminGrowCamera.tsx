@@ -26,6 +26,23 @@ export default function AdminGrowCamera() {
   const [open, setOpen] = useState(() => new URLSearchParams(window.location.search).get('live') === '1')
   const [status, setStatus] = useState(open ? 'Connecting…' : '')
   const [error, setError] = useState('')
+  const [moving, setMoving] = useState(false)
+  const [moveStatus, setMoveStatus] = useState('')
+  async function move(direction: string) {
+    setMoving(true)
+    setMoveStatus(direction === 'recall' ? 'Returning to grow view…' : 'Moving ' + direction + '…')
+    try {
+      const response = await fetch('/api/v1/camera/move', {
+        method: 'POST', headers: {'X-Farm-Camera':'move'}, body:direction,
+        signal: AbortSignal.timeout(10000)
+      })
+      if (response.status === 401) throw Error('Sign in again to move the camera.')
+      if (!response.ok) throw Error('Camera did not acknowledge the move. Try again.')
+      setMoveStatus(direction === 'recall' ? 'Grow view requested.' : 'Moved ' + direction + '.')
+    } catch (failure) {
+      setMoveStatus(failure instanceof Error ? failure.message : 'Camera control is unavailable.')
+    } finally {setMoving(false)}
+  }
   const videoRef = useRef<HTMLVideoElement>(null)
 
   useEffect(() => {
@@ -114,6 +131,18 @@ export default function AdminGrowCamera() {
         <video ref={videoRef} aria-label="Live grow tent video" autoPlay muted playsInline controls disableRemotePlayback />
         <span className={`tag ${status === 'Live' ? 'green' : 'neutral'}`} role="status">{status}</span>
       </div> : <div className="admin-camera-placeholder"><Icon name="camera" size={34} /><p>Open live view to connect to the camera.</p></div>}
+      {open && <fieldset className="camera-movement" disabled={moving || status !== 'Live'}>
+        <legend>Pan and tilt</legend>
+        <div className="camera-directions">
+          {(['up','left','right','down'] as const).map(direction =>
+            <button type="button" className={'button subtle camera-' + direction} key={direction}
+              aria-label={'Move camera ' + direction} onClick={() => void move(direction)}>
+              {{up:'↑',left:'←',right:'→',down:'↓'}[direction]}
+            </button>)}
+        </div>
+        <button type="button" className="button subtle" onClick={() => void move('recall')}>Return to grow view</button>
+        <small role="status">{moveStatus}</small>
+      </fieldset>}
       {error && <p className="alert warning" role="alert">{error}</p>}
     </section>
   </FarmWorkspace>

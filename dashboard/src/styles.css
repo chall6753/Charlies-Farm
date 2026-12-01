@@ -1533,6 +1533,12 @@ td:nth-child(2) {
 }
 
 .admin-camera { max-width:1000px }
+.camera-movement{border:0;margin:1rem 0 0;padding:0}
+.camera-movement legend{font-weight:650;margin-bottom:.5rem}
+.camera-directions{display:grid;grid-template-columns:repeat(3,3.25rem);gap:.25rem}
+.camera-directions .button{min-height:44px;font-size:1.2rem}
+.camera-up{grid-column:2}.camera-left{grid-column:1}.camera-right{grid-column:3}.camera-down{grid-column:2}
+.camera-movement small{display:block;min-height:1.4em;margin-top:.4rem}
 .admin-camera-screen, .admin-camera-placeholder {
   background:#edf2ee;
   border-radius:8px;
