@@ -37,6 +37,7 @@ bool testSent = false;
 void setClock(const char *digits);
 #if FARM_DOSING
 void doseCommand(const char *command);
+void testEcPower();
 #endif
 #endif
 farm::FrameParser replies;
@@ -58,6 +59,9 @@ void execute(uint32_t now) {
 #if FARM_AUTOMATION
         testOutlet = 0;
         automation.stop(client);
+#if FARM_DOSING
+        doseCommand("PAUSED");
+#endif
 #else
         client.stop();
 #endif
@@ -93,6 +97,8 @@ void execute(uint32_t now) {
     } else if (strcmp(command, "CHECK PUMPS") == 0) {
         pumpCheckRequested = true;
 #if FARM_DOSING
+    } else if (!strcmp(command, "EC PULSE")) {
+        testEcPower();
     } else if (!strncmp(command, "DOSE ", 5)) {
         doseCommand(command + 5);
 #endif

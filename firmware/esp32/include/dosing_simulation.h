@@ -26,6 +26,7 @@ enum class DosePhase { Idle, Dispensing, Mixing, Review, StorageFault };
 // Confirmations record commanded completion, not measured delivered volume.
 struct DoseEvent {
     DosePlan reserved;
+    uint32_t sequence = 0, startedLocal = 0;
     unsigned confirmedMask = 0;
     bool reviewRequired = false;
     bool reviewed = false;
@@ -123,6 +124,7 @@ private:
         }
         DoseEvent entry{};
         entry.reserved = plan;
+        entry.sequence = journal_.history.empty() ? 1 : journal_.history.back().sequence + 1;
         journal_.history.push_back(entry);
         pending_ = mask;
         phase_ = DosePhase::Dispensing;

@@ -18,7 +18,7 @@ inline void outletHex(char *out, const uint8_t *bytes, size_t count) {
 // Sign the exact bytes used by the Go broker. Separate prefixes prevent a
 // signed poll from being accepted as a grant. The key stays off the network.
 inline bool outletMAC(char *out, const char *key, const char *purpose, const char *payload) {
-    char bytes[64];
+    char bytes[128];
     const auto length = snprintf(bytes, sizeof bytes, "%s:%s", purpose, payload);
     if (length < 0 || static_cast<size_t>(length) >= sizeof bytes) return false;
     uint8_t digest[32];
@@ -48,7 +48,7 @@ inline ClockSync signedClock(const String &header, const char *nonce, const char
 }
 
 inline bool pollWifiOutlet(const char *url, const char *key, WifiOutletStatus status, WifiOutletGrant &grant,
-                           ClockSync *clock = nullptr) {
+                           ClockSync *clock = nullptr, char *rules = nullptr) {
     constexpr size_t payloadBytes = 51;
     constexpr size_t messageBytes = 116;
     const uint32_t requestedAt = millis();
@@ -66,8 +66,33 @@ inline bool pollWifiOutlet(const char *url, const char *key, WifiOutletStatus st
     http.setTimeout(650);
     http.setReuse(false);
     if (!http.begin(url)) return false;
-    static const char *clockHeader[] = {"X-Farm-Clock"};
-    if (clock) http.collectHeaders(clockHeader, 1);
+    static const char *clockHeader[] = {"X-Farm-Clock","X-Farm-Rules-V1"};
+    if (clock || rules) http.collectHeaders(clockHeader, rules ? 2 : 1);
+    if (status.pumpRun[0]) {
+        // Pump journal and sensor status are independent signed observations.
+        char signedRun[80];
+        snprintf(signedRun, sizeof signedRun, "%s|%s", nonce, status.pumpRun);
+        if (outletMAC(mac, key, "pump-run-v1", signedRun))
+            http.addHeader("X-Farm-Pump-Run", String(status.pumpRun) + "|" + mac);
+    }
+    if (status.doseStop) {
+        char message[96];
+        snprintf(message, sizeof message, "%s|%s", payload, status.doseStop);
+        if (outletMAC(mac, key, "dose-stop-v1", message))
+            http.addHeader("X-Farm-Dose-Stop", String(status.doseStop) + "|" + mac);
+    }
+    if (status.ecHealth) {
+        char message[36];
+        snprintf(message, sizeof message, "%s|%c", nonce, status.ecHealth);
+        if (outletMAC(mac,key,"ec-health-v1",message))
+            http.addHeader("X-Farm-EC-Health",String(status.ecHealth) + "|" + mac);
+    }
+    if (rules && status.ruleWire[0]) {
+        char applied[80];
+        snprintf(applied,sizeof applied,"%s|%s",nonce,status.ruleWire);
+        if(outletMAC(mac,key,"rules-ack-v1",applied))
+            http.addHeader("X-Farm-Rules-V1",String(status.ruleWire)+"|"+mac);
+    }
     http.addHeader("Content-Type", "text/plain");
     const int code = http.POST(String(body));
     // The broker sends a fixed Content-Length. Bound the wait and the response
@@ -87,6 +112,18 @@ inline bool pollWifiOutlet(const char *url, const char *key, WifiOutletStatus st
     }
     if (clock && code == 200 && millis() - requestedAt < 1500)
         *clock = signedClock(http.header(clockHeader[0]), nonce, key, millis());
+    if (rules && code==200 && millis()-requestedAt<1500) {
+        String update=http.header(clockHeader[1]);
+        if(update.length()==142 && !memcmp(update.c_str(),nonce,32) && update[32]=='|' && update[77]=='|') {
+            char signedBytes[78], expected[65];
+            memcpy(signedBytes,update.c_str(),77);
+            signedBytes[77]=0;
+            if(outletMAC(expected,key,"rules-set-v1",signedBytes) && outletMACMatches(expected,update.c_str()+78)) {
+                memcpy(rules,signedBytes+33,44);
+                rules[44]=0;
+            }
+        }
+    }
     http.end();
     if (received != messageBytes || reply[32] != '|' || reply[49] != '|' ||
         reply[payloadBytes] != '|' || memcmp(reply, nonce, 32) != 0) return false;
