@@ -19,12 +19,23 @@ async function explicitRun(page: Page, button: Locator, action: 'test' | 'on' | 
   page.on('request', count)
   try {
     for (let attempt = 0; attempt < 5; attempt++) {
-      await expect(button).toBeEnabled()
-      const responsePromise = page.waitForResponse(response =>
-        response.url().endsWith('/api/v1/commands') &&
-        response.request().postDataJSON().action === action)
-      await button.click()
-      const response = await responsePromise
+      await expect(button).toBeVisible()
+      const [response] = await Promise.all([
+        page.waitForResponse(response =>
+          response.url().endsWith('/api/v1/commands') &&
+          response.request().method() === 'POST' &&
+          response.request().postDataJSON().action === action),
+        // Heartbeat polling can disable the button between Playwright's
+        // actionability check and mouseup, silently suppressing that click.
+        // Check enabled and dispatch one click in the same browser task. Poll
+        // only while disabled; never repeat a click that dispatched a request.
+        expect.poll(() => button.evaluate((element: HTMLButtonElement) => {
+          if (element.disabled) return false
+          element.click()
+          return true
+        })).toBe(true),
+      ])
+      expect(submitted).toBe(attempt + 1)
       if (response.status() === 202) return
       expect(response.status()).toBe(409)
       expect((await response.json()).error.code).toBe('not_ready')
