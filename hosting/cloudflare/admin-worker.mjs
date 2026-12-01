@@ -11,10 +11,12 @@ export default {
     if (!localLogin && !assertion) return reply('Admin sign-in required.', 403)
     const login = localLogin && (path === '/sign-in' || path === '/sign-out')
     const outlet = path === '/api/v1/wifi-outlets'
-    if (!(login || outlet || path === '/api/v1/telemetry' || path === '/' ||
+    const cameraMove = path === '/api/v1/camera/move'
+    if (!(login || outlet || cameraMove || path === '/api/v1/telemetry' || path === '/' ||
         path === '/sprout.svg' || path.startsWith('/assets/'))) return reply('Not found.', 404)
     if (request.method === 'POST') {
-      if ((!outlet && !login) || request.headers.get('Origin') !== url.origin ||
+      if ((!outlet && !login && !cameraMove) || request.headers.get('Origin') !== url.origin ||
+          (cameraMove && request.headers.get('X-Farm-Camera') !== 'move') ||
           (outlet && request.headers.get('X-Farm-Local') !== 'outlet-test')) return reply('Control request rejected.', 403)
     } else if (request.method !== 'GET' && request.method !== 'HEAD') {
       return reply('Method unavailable.', 405)

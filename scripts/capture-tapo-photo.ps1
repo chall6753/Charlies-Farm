@@ -43,7 +43,18 @@ if ($RunScheduled) {
     if ($job.Credential -isnot [pscredential] -or $job.Settings -isnot [hashtable]) {
         throw 'Invalid saved Tapo task configuration.'
     }
-    Save-Photo $job.Settings $job.Credential
+    # Daily tasks are registered in Mountain time. A missed start or a second
+    # invocation should only move the camera if today's photo is still due.
+    $localTime = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow, 'Mountain Standard Time')
+    $clock = $localTime.ToString('HH:mm', [cultureinfo]::InvariantCulture)
+    $photo = Join-Path $job.Settings.Directory ($localTime.ToString('yyyy-MM-dd') + '.jpg')
+    if ($clock -lt $job.Settings.WindowStart -or $clock -ge $job.Settings.WindowEnd -or
+        (Test-Path -LiteralPath $photo -PathType Leaf)) { return }
+    . (Join-Path $PSScriptRoot 'tapo-position-lock.ps1')
+    Invoke-WithTapoPositionLock {
+        & (Join-Path $PSScriptRoot 'tapo-pan-tilt.ps1') -Direction recall -WaitForPosition
+        Save-Photo $job.Settings $job.Credential
+    }
     return
 }
 

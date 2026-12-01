@@ -149,6 +149,7 @@ func tunnelOperator(host string, ownerSession func(string) bool, target *url.URL
 
 func operatorGateway(host string, target *url.URL, hosted bool, authorize func(http.ResponseWriter, *http.Request) bool) http.Handler {
 	origin := "https://" + host
+	moveCamera := cameraMovement(origin, moveTapo)
 	camera := growCamera(&url.URL{Scheme: "http", Host: "127.0.0.1:1984"}, origin)
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
@@ -174,6 +175,10 @@ func operatorGateway(host string, target *url.URL, hosted bool, authorize func(h
 			return
 		}
 		path := r.URL.Path
+		if path == "/api/v1/camera/move" {
+			moveCamera.ServeHTTP(w, r)
+			return
+		}
 		if path == cameraVideoPath {
 			camera.ServeHTTP(w, r)
 			return
