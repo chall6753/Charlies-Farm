@@ -4,12 +4,22 @@
 #include <vector>
 
 namespace hydro {
-// Pump 3 is pH Down. This executor only reserves and dispatches nutrient pairs.
+// A correction is either the nutrient pair or the separate pH Down pump.
 constexpr unsigned nutrientA = 0, nutrientB = 1, phDownPump = 2;
 constexpr std::array<uint8_t, 3> dosePumpAddresses{0x04, 0x03, phDownPumpAddress};
 constexpr unsigned dosePumpBit(unsigned pump) { return 1u << pump; }
 constexpr unsigned nutrientPairMask = dosePumpBit(nutrientA) | dosePumpBit(nutrientB);
+constexpr unsigned phDownMask = dosePumpBit(phDownPump);
+constexpr unsigned correctionMl = 1;
 struct DosePlan { std::array<unsigned, dosePumpAddresses.size()> ml{}; };
+inline unsigned planMask(const DosePlan &plan) {
+    unsigned mask = 0;
+    for (unsigned pump = 0; pump < plan.ml.size(); ++pump) {
+        if (plan.ml[pump] > correctionMl) return 0;
+        if (plan.ml[pump]) mask |= dosePumpBit(pump);
+    }
+    return mask == nutrientPairMask || mask == phDownMask ? mask : 0;
+}
 enum class DosePhase { Idle, Dispensing, Mixing, Review, StorageFault };
 // Runtime journal, restored from a snapshot before constructing the executor.
 // Each event reserves the entire plan before either pump receives a start.
@@ -31,7 +41,7 @@ struct DoseJournal {
 };
 class DosingSimulation {
 public:
-    static constexpr uint32_t mixMs = 300000;
+    static constexpr uint32_t mixMs = doseIntervalMs;
     // No trusted wall clock across a restart: wait a full mixing interval
     // from this boot. Callers discard old readings and acquire on the new clock.
     explicit DosingSimulation(DoseJournal &journal, uint32_t bootMs = 0)
@@ -48,7 +58,7 @@ public:
         case DosePhase::StorageFault: return "Dose journal unavailable";
         case DosePhase::Review: return "Delivery uncertain - review required";
         case DosePhase::Mixing: return "Waiting for mixing and fresh readings";
-        case DosePhase::Dispensing: return "Simulated delivery in progress";
+        case DosePhase::Dispensing: return "Delivery in progress";
         default: return "Idle";
         }
     }
@@ -64,33 +74,21 @@ public:
     DosePhase phase() const { return phase_; }
     unsigned pendingMask() const { return pending_; }
 
-    // The simulation accepts nutrient pairs only. A pH preview stays advisory.
     DosePlan requestNutrients(const WaterReadings &water, const DosingPolicy &policy,
                               uint32_t now, unsigned readyMask, unsigned remainingBudgetMl) {
-        if (phase_ == DosePhase::Review || phase_ == DosePhase::Dispensing) return {};
-        if (!evaluateDosing(water, now, policy).nutrients) return {};
-        if (phase_ == DosePhase::Mixing) {
-            const auto elapsed = now - finishedAt_;
-            if (elapsed < mixMs) return {};
-            // Validated samples must have been taken at or after mixing ended.
-            const auto afterMix = [now, elapsed](const Reading &r) {
-                return now - r.sampledAtMs <= elapsed - mixMs;
-            };
-            if (!afterMix(water.ec) || !afterMix(water.temperature)) return {};
-        }
-        if ((readyMask & nutrientPairMask) != nutrientPairMask || remainingBudgetMl < 2) return {};
-        DosePlan plan;
-        for (unsigned pump : {nutrientA, nutrientB}) {
-            if (journal_.reservedMl(pump) >= journal_.limitsMl[pump]) return {};
-            plan.ml[pump] = 1;
-        }
-        DoseEvent entry{};
-        entry.reserved = plan;
-        journal_.history.push_back(entry);
-        pending_ = nutrientPairMask;
-        phase_ = DosePhase::Dispensing;
-        return plan;
+        if (!evaluateDosing(water, now, policy).nutrients ||
+            !readyFor(water.ec, now) || !readyFor(water.temperature, now) ||
+            remainingBudgetMl < 2 * correctionMl) return {};
+        return reserve(nutrientPairMask, readyMask);
     }
+
+    DosePlan requestPhDown(const WaterReadings &water, const DosingPolicy &policy,
+                           uint32_t now, unsigned readyMask, unsigned remainingBudgetMl) {
+        if (evaluateDosing(water, now, policy).ph != PhSuggestion::Lower ||
+            !readyFor(water.ph, now) || remainingBudgetMl < correctionMl) return {};
+        return reserve(phDownMask, readyMask);
+    }
+
     // Each bit confirms completed delivery and idle. Duplicate reports cannot
     // restart the timer. An uncertain result halts the entire simulated event.
     void report(unsigned finishedMask, bool uncertain, uint32_t now) {
@@ -106,7 +104,30 @@ public:
         pending_ &= ~finishedMask;
         if (!pending_) { finishedAt_ = now; phase_ = DosePhase::Mixing; }
     }
+
 private:
+    bool readyFor(const Reading &reading, uint32_t now) const {
+        if (phase_ == DosePhase::Idle) return true;
+        if (phase_ != DosePhase::Mixing) return false;
+        const auto elapsed = now - finishedAt_;
+        return elapsed >= mixMs && now - reading.sampledAtMs <= elapsed - mixMs;
+    }
+
+    DosePlan reserve(unsigned mask, unsigned readyMask) {
+        if ((readyMask & mask) != mask) return {};
+        DosePlan plan;
+        for (unsigned pump = 0; pump < plan.ml.size(); ++pump) {
+            if (!(mask & dosePumpBit(pump))) continue;
+            if (journal_.reservedMl(pump) >= journal_.limitsMl[pump]) return {};
+            plan.ml[pump] = correctionMl;
+        }
+        DoseEvent entry{};
+        entry.reserved = plan;
+        journal_.history.push_back(entry);
+        pending_ = mask;
+        phase_ = DosePhase::Dispensing;
+        return plan;
+    }
     DoseJournal &journal_;
     DosePhase phase_ = DosePhase::Idle;
     unsigned pending_ = 0;

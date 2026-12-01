@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include "pump_preflight.h"
 
 namespace {
 constexpr uint32_t primeMs = 15000;
@@ -68,27 +69,19 @@ bool query(const char *command, char (&text)[32]) {
     return reply(command, text);
 }
 
-enum class PumpStatus { Idle, Running, Unknown };
+using hydro::PumpStatus;
 
 PumpStatus readPumpStatus() {
     char text[32];
-    if (!query("D,?", text) || strncmp(text, "?D,", 3)) return PumpStatus::Unknown;
-    const char *status = strchr(text + 3, ',');
-    if (!status || status == text + 3) return PumpStatus::Unknown;
-    if (!strcmp(status, ",0")) return PumpStatus::Idle;
-    if (!strcmp(status, ",1")) return PumpStatus::Running;
-    return PumpStatus::Unknown;
+    return query("D,?", text) ? hydro::pumpStatus(text) : PumpStatus::Unknown;
 }
 
 bool pumpIdle() { return readPumpStatus() == PumpStatus::Idle; }
 
 bool preflight() {
     char text[32];
-    if (!query("i", text) || strncasecmp(text, "?i,PMP,", 7) || !text[7]) return false;
-    if (!query("Dstart,?", text) || strncasecmp(text, "?Dstart,", 8)) return false;
-    char *end = nullptr;
-    const double amount = std::strtod(text + 8, &end);
-    return end != text + 8 && *end == '\0' && amount == 0 && pumpIdle();
+    return query("i", text) && hydro::pumpIdentity(text) &&
+        query("Dstart,?", text) && hydro::pumpStartupDisabled(text) && pumpIdle();
 }
 
 void stopPump(bool lock) {

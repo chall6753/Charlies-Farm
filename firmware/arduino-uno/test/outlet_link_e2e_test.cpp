@@ -10,6 +10,7 @@
 #include "dosing_decisions.h"
 #include "climate_rules.h"
 #include "wifi_outlet_run.h"
+#include "automation_run.h"
 
 uint32_t clockMs = 0, nextSession = 100;
 unsigned uartBegins = 0;
@@ -28,6 +29,7 @@ void digitalWrite(uint8_t pin, uint8_t value) {
     levels.at(pin) = value;
 }
 void pinMode(uint8_t pin, uint8_t mode) { modes.at(pin) = mode; }
+#define FARM_AUTOMATION_RECEIVER 1
 #include "../src/outlet_link.cpp"
 }
 
@@ -249,6 +251,103 @@ void wifiAndUsbDriveTheSamePins() {
     }
 }
 
+void automaticClimateAndLight() {
+    hydro::AutomationRun automatic;
+    hydro::AutomationSamples samples;
+    const auto checkMask = [](uint8_t mask) {
+        for (unsigned i = 0; i < farm::outletCount; ++i) {
+            const auto &outlet = farm::outlets[i];
+            const auto level = mask & (1U << i) ? outlet.onLevel : farm::offLevel(outlet);
+            assert(uno::levels.at(outlet.pin) == level);
+        }
+    };
+    const auto advance = [&](uint32_t time) {
+        step(time);
+        automatic.service(samples, time, esp::client);
+        step(time);
+    };
+    const auto setClimate = [&](uint32_t time, float water, float air, float humidity) {
+        samples.water = {water, hydro::ReadStatus::Ready, time};
+        samples.air = {air, hydro::ReadStatus::Ready, time};
+        samples.humidity = {humidity, hydro::ReadStatus::Ready, time};
+    };
+    const auto start = clockMs + 100;
+    setClimate(start, 17, 27, 50);
+    samples.clockValid = true;
+    samples.clockAt = start;
+    samples.minuteOfDay = 359;
+    advance(start);
+    checkMask(0); // Fresh demand alone cannot arm the controller.
+    assert(automatic.arm(start, esp_random(), esp::client));
+    advance(start);
+    checkMask(0x09);
+
+    samples.minuteOfDay = 360;
+    advance(start + 50);
+    checkMask(0x0d);
+    const auto enabledTransitions = uno::transitions;
+    // A stable demand runs through leases without cycling the relays.
+    for (uint32_t elapsed = 100; elapsed <= 35000; elapsed += 100) {
+        const auto time = start + elapsed;
+        if (elapsed % 5000 == 0) setClimate(time, 17, 27, 50);
+        samples.clockAt = time;
+        advance(time);
+        checkMask(0x0d);
+    }
+    assert(uno::transitions == enabledTransitions);
+    samples.clockValid = false;
+    advance(clockMs + 1);
+    checkMask(0x09);
+    samples.clockValid = true;
+    samples.minuteOfDay = 1260;
+    samples.clockAt = clockMs;
+    advance(clockMs + 1);
+    checkMask(0x09);
+    samples.water = {};
+    advance(clockMs + 1);
+    checkMask(0x08); // Missing water reading must leave the fan independent.
+    // The humidity branch keeps the fan requested even if air temp goes stale.
+    samples.air.sampledAtMs = clockMs - 10000;
+    samples.humidity = {80, hydro::ReadStatus::Ready, clockMs};
+    advance(clockMs + 1);
+    checkMask(0x08);
+    samples.humidity = {};
+    advance(clockMs + 1);
+    checkMask(0);
+
+    setClimate(clockMs, 17, 27, 50);
+    advance(clockMs + 1);
+    checkMask(0x09);
+    uno::setup();
+    checkMask(0);
+    advance(clockMs + 700);
+    assert(!automatic.armed());
+    advance(clockMs + 100);
+    checkMask(0); // No automatic re-arm after an Uno reset.
+}
+
+void automationPermissionExpiresDespiteHeartbeats() {
+    farm::OutletReceiver receiver(true);
+    constexpr uint32_t session = 27;
+    assert(receiver.receive({'H', session, 1, 0, 0}, 0).kind == 'A');
+    const farm::Frame grant{'T', session, 2, 1, farm::automationLeaseMs};
+    assert(receiver.receive(grant, 0).mask == 1);
+    assert(receiver.receive(grant, 350).mask == 1); // duplicate must not renew the lease
+    for (uint32_t n = 1; n < 5; ++n)
+        assert(receiver.receive({'K', session, n + 2, 0, 0}, 500 * n).mask == 1);
+    receiver.tick(farm::automationLeaseMs - 1);
+    assert(receiver.mask() == 1);
+    const auto reject = receiver.receive({'T', session, 7, 1, farm::automationLeaseMs}, farm::automationLeaseMs);
+    assert(reject.kind == 'E' && receiver.mask() == 0);
+
+    farm::OutletReceiver standard;
+    assert(standard.receive({'H', session, 1, 0, 0}, 0).kind == 'A');
+    assert(standard.receive(grant, 1).kind == 'E' && standard.mask() == 0);
+    assert(receiver.receive({'H', session + 1, 1, 0, 0}, 3000).kind == 'A');
+    assert(receiver.receive({'T', session + 1, 2, 2, farm::automationLeaseMs}, 3001).kind == 'E');
+    assert(receiver.mask() == 0); // Outlet 2 is excluded from automatic control.
+}
+
 int main() {
     static_assert(!hydro::dosingEnabled, "Automatic dosing must stay disabled");
     uno::setup();
@@ -267,6 +366,10 @@ int main() {
     restarts();
     climateSimulation();
     wifiAndUsbDriveTheSamePins();
+    automaticClimateAndLight();
+    automationPermissionExpiresDespiteHeartbeats();
     std::cout << "End-to-end PASS: four outlets, lost/late ACK, duplicate RUN, cable loss, "
                  "Uno and ESP32 restart, explicit recovery, climate mask reduction and USB/Wi-Fi GPIO parity.\n";
+    std::cout << "Local automation PASS: temperature, humidity, light clock, stale input, "
+                 "lease renewal without relay cycling, expiration with heartbeats, and reset disarming.\n";
 }

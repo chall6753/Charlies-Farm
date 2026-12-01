@@ -7,8 +7,11 @@
  */
 #include <Arduino.h>
 #include "outlet_receiver.h"
+#ifndef FARM_AUTOMATION_RECEIVER
+#define FARM_AUTOMATION_RECEIVER 0
+#endif
 namespace {
-farm::OutletReceiver receiver;
+farm::OutletReceiver receiver{FARM_AUTOMATION_RECEIVER != 0};
 farm::FrameParser parser;
 farm::Frame reply;
 bool replyPending = false;

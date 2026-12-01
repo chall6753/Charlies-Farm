@@ -13,6 +13,7 @@ namespace hydro {
 // There is no actuator interface or enable switch in this analysis module.
 constexpr bool dosingEnabled = false;
 constexpr uint8_t phDownPumpAddress = 0x01;
+constexpr uint32_t doseIntervalMs = 300000;
 enum class PhSuggestion { None, Lower };
 enum class DecisionReason { InRange, ThresholdCrossed, LowPhAttention, InvalidSensor, UnitsUnconfirmed, InvalidPolicy };
 /// One acquisition cycle; reset this snapshot before requesting new samples.
@@ -30,6 +31,14 @@ struct DosingPolicy {
     float ecLow = 1200;
     bool ecUnitsConfirmed = false;
 };
+
+inline DosingPolicy nftLettucePolicy() {
+    DosingPolicy policy;
+    policy.phHigh = 6.2f;
+    policy.ecLow = 1300; // Atlas EZO conductivity output in µS/cm.
+    policy.ecUnitsConfirmed = true;
+    return policy;
+}
 /// Per-branch reasons explain why a suggestion is absent; validity is not calibration.
 struct DosingPreview {
     Quality phQuality = Quality::Missing;

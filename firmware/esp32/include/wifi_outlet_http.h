@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <HTTPClient.h>
 #include <mbedtls/md.h>
+#include "clock_holdover.h"
 #include "wifi_outlet_run.h"
 
 namespace hydro {
@@ -28,7 +29,26 @@ inline bool outletMAC(char *out, const char *key, const char *purpose, const cha
     return true;
 }
 
-inline bool pollWifiOutlet(const char *url, const char *key, WifiOutletStatus status, WifiOutletGrant &grant) {
+inline bool outletMACMatches(const char *expected, const char *actual) {
+    uint8_t different = 0;
+    for (size_t i = 0; i < 64; ++i) different |= expected[i] ^ actual[i];
+    return !different;
+}
+
+inline ClockSync signedClock(const String &header, const char *nonce, const char *key, uint32_t receivedAt) {
+    constexpr size_t payloadBytes = 43;
+    if (header.length() != payloadBytes + 1 + 64 ||
+        memcmp(header.c_str(), nonce, 32) != 0 || header[32] != '|' || header[payloadBytes] != '|') return {};
+    char payload[payloadBytes + 1], expected[65];
+    memcpy(payload, header.c_str(), payloadBytes);
+    payload[payloadBytes] = '\0';
+    if (!outletMAC(expected, key, "clock", payload) ||
+        !outletMACMatches(expected, header.c_str() + payloadBytes + 1)) return {};
+    return {parseClockEpoch(payload + 33), receivedAt};
+}
+
+inline bool pollWifiOutlet(const char *url, const char *key, WifiOutletStatus status, WifiOutletGrant &grant,
+                           ClockSync *clock = nullptr) {
     constexpr size_t payloadBytes = 51;
     constexpr size_t messageBytes = 116;
     const uint32_t requestedAt = millis();
@@ -46,6 +66,8 @@ inline bool pollWifiOutlet(const char *url, const char *key, WifiOutletStatus st
     http.setTimeout(650);
     http.setReuse(false);
     if (!http.begin(url)) return false;
+    static const char *clockHeader[] = {"X-Farm-Clock"};
+    if (clock) http.collectHeaders(clockHeader, 1);
     http.addHeader("Content-Type", "text/plain");
     const int code = http.POST(String(body));
     // The broker sends a fixed Content-Length. Bound the wait and the response
@@ -63,14 +85,14 @@ inline bool pollWifiOutlet(const char *url, const char *key, WifiOutletStatus st
             }
         }
     }
+    if (clock && code == 200 && millis() - requestedAt < 1500)
+        *clock = signedClock(http.header(clockHeader[0]), nonce, key, millis());
     http.end();
     if (received != messageBytes || reply[32] != '|' || reply[49] != '|' ||
         reply[payloadBytes] != '|' || memcmp(reply, nonce, 32) != 0) return false;
     reply[payloadBytes] = '\0';
     if (!outletMAC(mac, key, "grant", reply)) return false;
-    uint8_t different = 0;
-    for (size_t i = 0; i < 64; ++i) different |= mac[i] ^ reply[payloadBytes + 1 + i];
-    if (different) return false;
+    if (!outletMACMatches(mac, reply + payloadBytes + 1)) return false;
 
     uint64_t id = 0;
     for (size_t i = 33; i < 49; ++i) {
@@ -80,7 +102,7 @@ inline bool pollWifiOutlet(const char *url, const char *key, WifiOutletStatus st
         else return false;
     }
     const char action = reply[50];
-    if (action == '\0' || !strchr("0134k", action) || (id == 0) != (action == '0')) return false;
+    if (action == '\0' || !strchr("0134567k", action) || (id == 0) != (action == '0')) return false;
     grant = {id, action, requestedAt};
     return true;
 }

@@ -25,7 +25,7 @@ public:
         : journal_(journal), store_(store), storageHealthy_(store.load(journal)),
           simulation_(journal, bootMs), pumps_(pumps) {
         static_assert(!dosingEnabled, "Automatic dosing must remain disabled");
-        if (phase() == DosePhase::Review || phase() == DosePhase::StorageFault) stopPair();
+        if (phase() == DosePhase::Review || phase() == DosePhase::StorageFault) stopLastPlan();
     }
 
     DosePhase phase() const { return storageHealthy_ ? simulation_.phase() : DosePhase::StorageFault; }
@@ -37,20 +37,18 @@ public:
         if (!storageHealthy_) return DoseRequestResult::StorageFault;
         if (phase() == DosePhase::Review || phase() == DosePhase::Dispensing) return DoseRequestResult::Blocked;
         if (journal_.history.size() >= DoseJournalStore::maxEntries) return DoseRequestResult::Blocked;
-        const unsigned ready = pairIdle() ? nutrientPairMask : 0;
+        const unsigned ready = pumpsIdle(nutrientPairMask) ? nutrientPairMask : 0;
         const auto plan = simulation_.requestNutrients(water, policy, now, ready, remainingBudgetMl);
-        if (!plan.ml[nutrientA]) return DoseRequestResult::Blocked;
-        // A power cut after the durable reservation is always recoverable as
-        // uncertain delivery, even if it happened before the first start.
-        if (!saveJournal()) return DoseRequestResult::StorageFault;
-        startedAt_ = now;
-        for (unsigned pump : {nutrientA, nutrientB}) {
-            if (pumps_.start(dosePumpAddresses[pump], plan.ml[pump], now) != FakePumpStart::Accepted) {
-                fail(0, now);
-                return storageHealthy_ ? DoseRequestResult::ReviewRequired : DoseRequestResult::StorageFault;
-            }
-        }
-        return DoseRequestResult::Started;
+        return startReserved(plan, now);
+    }
+
+    DoseRequestResult requestPhDown(const WaterReadings &water, const DosingPolicy &policy,
+                                   uint32_t now, unsigned remainingBudgetMl) {
+        if (!storageHealthy_) return DoseRequestResult::StorageFault;
+        if (phase() == DosePhase::Review || phase() == DosePhase::Dispensing ||
+            journal_.history.size() >= DoseJournalStore::maxEntries) return DoseRequestResult::Blocked;
+        const unsigned ready = pumpsIdle(phDownMask) ? phDownMask : 0;
+        return startReserved(simulation_.requestPhDown(water, policy, now, ready, remainingBudgetMl), now);
     }
 
     // Poll only unconfirmed pumps. Preserve any completed delivery observed in
@@ -63,7 +61,7 @@ public:
         }
         unsigned completed = 0;
         bool replyLost = false;
-        for (unsigned pump : {nutrientA, nutrientB}) {
+        for (unsigned pump = 0; pump < dosePumpAddresses.size(); ++pump) {
             if (!(simulation_.pendingMask() & dosePumpBit(pump))) continue;
             const auto result = pumps_.delivery(dosePumpAddresses[pump]);
             if (result == FakePumpDelivery::CompleteIdle) completed |= dosePumpBit(pump);
@@ -75,30 +73,54 @@ public:
         }
         if (completed) {
             simulation_.report(completed, false, now);
-            if (!saveJournal()) stopPair();
+            if (!saveJournal()) stopLastPlan();
         }
     }
 
-    // A stop request alone does not establish idle. Both pumps must report
+    // A stop request alone does not establish idle. The reserved pumps must report
     // idle before operator review can begin a fresh mixing interval.
     bool acknowledgeReview(uint32_t now) {
-        if (phase() != DosePhase::Review || !pairIdle()) return false;
+        if (phase() != DosePhase::Review || !pumpsIdle(lastPlanMask())) return false;
         simulation_.acknowledgeReview(now);
         return saveJournal();
     }
 
 private:
-    bool pairIdle() const {
-        return pumps_.idle(dosePumpAddresses[nutrientA]) && pumps_.idle(dosePumpAddresses[nutrientB]);
+    DoseRequestResult startReserved(const DosePlan &plan, uint32_t now) {
+        const auto mask = planMask(plan);
+        if (!mask) return DoseRequestResult::Blocked;
+        // The entire correction is durable before any pump receives a start.
+        if (!saveJournal()) return DoseRequestResult::StorageFault;
+        startedAt_ = now;
+        for (unsigned pump = 0; pump < plan.ml.size(); ++pump) {
+            if (!(mask & dosePumpBit(pump))) continue;
+            if (pumps_.start(dosePumpAddresses[pump], plan.ml[pump], now) != FakePumpStart::Accepted) {
+                fail(0, now);
+                return storageHealthy_ ? DoseRequestResult::ReviewRequired : DoseRequestResult::StorageFault;
+            }
+        }
+        return DoseRequestResult::Started;
     }
 
-    void stopPair() {
-        for (unsigned pump : {nutrientA, nutrientB}) pumps_.stop(dosePumpAddresses[pump]);
+    unsigned lastPlanMask() const {
+        return journal_.history.empty() ? nutrientPairMask : planMask(journal_.history.back().reserved);
+    }
+
+    bool pumpsIdle(unsigned mask) const {
+        for (unsigned pump = 0; pump < dosePumpAddresses.size(); ++pump)
+            if ((mask & dosePumpBit(pump)) && !pumps_.idle(dosePumpAddresses[pump])) return false;
+        return mask != 0;
+    }
+
+    void stopLastPlan() {
+        const auto mask = lastPlanMask();
+        for (unsigned pump = 0; pump < dosePumpAddresses.size(); ++pump)
+            if (mask & dosePumpBit(pump)) pumps_.stop(dosePumpAddresses[pump]);
     }
 
     void fail(unsigned completed, uint32_t now) {
         simulation_.report(completed, true, now);
-        stopPair();
+        stopLastPlan();
         saveJournal();
     }
 

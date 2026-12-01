@@ -14,8 +14,8 @@ public:
     virtual bool commit(const uint8_t *bytes, size_t size) = 0;
 };
 
-// One versioned snapshot. Each entry represents both 1 mL reservations;
-// its byte tracks confirmations and review. Limits come from boot configuration.
+// One versioned snapshot. Entries reserve either 1 mL per nutrient pump or
+// 1 mL pH Down. Limits come from boot configuration.
 class DoseJournalStore {
 public:
     static_assert(nutrientPairMask == 3, "Journal v1 uses confirmation bits 0 and 1");
@@ -40,16 +40,21 @@ public:
         // A missing snapshot could be erased flash. Only an explicitly saved
         // empty snapshot establishes a fresh journal.
         if (result != JournalRead::Loaded || bytes[0] != 'D' || bytes[1] != 'J' ||
-            bytes[2] != 1 || bytes[3] > maxEntries || !checksumMatches(bytes)) return false;
+            (bytes[2] != 1 && bytes[2] != 2) || bytes[3] > maxEntries || !checksumMatches(bytes)) return false;
         std::vector<DoseEvent> restored;
         const size_t count = bytes[3];
         for (size_t i = 0; i < count; ++i) {
             const uint8_t flags = bytes[headerSize + i];
-            if (!validFlags(flags, i + 1 == count)) return false;
+            if (!validFlags(flags, bytes[2], i + 1 == count)) return false;
             DoseEvent event{};
-            event.reserved.ml[nutrientA] = 1;
-            event.reserved.ml[nutrientB] = 1;
-            event.confirmedMask = flags & nutrientPairMask;
+            if (flags & phPlan) {
+                event.reserved.ml[phDownPump] = correctionMl;
+                if (flags & phConfirmed) event.confirmedMask = phDownMask;
+            } else {
+                event.reserved.ml[nutrientA] = correctionMl;
+                event.reserved.ml[nutrientB] = correctionMl;
+                event.confirmedMask = flags & nutrientPairMask;
+            }
             event.reviewRequired = (flags & needsReview) != 0;
             event.reviewed = (flags & reviewed) != 0;
             restored.push_back(event);
@@ -64,11 +69,14 @@ public:
         Snapshot bytes{'D', 'J', 1, static_cast<uint8_t>(count)};
         for (size_t i = 0; i < count; ++i) {
             const auto &event = journal.history[i];
-            if (event.reserved.ml[nutrientA] != 1 || event.reserved.ml[nutrientB] != 1 ||
-                event.reserved.ml[phDownPump] != 0 || (event.confirmedMask & ~nutrientPairMask)) return false;
-            const auto flags = static_cast<uint8_t>(event.confirmedMask |
+            const auto mask = planMask(event.reserved);
+            if (!mask || (event.confirmedMask & ~mask)) return false;
+            const bool acid = mask == phDownMask;
+            if (acid) bytes[2] = 2;
+            const auto confirmed = acid ? phPlan | (event.confirmedMask ? phConfirmed : 0) : event.confirmedMask;
+            const auto flags = static_cast<uint8_t>(confirmed |
                 (event.reviewRequired ? needsReview : 0) | (event.reviewed ? reviewed : 0));
-            if (!validFlags(flags, i + 1 == count)) return false;
+            if (!validFlags(flags, bytes[2], i + 1 == count)) return false;
             bytes[headerSize + i] = flags;
         }
         const auto crc = checksum(bytes);
@@ -78,13 +86,16 @@ public:
     }
 
 private:
-    static constexpr uint8_t needsReview = 1u << 2, reviewed = 1u << 3;
+    static constexpr uint8_t needsReview = 1u << 2, reviewed = 1u << 3,
+                             phPlan = 1u << 4, phConfirmed = 1u << 5;
     static constexpr size_t headerSize = 4, checksumOffset = headerSize + maxEntries;
     using Snapshot = std::array<uint8_t, checksumOffset + 4>;
 
-    static bool validFlags(uint8_t flags, bool last) {
-        if (flags & ~(nutrientPairMask | needsReview | reviewed)) return false;
-        const bool complete = (flags & nutrientPairMask) == nutrientPairMask;
+    static bool validFlags(uint8_t flags, uint8_t version, bool last) {
+        const bool acid = (flags & phPlan) != 0;
+        const unsigned allowed = (acid ? phPlan | phConfirmed : nutrientPairMask) | needsReview | reviewed;
+        if ((acid && version != 2) || (flags & ~allowed)) return false;
+        const bool complete = acid ? (flags & phConfirmed) != 0 : (flags & nutrientPairMask) == nutrientPairMask;
         const bool hasReview = (flags & needsReview) != 0;
         const bool wasReviewed = (flags & reviewed) != 0;
         if (wasReviewed && !hasReview) return false;

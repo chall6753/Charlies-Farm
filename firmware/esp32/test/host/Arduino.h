@@ -1,6 +1,7 @@
 /** @brief Host stubs for the manual pump console. */
 #pragma once
 #include <cstdint>
+#include <cstdio>
 #include <deque>
 #include <string>
 #include <initializer_list>
@@ -13,6 +14,11 @@ struct FakePumpSerial {
     void begin(int) {}
     std::string output;
     void println(const char *line) { output += line; output += '\n'; }
+    template <class... Args> void printf(const char *format, Args... args) {
+        char line[192]{};
+        std::snprintf(line, sizeof line, format, args...);
+        output += line;
+    }
     bool available() const { return !input.empty(); }
     int read() { const int c = input.front(); input.pop_front(); return c; }
 };
