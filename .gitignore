@@ -9,7 +9,7 @@ firmware/*/.vscode/launch.json
 firmware/*/.vscode/ipch
 
 # Local simulator/dashboard outputs; source, contract and lockfile stay tracked.
-dashboard/node_modules/
+dashboard/**/node_modules/
 dashboard/dist/
 dashboard/test-results/
 dashboard/playwright-report/

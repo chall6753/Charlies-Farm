@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --strictPort",
-    "api:types": "openapi-typescript ../backend/api/openapi.json -o src/api-schema.d.ts",
+    "api:types": "npm run generate --workspace @charlies-farm/api-types",
     "build": "tsc --noEmit && vite build",
     "test": "playwright test"
   },
@@ -19,8 +19,8 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
-    "openapi-typescript": "7.13.0",
-    "typescript": "5.9.3",
+    "typescript": "7.0.2",
     "vite": "8.4.0"
-  }
+  },
+  "workspaces": ["tools/api-types"]
 }

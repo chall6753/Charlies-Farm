@@ -11,6 +11,14 @@ Dashboard dependencies are pinned in `dashboard/package-lock.json`. PlatformIO
 platform/library versions are pinned in each `platformio.ini`. These pins do not
 promise bit-for-bit reproducibility of every transitive tool dependency.
 
+The dashboard uses the TypeScript 7 compiler. API generation runs in the
+`dashboard/tools/api-types` npm workspace with TypeScript 5.9.3 because
+`openapi-typescript` 7.13.0 requires the TypeScript 5 compiler API. A single
+`npm ci` in `dashboard` installs both; `npm run api:types` selects the generator
+workspace. Keep its TypeScript version compatible with the generator when
+updating dependencies. Do not use `--force` or `--legacy-peer-deps` to bypass
+that compatibility requirement.
+
 ## Backend, dashboard, and hosting checks
 
 From the repository root:
