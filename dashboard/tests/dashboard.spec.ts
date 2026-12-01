@@ -13,8 +13,39 @@ test('explicit connection, timed outlet test, and no automatic restart', async (
   const outlet = page.getByRole('article', { name: 'Outlet 2', exact: true })
   await expect(outlet.getByRole('button', { name: 'Test · 3s' })).toBeDisabled()
   await page.getByRole('button', { name: 'Connect simulation' }).click()
-  await expect(outlet.getByRole('button', { name: 'Test · 3s' })).toBeEnabled()
-  await outlet.getByRole('button', { name: 'Test · 3s' }).click()
+  const testButton = outlet.getByRole('button', { name: 'Test · 3s' })
+  let accepted = false
+  let submitted = 0
+  page.on('request', request => {
+    if (request.url().endsWith('/api/v1/commands') && request.method() === 'POST' &&
+        request.postDataJSON().action === 'test') submitted++
+  })
+  // A heartbeat can start between the displayed snapshot and a user's click.
+  // A definitive not_ready rejection permits a NEW explicit user action after
+  // a fresh ready snapshot. Never retry an accepted or uncertain command.
+  for (let attempt = 0; attempt < 5 && !accepted; attempt++) {
+    await expect(testButton).toBeEnabled()
+    const responsePromise = page.waitForResponse(response =>
+      response.url().endsWith('/api/v1/commands') &&
+      response.request().postDataJSON().action === 'test')
+    await testButton.click()
+    const response = await responsePromise
+    if (response.status() === 202) {
+      accepted = true
+      break
+    }
+    expect(response.status()).toBe(409)
+    expect((await response.json()).error.code).toBe('not_ready')
+    await expect(page.getByText(/No command is retried automatically/)).toBeVisible()
+    await expect(outlet.getByText('OFF · model', { exact: true })).toBeVisible()
+    await page.waitForResponse(async response => {
+      if (!response.url().endsWith('/api/v1/state') || !response.ok()) return false
+      const state = await response.json()
+      return state.link.state === 'ready' && !state.link.awaitingAck
+    })
+    expect(submitted).toBe(attempt + 1)
+  }
+  expect(accepted, 'an explicit click should be accepted between heartbeats').toBe(true)
   await expect(outlet.getByText('ON · model', { exact: true })).toBeVisible()
   await expect(outlet.getByText('HIGH = ON')).toBeVisible()
   await expect(outlet.getByText('OFF · model', { exact: true })).toBeVisible({ timeout: 7000 })
