@@ -5,7 +5,8 @@ const metrics = [
   { key: 'ph', label: 'Reservoir pH', short: 'pH', unit: 'pH', digits: 2 },
   { key: 'ecMicrosiemensCm', label: 'Conductivity (EC)', short: 'EC', unit: 'µS/cm', digits: 0 },
 ]
-const readings = document.querySelector('#readings')
+const airReadings = document.querySelector('#air-readings')
+const reservoirReadings = document.querySelector('#reservoir-readings')
 const dataMode = document.querySelector('#data-mode')
 const statusText = document.querySelector('#updated')
 const trend = document.querySelector('#trend')
@@ -42,7 +43,8 @@ for (const metric of metrics) {
   unit.textContent = metric.unit
   description.append(value, unit)
   card.append(title, description)
-  readings.append(card)
+  const group = ['airTemperatureC', 'relativeHumidityPct'].includes(metric.key) ? airReadings : reservoirReadings
+  group.append(card)
   cards.set(metric.key, { value, unit })
 
   const button = document.createElement('button')
@@ -132,6 +134,7 @@ function renderReadings(sample, live) {
     const reading = sample?.[ec ? 'ecCircuitUnits' : metric.key]
     const { value, unit } = cards.get(metric.key)
     value.textContent = Number.isFinite(reading) ? display(reading, ec ? { digits: 1 } : metric) : 'Unavailable'
+    value.classList.toggle('missing', !Number.isFinite(reading))
     unit.textContent = Number.isFinite(reading) ? (ec ? 'circuit units' : metric.unit) : ''
   }
 }
@@ -179,7 +182,8 @@ async function refresh() {
       adminLink.hidden = next.adminAvailable !== true
       renderPhotos(next.photoDate, next.earlierPhotoDate)
       trend.hidden = true
-      dataMode.textContent = 'ESP32 readings'
+      dataMode.dataset.state = next.status
+      dataMode.textContent = next.status === 'current' ? 'Current readings' : 'ESP32 readings'
       renderReadings(next.status === 'current' ? next.readings : null, true)
       statusText.textContent = next.status === 'current'
         ? 'Report received ' + formatUpdated.format(new Date(next.updatedAt))
@@ -193,13 +197,20 @@ async function refresh() {
       throw new Error('Unexpected snapshot')
     }
     snapshot = next
+    renderPhotos(null, null)
+    adminLink.hidden = true
+    dataMode.dataset.state = 'simulation'
     trend.hidden = false
     dataMode.textContent = 'Simulated data'
     renderReadings(next.readings, false)
     statusText.textContent = 'Sample updated ' + formatUpdated.format(new Date(next.updatedAt))
     drawTrend()
   } catch {
-    if (snapshot?.mode === 'live') renderReadings(null, true)
+    dataMode.dataset.state = 'unavailable'
+    if (snapshot?.mode !== 'simulation') {
+      dataMode.textContent = 'Readings'
+      renderReadings(null, true)
+    }
     statusText.textContent = snapshot?.mode === 'simulation'
       ? 'Refresh unavailable · last sample ' + formatUpdated.format(new Date(snapshot.updatedAt))
       : 'Readings temporarily unavailable'
