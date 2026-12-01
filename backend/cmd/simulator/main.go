@@ -28,6 +28,8 @@ func main() {
 	wifiOutletTest := flag.Bool("wifi-outlet-test", false, "Enable bounded manual Wi-Fi outlet tests")
 	historyDirectory := flag.String("telemetry-history", "", "Directory for saved ESP32 readings")
 	flag.Parse()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
 	if *historyDirectory != "" && *telemetryAddr == "" {
 		log.Fatal("Telemetry history requires a device listener")
 	}
@@ -39,6 +41,11 @@ func main() {
 			log.Fatal("Wi-Fi outlet test requires a device listener and a separate FARM_OUTLET_KEY of at least 32 characters")
 		}
 		outlets = httpapi.NewWiFiOutlets(key)
+		if *historyDirectory != "" {
+			if err := outlets.OpenRules(*historyDirectory); err != nil {
+				log.Fatal(err)
+			}
+		}
 	}
 	var receiver *http.Server
 	var deviceListener net.Listener
@@ -51,6 +58,14 @@ func main() {
 		telemetry, err = httpapi.NewTelemetry(*historyDirectory, time.Now())
 		if err != nil {
 			log.Fatalf("Open telemetry history: %v", err)
+		}
+		if outlets != nil && *historyDirectory != "" {
+			if err := outlets.OpenActivity(*historyDirectory, telemetry); err != nil {
+				log.Fatalf("Open dosing activity: %v", err)
+			}
+			if err := outlets.StartPhoneAlerts(ctx, *historyDirectory); err != nil {
+				log.Fatalf("Open phone alerts: %v", err)
+			}
 		}
 		deviceListener, err = net.Listen("tcp", *telemetryAddr)
 		if err != nil {
@@ -81,8 +96,6 @@ func main() {
 		static = http.FileServer(http.Dir(*web))
 	}
 	server := &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", *port), Handler: httpapi.Handler{Telemetry: telemetry, Outlets: outlets, Engine: engine, Now: time.Now, Static: static, Camera: camera.Archive{Directory: *cameraDirectory, LiveEnabled: *cameraLive}}, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
 	go func() {
 		ticker := time.NewTicker(100 * time.Millisecond)
 		defer ticker.Stop()

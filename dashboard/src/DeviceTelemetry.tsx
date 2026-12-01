@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import type { components } from './api-schema'
 import type { Point, Reading } from './api'
 import FarmWorkspace from './FarmWorkspace'
+import PumpHistory from './PumpHistory'
+import DosingActivity, { useDosingActivity } from './DosingActivity'
 import FarmOverviewStatus from './FarmOverviewStatus'
 import { Icon, SensorCard, Trend } from './SensorPanels'
 
@@ -15,6 +17,7 @@ const fields = [
 
 /** Read-only device view. Poll serially so a slow response cannot overwrite a newer one. */
 export default function DeviceTelemetry() {
+  const activity = useDosingActivity()
   const [view, setView] = useState<View>()
   const [history, setHistory] = useState<{ source: Source; points: Point[] }>()
   const [failed, setFailed] = useState(false)
@@ -103,7 +106,7 @@ export default function DeviceTelemetry() {
     </section>
     {historyFailed && <p className="alert warning" role="alert">Saved sensor history could not refresh.</p>}
     <div className="insights-grid overview-insights">
-      <Trend history={points} readings={readings} source={chartSource} saved={savedEnabled} />
+      <Trend events={activity.events} history={points} readings={readings} source={chartSource} saved={savedEnabled} />
       <div className="overview-side">
         <FarmOverviewStatus />
         <section className="panel" aria-labelledby="overview-camera">
@@ -113,5 +116,7 @@ export default function DeviceTelemetry() {
         </section>
       </div>
     </div>
+    <PumpHistory />
+    <DosingActivity {...activity} />
   </FarmWorkspace>
 }

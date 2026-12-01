@@ -1559,3 +1559,14 @@ td:nth-child(2) {
 .overview-side .button { text-decoration:none }
 .overview-states { margin:14px 0 16px }
 .overview-insights { align-items:start }
+
+.rule-fields { display:flex; flex-wrap:wrap; gap:1rem; }
+.rule-fields label { display:grid; gap:.4rem; }
+.rule-fields input { font:inherit; padding:.45rem; border:1px solid #a9b8ae; border-radius:.35rem; }
+.farm-rules { display: grid; gap: 1rem; }
+.farm-rules dl { margin: 0; }
+.farm-rules dl > div { display: grid; grid-template-columns: minmax(12rem, 1fr) 3fr; gap: 1rem; padding: .8rem 0; border-top: 1px solid #d6dfd8; }
+.farm-rules dt { font-weight: 650; }
+.farm-rules dd { margin: 0; max-width: 80ch; line-height: 1.5; }
+@media (max-width: 700px) { .farm-rules dl > div { grid-template-columns: 1fr; gap: .25rem; } }
+.dose-marker-detail { margin-block: .75rem; } .dose-marker-detail select { max-width: 100%; } .dose-marker-detail p { margin: .5rem 0; }

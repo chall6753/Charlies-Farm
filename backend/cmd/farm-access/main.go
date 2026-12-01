@@ -203,7 +203,7 @@ func operatorGateway(host string, target *url.URL, hosted bool, authorize func(h
 				http.Error(w, "Use the private dashboard to send controls.", http.StatusForbidden)
 				return
 			}
-			if hosted {
+			if hosted && r.URL.Query().Get("settings") != "rules" {
 				kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 				var command httpapi.AutomationRequest
 				decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256))
