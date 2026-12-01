@@ -1,161 +1,92 @@
 # Charlie's Farm
 
-ESP32 and Uno C++ controllers, a local Go simulator, and a React/TypeScript
-dashboard. The new application runs entirely in simulation with dosing disabled;
-hardware commissioning remains a separate milestone. The original PHP dashboard
-is preserved for reference.
+A hydroponics monitoring and control project with ESP32 and Arduino Uno
+firmware, a Go backend, a React/TypeScript operator dashboard, and a separate
+public spectator dashboard.
 
-## Repository layout
+**Status: development and hardware commissioning.** The simulator runs without
+equipment. Live telemetry, outlet automation, camera capture, and an opt-in dosing
+build also exist; configuration and commissioning requirements are separate.
+A successful build or simulated test does not establish physical operating readiness.
 
-- `firmware/esp32/` — ESP32 controller and sensor-only diagnostic builds.
-- `firmware/arduino-uno/` — Uno input diagnostics (default) and preserved upstream relay sketch.
-- `backend/` — Go simulation engine, versioned HTTP API, OpenAPI contract and tests.
-- `dashboard/` — React/TypeScript UI, generated API types and browser tests.
-- `legacy-web/` — original PHP, CSS and JavaScript application, preserved as a reference.
-- `documentation/` — system guide, modernization roadmap, historical source snapshot and build records.
-- `scripts/` — firmware compile/test helpers and local simulator startup/checks.
+## Try the simulator
 
-## Run the simulation dashboard
+Install Go 1.26.4 and Node.js 24.14.0, then from a fresh checkout:
 
-From the repository root in PowerShell:
-
-```powershell
-.\scripts\start-simulator.ps1
+```sh
+git clone https://github.com/chall6753/Charlies-Farm.git
+cd Charlies-Farm/dashboard
+npm ci
+npm run build
+cd ..
+go -C backend run ./cmd/simulator -port 8080 -web ../dashboard/dist
 ```
 
-Open http://127.0.0.1:8080. Ctrl+C stops it. Go and Node.js are required;
-the helper installs locked dashboard dependencies when absent. No hardware is
-needed. Dosing is disabled, and all readings, commands and acknowledgments are
-simulated. Use `.\scripts\test-simulator.ps1 -Browser` for API, type/build and
-browser checks. See the [simulator/API guide](documentation/SIMULATOR.txt) for
-scenarios, setup, contract semantics and limitations.
+Open [localhost:8080](http://127.0.0.1:8080). Ctrl+C stops the process.
+This command uses simulated readings and commands; no device or camera setup is
+required. On Windows, `./scripts/start-simulator.ps1` provides the same starting
+point. See [development setup](documentation/DEVELOPMENT.md) for tests and firmware.
 
-## Build the firmware
+## Capabilities
 
-From the repository root in PowerShell:
+| Component | Purpose | Boundary |
+| --- | --- | --- |
+| Simulator and operator UI | Sensor displays, dosing previews, pump calibration, history | Quick start uses simulated state |
+| ESP32 | Sensors, telemetry, optional automation and dosing | Build selection, private configuration, and arming determine behavior |
+| Arduino Uno | Outlet protocol, bounded commands, communication expiry | Wiring/polarity and reset behavior require commissioning |
+| Spectator | Public readings and selected grow photos | Separate projection; no operator command API |
+| Operator gateway | Authenticated private/hosted access | Separate credentials and deployment configuration |
+| Camera capture | Optional local live view and photo archive | Requires a configured camera and local bridge |
 
-```powershell
-.\scripts\build-firmware.ps1
-```
+See [architecture](documentation/ARCHITECTURE.md),
+[local automation](documentation/LOCAL-AUTOMATION.md), and
+[hosting instructions](documentation/PUBLIC-DASHBOARD.md).
 
-The helper uses the existing Python/PlatformIO environment in `../.tools` and
-defaults to the sensor-only `diagnostic` build. It does not upload firmware or open a serial port. See
-[build instructions](documentation/BUILDING.txt) for setup or a standard
-PlatformIO command. To use the PlatformIO IDE, open `firmware/esp32/` or `firmware/arduino-uno/` as the project.
-Generated diagnostic output is in `firmware/esp32/.pio/build/diagnostic/` and is ignored by Git.
-The refactored controller is available via `-Environment nodemcu-32s`;
-dosing is disabled and pump commands are removed. See [diagnostic instructions](documentation/DIAGNOSTICS.txt)
-before any future hardware test: relay inputs do not guarantee physical shutdown.
+## Repository map
 
-## Documentation
+- `backend/`: Go services, simulator, HTTP API, and tests.
+- `dashboard/`: React UI, generated OpenAPI types, and Playwright tests.
+- `firmware/esp32/`, `firmware/arduino-uno/`, `firmware/shared/`: controller builds and host tests.
+- `hosting/cloudflare/`: public/admin Workers, tests, and placeholder deployment configuration.
+- `scripts/`: build, test, camera, and service helpers.
+- `documentation/`: setup, operating procedures, wiring, and historical bench records.
+- `legacy-web/`: historical PHP application; outside the supported quick start.
 
-- [Wiring diagrams and confirmed outlet map](documentation/wiring-map.html)
-- [System field guide](documentation/hydroponics-guide.html)
-- [Firmware-first modernization plan](documentation/modernization-plan.html)
-- [Documentation notes and current path mapping](documentation/README.txt)
-- [Build result](documentation/BUILD-RESULT.txt)
+## Build and validation
 
-The guide begins with current build status; its historical sections and the
-numbered source snapshot describe the original layout and behavior.
-Current firmware is in `firmware/esp32/src/main.cpp`; original web paths now live under
-`legacy-web/`. Historical source-line references intentionally remain unchanged.
+The [CI workflow](.github/workflows/ci.yml) checks backend race tests/static
+analysis, hosting boundaries, dashboard/API consistency, browser behavior,
+firmware host logic, all declared firmware builds, and secrets. It never deploys
+hosting resources or uploads firmware. See [development setup](documentation/DEVELOPMENT.md)
+for local commands and [delivery plan](documentation/DELIVERY-PLAN.md) for release criteria.
 
-## Current status
-
-The build record lists verification of both firmware projects and the
-ESP32 diagnostic environment. Uno D8–D11 isolated voltage pulses were
-subsequently checked with a multimeter; the four outlet mappings and ON/OFF levels are now confirmed by lamp tests. Full power distribution and sensor wiring
-remain unverified. See the provisional wiring map for the latest bench status. Current firmware improvements and remaining limitations are documented in the
-code guide and chronological build record. Do not infer operating readiness from compilation.
-
-The legacy web application's document root is `legacy-web/`, with `index.php`
-and its existing `src/` directory together. Historical server URLs remain in the
-source; this cleanup does not deploy or restore that service.
-
-## Separate controller builds
+With PlatformIO installed, firmware defaults to diagnostics:
 
 ```powershell
-.\scripts\build-firmware.ps1 -Controller uno
-.\scripts\build-firmware.ps1 -Controller all
+./scripts/build-firmware.ps1
+./scripts/build-firmware.ps1 -Controller all
 ```
 
-`all` compiles seven images: both diagnostics, both controllers, Uno manual relay-test, and both explicit outlet-link images.
-`-Controller uno` selects Uno diagnostics; add `-Environment uno` for the original relay sketch. No upload targets or serial connections are used. The Uno sketch
-is imported unchanged; see [provenance and pin mapping](firmware/arduino-uno/README.md).
-Neither successful compilation nor this import verifies the installed firmware,
-actual wiring, external input biasing, or relay active polarity.
+These commands compile only. Select the correct board, configuration, and
+commissioning procedure before any separately authorized hardware operation.
 
-Manual relay test (compile only): `.\scripts\build-firmware.ps1 -Controller uno -Environment relay-test`
-This is a separate actuator-test image, not the default. See [manual test instructions](documentation/RELAY-TEST.txt).
+## Documentation and contribution
 
-The local `relay-test` build now provides per-outlet manual control (`ARM`,
-`ON n`, `OFF n`, `TEST n`, `ALL OFF`, `STOP`, `STATUS`) with the confirmed map.
-It is built/tested but not uploaded. ON is limited to 30 seconds, TEST to three;
-only one outlet runs at a time. See the command reference for NC startup limits.
+- [Development and configuration](documentation/DEVELOPMENT.md)
+- [Architecture](documentation/ARCHITECTURE.md)
+- [Wiring and confirmed outlet map](documentation/wiring-map.html)
+- [Camera guide](documentation/GROW-CAMERA.md)
+- [Firmware diagnostic procedure](documentation/DIAGNOSTICS.txt)
+- [Contribution and review guidance](CONTRIBUTING.md)
+- [Security reporting](SECURITY.md)
 
-## ESP32 logic without hardware
+Historical documents and bench records describe observations at their recorded
+dates, not the currently installed firmware. Source and build configuration define
+the available software; hardware evidence must identify the exact revision tested.
 
-Run `./scripts/test-esp32-logic.ps1` for simulated sensor validation and dosing
-preview tests (optional `-Compiler <g++ path>`). See
-[sensor logic and limitations](documentation/SENSOR-LOGIC.txt).
-The explicit `nodemcu-32s` controller now uses pure decision modules and has no
-pump command path. Dosing stays disabled; default diagnostics remain unchanged.
-The controller uses five-second sensor cycles, one-second RTC health service
-and five-minute telemetry scheduling. HTTP runs in an isolated task; short
-sensor-driver calls remain synchronous. Old relay GPIO writes and PHP/clock
-outlet actions have been retired; UART control requires explicit opt-in.
-See [control-loop timing and failure behavior](documentation/CONTROL-LOOP.txt)
-for simulated-time checks and deployment limits. No upload.
+## Licensing
 
-## ESP32-to-Uno outlet link
-
-The new `outlet-link` environment exists for both controllers. It sends physical
-outlet requests over UART with checksummed frames, acknowledgments, heartbeat
-expiry and independent Uno run limits. Only one outlet runs at a time: TEST is
-three seconds, ON at most 30. Dosing remains disabled and appliances unassigned.
-
-Run `./scripts/test-outlet-link.ps1` for host-only protocol, adapter and mapped
-GPIO tests. [Protocol, build commands and deployment limits](documentation/OUTLET-LINK.txt)
-explain the proposed wiring, voltage-interface check and Uno USB/UART ownership.
-Both diagnostic defaults are unchanged; `nodemcu-32s` has UART control disabled.
-This is a coordinated replacement for old GPIO mirroring, not a drop-in upgrade
-for either installed image. Nothing has been uploaded.
-
-## Understanding and documenting the code
-
-Start with the [code reading guide](documentation/CODE-GUIDE.txt) and follow
-[commenting conventions](CONTRIBUTING.md) when editing project-owned code.
-
-The private dashboard also has an opt-in
-[manual Wi-Fi outlet test](documentation/WIFI-OUTLET-TEST.md) for the bench.
-
-## Spectator preview
-
-```powershell
-go -C backend run ./cmd/spectator
-```
-
-Open [the spectator dashboard](http://127.0.0.1:8082/) for simulated
-grow-room readings and 24-hour trends. To show real ESP32 reports, start the
-private dashboard with telemetry enabled, then give the spectator command
-the private dashboard's loopback port. This example uses port 8083.
-
-```powershell
-go -C backend run ./cmd/spectator -telemetry-port 8083
-```
-
-The spectator server binds to loopback and serves the page, its embedded
-assets, and `GET /api/spectator`. In live mode it reads the private receiver's
-latest ESP32 report over loopback and publishes only its status, receipt time,
-and five readings. EC is displayed in circuit units. Missing values are shown
-as unavailable, and values are cleared when a report reaches the receiver's
-20-second stale threshold. The live preview shows the latest report only.
-Operator actions, camera images, and the live Tapo feed stay on their own
-local services.
-
-## Grow Camera
-
-The dashboard includes an optional local Reolink live view, a daily photo
-archive, and a side-by-side comparison by date. The normal simulator command
-also runs without a camera. Follow the
-[Grow Camera setup guide](documentation/GROW-CAMERA.md) when the camera arrives.
+No project-wide license has been selected yet. Public GitHub availability does
+not grant an open-source license. Imported code retains its provenance and any
+upstream terms; see the [Uno provenance record](firmware/arduino-uno/README.md).
+License selection and third-party attribution review are tracked in the delivery plan.

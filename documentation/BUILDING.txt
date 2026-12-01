@@ -1,3 +1,6 @@
+CURRENT SETUP: See documentation/DEVELOPMENT.md for portable installation and validation.
+The notes below preserve earlier build and bench history; environment counts and machine paths may be historical.
+
 CHARLIE'S FARM — COMPILE-ONLY BUILD
 
 From the repository root in PowerShell:

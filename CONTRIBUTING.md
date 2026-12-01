@@ -1,4 +1,18 @@
-# Code documentation conventions
+# Contributing
+
+Start with [development setup](documentation/DEVELOPMENT.md) and
+[architecture](documentation/ARCHITECTURE.md). Use a short-lived branch and a PR
+against `main`. Explain behavior, validation, configuration changes, and rollback
+impact. Commit API type generation with schema changes. Exclude local credentials,
+camera captures, build artifacts, and dependency directories.
+
+CI must pass before merge. Firmware/protocol changes need host tests and compile
+checks; identify physical behavior still needing a bench test. Build success does
+not authorize deployment or upload. Record hardware observations separately from
+simulated results. See [security reporting](SECURITY.md) and
+[release criteria](documentation/DELIVERY-PLAN.md).
+
+## Code documentation conventions
 
 The goal is that a returning maintainer can understand a module without needing
 the chat history. Use the following conventions for all project-owned code.

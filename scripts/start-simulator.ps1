@@ -10,6 +10,7 @@ for the separate Camera Account. Ctrl+C stops both owned processes.
 #>
 param([ValidateRange(1024,65535)][int]$Port = 8080, [switch]$SkipBuild, [string]$CameraArchive, [switch]$CameraLive, [string]$TelemetryListen, [string]$TapoCameraIP)
 $ErrorActionPreference = 'Stop'
+$npmCommand = if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { 'npm.cmd' } else { 'npm' }
 $repositoryRoot = Split-Path $PSScriptRoot -Parent
 $dashboard = Join-Path $repositoryRoot 'dashboard'
 $backend = Join-Path $repositoryRoot 'backend'
@@ -39,16 +40,16 @@ if ($TapoCameraIP) {
     }
 }
 if (-not $SkipBuild) {
-    Get-Command npm.cmd -ErrorAction Stop | Out-Null
+    Get-Command $npmCommand -ErrorAction Stop | Out-Null
     Push-Location $dashboard
     try {
         if (-not (Test-Path -LiteralPath (Join-Path $dashboard 'node_modules'))) {
-            & npm.cmd ci
+            & $npmCommand ci
             if ($LASTEXITCODE -ne 0) { throw 'Dashboard dependency installation failed.' }
         }
-        & npm.cmd run api:types
+        & $npmCommand run api:types
         if ($LASTEXITCODE -ne 0) { throw 'API type generation failed.' }
-        & npm.cmd run build
+        & $npmCommand run build
         if ($LASTEXITCODE -ne 0) { throw 'Dashboard build failed.' }
     } finally { Pop-Location }
 }

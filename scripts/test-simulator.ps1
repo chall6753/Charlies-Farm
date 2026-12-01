@@ -8,6 +8,7 @@ No firmware tools, serial ports or physical devices are accessed.
 #>
 param([switch]$Race, [switch]$Browser)
 $ErrorActionPreference = 'Stop'
+$npmCommand = if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { 'npm.cmd' } else { 'npm' }
 $repositoryRoot = Split-Path $PSScriptRoot -Parent
 $backend = Join-Path $repositoryRoot 'backend'
 $dashboard = Join-Path $repositoryRoot 'dashboard'
@@ -19,15 +20,15 @@ if ($LASTEXITCODE -ne 0) { throw 'Go static checks failed.' }
 Push-Location $dashboard
 try {
     if (-not (Test-Path -LiteralPath 'node_modules')) {
-        & npm.cmd ci
+        & $npmCommand ci
         if ($LASTEXITCODE -ne 0) { throw 'Dashboard dependency installation failed.' }
     }
-    & npm.cmd run api:types
+    & $npmCommand run api:types
     if ($LASTEXITCODE -ne 0) { throw 'API type generation failed.' }
-    & npm.cmd run build
+    & $npmCommand run build
     if ($LASTEXITCODE -ne 0) { throw 'Dashboard build failed.' }
     if ($Browser) {
-        & npm.cmd test
+        & $npmCommand test
         if ($LASTEXITCODE -ne 0) { throw 'Dashboard browser tests failed.' }
     }
 } finally { Pop-Location }
