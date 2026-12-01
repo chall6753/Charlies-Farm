@@ -2,8 +2,46 @@
  * No real device state exists. Screenshots/traces remain ignored local artifacts.
  */
 import { test, expect } from '@playwright/test'
+import type { Locator, Page, Request } from '@playwright/test'
 
 test.beforeEach(async ({ request }) => { await request.post('/api/v1/reset', { data: {} }) })
+
+/** Exercise a fresh explicit user click after a definitive heartbeat-busy rejection.
+ * Accepted/uncertain requests are never retried. Each rejected click must leave
+ * modeled outputs off and produce no background resubmission by the application.
+ */
+async function explicitRun(page: Page, button: Locator, action: 'test' | 'on' | 'climate_test') {
+  let submitted = 0
+  const count = (request: Request) => {
+    if (request.url().endsWith('/api/v1/commands') && request.method() === 'POST' &&
+        request.postDataJSON().action === action) submitted++
+  }
+  page.on('request', count)
+  try {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await expect(button).toBeEnabled()
+      const responsePromise = page.waitForResponse(response =>
+        response.url().endsWith('/api/v1/commands') &&
+        response.request().postDataJSON().action === action)
+      await button.click()
+      const response = await responsePromise
+      if (response.status() === 202) return
+      expect(response.status()).toBe(409)
+      expect((await response.json()).error.code).toBe('not_ready')
+      await expect(page.getByText(/No command is retried automatically/)).toBeVisible()
+      await expect(page.getByText('OFF · model', { exact: true })).toHaveCount(4)
+      await page.waitForResponse(async response => {
+        if (!response.url().endsWith('/api/v1/state') || !response.ok()) return false
+        const state = await response.json()
+        return state.link.state === 'ready' && !state.link.awaitingAck
+      })
+      expect(submitted).toBe(attempt + 1)
+    }
+    throw new Error('No explicit click was accepted between heartbeats')
+  } finally {
+    page.off('request', count)
+  }
+}
 
 test('explicit connection, timed outlet test, and no automatic restart', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))
@@ -13,39 +51,7 @@ test('explicit connection, timed outlet test, and no automatic restart', async (
   const outlet = page.getByRole('article', { name: 'Outlet 2', exact: true })
   await expect(outlet.getByRole('button', { name: 'Test · 3s' })).toBeDisabled()
   await page.getByRole('button', { name: 'Connect simulation' }).click()
-  const testButton = outlet.getByRole('button', { name: 'Test · 3s' })
-  let accepted = false
-  let submitted = 0
-  page.on('request', request => {
-    if (request.url().endsWith('/api/v1/commands') && request.method() === 'POST' &&
-        request.postDataJSON().action === 'test') submitted++
-  })
-  // A heartbeat can start between the displayed snapshot and a user's click.
-  // A definitive not_ready rejection permits a NEW explicit user action after
-  // a fresh ready snapshot. Never retry an accepted or uncertain command.
-  for (let attempt = 0; attempt < 5 && !accepted; attempt++) {
-    await expect(testButton).toBeEnabled()
-    const responsePromise = page.waitForResponse(response =>
-      response.url().endsWith('/api/v1/commands') &&
-      response.request().postDataJSON().action === 'test')
-    await testButton.click()
-    const response = await responsePromise
-    if (response.status() === 202) {
-      accepted = true
-      break
-    }
-    expect(response.status()).toBe(409)
-    expect((await response.json()).error.code).toBe('not_ready')
-    await expect(page.getByText(/No command is retried automatically/)).toBeVisible()
-    await expect(outlet.getByText('OFF · model', { exact: true })).toBeVisible()
-    await page.waitForResponse(async response => {
-      if (!response.url().endsWith('/api/v1/state') || !response.ok()) return false
-      const state = await response.json()
-      return state.link.state === 'ready' && !state.link.awaitingAck
-    })
-    expect(submitted).toBe(attempt + 1)
-  }
-  expect(accepted, 'an explicit click should be accepted between heartbeats').toBe(true)
+  await explicitRun(page, outlet.getByRole('button', { name: 'Test · 3s' }), 'test')
   await expect(outlet.getByText('ON · model', { exact: true })).toBeVisible()
   await expect(outlet.getByText('HIGH = ON')).toBeVisible()
   await expect(outlet.getByText('OFF · model', { exact: true })).toBeVisible({ timeout: 7000 })
@@ -89,7 +95,7 @@ test('mobile layout, chart selector, and stop-all command', async ({ page }) => 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.getByRole('button', { name: 'Connect simulation' }).click()
   const testButton = page.getByRole('article', { name: 'Outlet 1', exact: true }).getByRole('button', { name: 'On · 30s' })
-  await expect(testButton).toBeEnabled(); await testButton.click()
+  await explicitRun(page, testButton, 'on')
   await expect(page.getByText('ON · model', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Stop all' }).click()
   await expect(page.getByText('OFF · model', { exact: true })).toHaveCount(4)
@@ -171,7 +177,7 @@ test('simultaneous climate requests have separate acknowledgments and no replay 
   await expect(heater).toContainText('Heat requested')
   await expect(fan).toContainText('Fan requested')
   await page.getByRole('button', { name: 'Connect simulation' }).click()
-  await page.getByRole('button', { name: 'Test heater and fan' }).click()
+  await explicitRun(page, page.getByRole('button', { name: 'Test heater and fan' }), 'climate_test')
   await expect(ack(heater)).toHaveText('ON')
   await expect(ack(fan)).toHaveText('ON')
   await expect(fan.getByRole('button')).toBeDisabled()
