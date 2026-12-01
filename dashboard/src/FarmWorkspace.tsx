@@ -4,6 +4,7 @@ import { Icon } from './SensorPanels'
 const pages = [
   { view: 'telemetry', label: 'Overview', icon: 'grid' },
   { view: 'wifi-outlets', label: 'Outlet controls', icon: 'plug' },
+  { view: 'rules', label: 'Rules', icon: 'check' },
   { view: 'camera', label: 'Grow Camera', icon: 'camera' },
 ] as const
 
@@ -21,7 +22,7 @@ export default function FarmWorkspace({ view, title, description, status, childr
       </a>
       <p className="nav-label">LIVE WORKSPACE</p>
       <nav aria-label="Farm workspace">
-        {pages.map(page => <a key={page.view} href={`/?view=${page.view}`}
+        {pages.map(page => <a key={page.view} href={page.view === 'rules' ? '/?view=telemetry&tab=rules' : `/?view=${page.view}`}
           aria-current={view === page.view ? 'page' : undefined} className={view === page.view ? 'selected' : undefined}>
           <Icon name={page.icon} />{page.label}
         </a>)}

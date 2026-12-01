@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test'
 test('device reports reach the read-only dashboard independently of simulation', async ({page,request}) => {
   await page.goto('/')
   await page.getByRole('link',{name:'Device telemetry'}).first().click()
-  await expect(page.getByRole('status')).toHaveText('Waiting for first report')
+  await expect(page.getByRole('status', {name: 'Telemetry receiver'})).toHaveText('Waiting for first report')
   const receipt = await request.post('http://127.0.0.1:18081/api/v1/telemetry', {
     headers:{Authorization:'Bearer fixture-only-token'},
     data:{source:'fixture',readings:{ph:6.25,ec:342,water:20,air:21,humidity:null}},
@@ -60,7 +60,7 @@ test('saved ESP32 trends reappear on reload before the next live report', async 
     }
   })
   await page.goto('/?view=telemetry')
-  await expect(page.getByRole('status')).toHaveText('Waiting for first report')
+  await expect(page.getByRole('status', {name: 'Telemetry receiver'})).toHaveText('Waiting for first report')
   await expect(page.getByRole('img',{name:'pH ESP32 trend in pH'}).locator('path')).toHaveCount(1)
   await page.reload()
   await expect(page.getByRole('img',{name:'pH ESP32 trend in pH'}).locator('path')).toHaveCount(1)

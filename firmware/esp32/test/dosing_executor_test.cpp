@@ -259,6 +259,19 @@ void failedCompletionCommitKeepsOriginalReservation() {
 }
 
 int main() {
+    FakeFlash flash;
+    flash.stored = {'D','J',2,2,3,48}; // v2 confirmed A+B, then pH Down
+    flash.stored.resize(68);
+    for (unsigned i = 0; i < 4; ++i) flash.stored.push_back(static_cast<uint8_t>(0x9b3f6a76u >> (8*i)));
+    DoseJournalStore store(flash);
+    DoseJournal old;
+    assert(store.load(old) && old.history.size() == 2);
+    assert(old.history[0].sequence == 1 && old.history[0].confirmedMask == 3);
+    assert(old.history[1].sequence == 2 && old.history[1].confirmedMask == 4 && !old.history[1].startedLocal);
+    old.history[1].startedLocal = 1796120000;
+    assert(store.save(old));
+    DoseJournal restored;
+    assert(store.load(restored) && restored.history[1].startedLocal == 1796120000 && restored.history[1].sequence == 2);
     pairedDoseAndMixing();
     failedOrLostBStart(FakePumpStart::Rejected);
     failedOrLostBStart(FakePumpStart::ReplyLost);

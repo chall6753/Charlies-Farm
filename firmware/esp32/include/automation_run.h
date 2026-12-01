@@ -1,5 +1,6 @@
 #pragma once
 #include "climate_rules.h"
+#include "farm_rules.h"
 #include "outlet_client.h"
 
 namespace hydro {
@@ -17,6 +18,7 @@ public:
     static constexpr uint32_t refreshMs = 700;
     static constexpr uint32_t clockMaxAgeMs = 3000;
 
+    FarmRules rules;
     bool armed() const { return armed_; }
     uint8_t requested() const { return sentMask_; }
     bool arm(uint32_t now, uint32_t session, farm::OutletClient &client) {
@@ -37,11 +39,15 @@ public:
             stop(client);
             return;
         }
-        demand_ = evaluateClimate(samples.water, samples.air, samples.humidity, now, demand_);
+        ClimatePolicy climate;
+        climate.heatOn=rules.heatOn/10.f; climate.heatOff=rules.heatOff/10.f;
+        climate.fanTempOff=rules.fanOff/10.f; climate.fanTempOn=rules.fanOn/10.f;
+        climate.fanHumidityOff=rules.humidityOff/10.f; climate.fanHumidityOn=rules.humidityOn/10.f;
+        demand_ = evaluateClimate(samples.water, samples.air, samples.humidity, now, demand_, climate);
         // The clock service supplies fresh Mountain wall time from the RTC
         // or a bounded holdover after an authenticated Wi-Fi update.
         const bool light = samples.clockValid && now - samples.clockAt < clockMaxAgeMs &&
-            samples.minuteOfDay >= 6 * 60 && samples.minuteOfDay < 21 * 60;
+            rules.lightsAt(samples.minuteOfDay);
         const uint8_t desired = (demand_.heater ? farm::outletMask(1) : 0) |
             (light ? farm::outletMask(3) : 0) | (demand_.fan() ? farm::outletMask(4) : 0);
         if (!submitted_ || desired != sentMask_ || now - sentAt_ >= refreshMs) {

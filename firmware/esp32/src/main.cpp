@@ -28,6 +28,7 @@
 #include "outlet_link_io.h"
 #if FARM_DOSING
 #include "live_dosing.h"
+#include <Preferences.h>
 #if __has_include("dosing_config.h")
 #include "dosing_config.h"
 #else
@@ -59,7 +60,13 @@ hydro::ClockHoldover networkClock;
 #endif
 #if FARM_DOSING
 hydro::LiveDosing doser;
+QueueHandle_t ruleUpdates=nullptr;
+Preferences rulePrefs;
+char appliedRules[45]{};
+uint32_t dosingLocalEpoch = 0;
+
 bool dosingReady();
+char ecHealthReport();
 #endif
 #if FARM_WIFI_OUTLET_TEST || FARM_AUTOMATION
 QueueHandle_t outletGrants = nullptr, outletReports = nullptr;
@@ -83,15 +90,19 @@ void serviceWifiOutlets() {
 }
 #endif
 #if FARM_AUTOMATION
+uint64_t lastCommand = 0;
 void serviceWifiAutomation() {
     if (!outletReports) return;
-    static uint64_t lastCommand = 0;
+
     hydro::WifiOutletGrant grant{};
     if (xQueueReceive(outletGrants, &grant, 0) == pdTRUE &&
         millis() - grant.requestedAt < hydro::WifiOutletRun::leaseMs && grant.id != lastCommand) {
         if (grant.action == '6') {
             outlet_io::testOutlet = 0;
             outlet_io::automation.stop(outlet_io::client);
+#if FARM_DOSING
+            if (doser.armed()) doser.disarm(millis(), "dashboard-pause");
+#endif
             lastCommand = grant.id;
         } else if (grant.action == '5' && !outlet_io::testOutlet && outlet_io::automaticSamples.clockValid &&
                    outlet_io::automation.arm(millis(), esp_random(), outlet_io::client)) {
@@ -102,6 +113,9 @@ void serviceWifiAutomation() {
 #endif
         }
     }
+}
+void publishWifiAutomation() {
+    if (!outletReports) return;
     char state = outlet_io::automaticSamples.clockValid ? 's' : 'c';
 #if FARM_DOSING
     if (state == 's' && doser.reviewRequired()) state = 'r';
@@ -128,35 +142,73 @@ void serviceWifiAutomation() {
     hydro::WifiOutletStatus report;
     report.id = lastCommand;
     report.state = state;
+#if FARM_DOSING
+    doser.historyReport(report.pumpRun, millis());
+    report.doseStop = doser.stopReason();
+    report.ecHealth = ecHealthReport();
+    memcpy(report.ruleWire,appliedRules,sizeof appliedRules);
+#endif
     xQueueOverwrite(outletReports, &report);
 }
 #endif
 hydro::AcquisitionSchedule acquisition;
 hydro::Periodic clockTimer(1000), rtcRetry(30000), airRetry(30000), doseReview(hydro::doseIntervalMs);
 hydro::WaterReadings samples;
-const hydro::DosingPolicy policy = hydro::nftLettucePolicy();
+hydro::DosingPolicy policy = hydro::nftLettucePolicy();
 RTC_DS3231 rtc;
 Adafruit_HTU21DF air;
 bool busReady = false, rtcReady = false, airReady = false;
+water_io::EcRecovery ecRecovery;
+bool ecTemperatureValid = false;
+uint8_t ecWriteError = 0;
 bool phRequested = false, temperatureRequested = false, ecRequested = false;
 hydro::Reading airTemperature, humidity;
 
 #if FARM_DOSING
+constexpr int ecOffPin = 25;
+bool ecPulseActive = false;
+uint32_t ecPulseStarted = 0;
 constexpr int flowPin = FARM_DOSING_FLOW_OK_GPIO;
 constexpr int levelPin = FARM_DOSING_LEVEL_OK_GPIO;
 constexpr bool availableInput(int pin) { return pin == 23 || pin == 25 || pin == 32 || pin == 33; }
 constexpr bool interlocksConfigured = availableInput(flowPin) && availableInput(levelPin) && flowPin != levelPin;
+static_assert(flowPin != ecOffPin && levelPin != ecOffPin, "GPIO25 controls the EC carrier");
 static_assert((flowPin == -1 && levelPin == -1) || interlocksConfigured, "Configure two distinct free dosing input pins");
 hydro::WaterReadings latestDoseReadings;
 
-bool dosingConditions() {
-    return busReady && outlet_io::automation.armed() &&
-        outlet_io::client.state() == farm::LinkState::Running && outlet_io::client.hasAcknowledgement() &&
-        (!interlocksConfigured || (digitalRead(flowPin) == LOW && digitalRead(levelPin) == LOW));
+char ecHealthReport() {
+    const uint32_t now = millis();
+    if (ecPulseActive) return 0;
+    if (ecRecovery.missingAfterReset(now)) return 'f';
+    return hydro::validate(latestDoseReadings.ec, policy.ecRange, now, policy.maxAgeMs) == hydro::Quality::Valid ? 'v' : 0;
+}
+
+void applyRules(const hydro::FarmRules &rules) {
+    outlet_io::automation.rules=rules;
+    policy.ecLow=rules.ecLow;
+    policy.phLow=rules.phLow/100.f;
+    policy.phHigh=rules.phHigh/100.f;
+    rules.encode(appliedRules);
+}
+void serviceRules() {
+    char wire[45]{};
+    hydro::FarmRules rules;
+    if(ruleUpdates && doser.canChangeRules() && xQueueReceive(ruleUpdates,wire,0)==pdTRUE &&
+       strcmp(wire,appliedRules) && rules.decode(wire) && rulePrefs.putString("v1",wire)==44)
+        applyRules(rules);
+}
+const char *dosingConditionFault() {
+    if (!busReady) return "sensor-bus";
+    if (outlet_io::client.state() != farm::LinkState::Running || !outlet_io::client.hasAcknowledgement())
+        return "uno-link";
+    if (!outlet_io::automation.armed()) return "automation-paused";
+    if (interlocksConfigured && digitalRead(flowPin) != LOW) return "flow-switch";
+    if (interlocksConfigured && digitalRead(levelPin) != LOW) return "level-switch";
+    return nullptr;
 }
 
 bool dosingReady() {
-    if (pumpPreflight.busy() || !doser.canArm(dosingConditions())) return false;
+    if (pumpPreflight.busy() || !doser.canArm(!dosingConditionFault())) return false;
     const auto preview = hydro::evaluateDosing(latestDoseReadings, millis(), policy);
     return preview.phQuality == hydro::Quality::Valid && preview.ecQuality == hydro::Quality::Valid &&
            preview.temperatureQuality == hydro::Quality::Valid &&
@@ -224,10 +276,18 @@ void networkTask(void *) {
             hydro::ClockSync clock{};
             if (clockSync && clockPoll.due(millis())) clockTarget = &clock;
 #endif
+            char *ruleTarget=nullptr;
+#if FARM_DOSING
+            char incomingRules[45]{};
+            if(ruleUpdates) ruleTarget=incomingRules;
+#endif
             if (xQueuePeek(outletReports, &report, 0) == pdTRUE &&
-                hydro::pollWifiOutlet(FARM_OUTLET_URL, FARM_OUTLET_KEY, report, grant, clockTarget)) {
+                hydro::pollWifiOutlet(FARM_OUTLET_URL, FARM_OUTLET_KEY, report, grant, clockTarget, ruleTarget)) {
                 xQueueOverwrite(outletGrants, &grant);
 #if FARM_AUTOMATION
+#if FARM_DOSING
+                if(incomingRules[0]) xQueueOverwrite(ruleUpdates,incomingRules);
+#endif
                 if (clock.localEpoch) xQueueOverwrite(clockSync, &clock);
 #endif
             }
@@ -283,6 +343,9 @@ void serviceClock(uint32_t now) {
         Serial.printf("RTC Wi-Fi correction %s\n", rtcValid ? "verified" : "not verified");
     }
     const uint32_t scheduleEpoch = wifiEpoch ? wifiEpoch : rtcEpoch;
+#if FARM_DOSING
+    dosingLocalEpoch = scheduleEpoch;
+#endif
     outlet_io::automaticSamples.clockValid = scheduleEpoch != 0;
     outlet_io::automaticSamples.clockAt = observedAt;
     if (scheduleEpoch) outlet_io::automaticSamples.minuteOfDay = (scheduleEpoch % 86400U) / 60U;
@@ -304,8 +367,30 @@ void resetSnapshot() {
     phRequested = temperatureRequested = ecRequested = false;
 }
 
+#if FARM_DOSING
+void startEcPowerPulse() {
+    ecRequested = false;
+    latestDoseReadings.ec = {};
+    ecPulseStarted = millis();
+    ecPulseActive = true;
+    pinMode(ecOffPin, OUTPUT_OPEN_DRAIN);
+    digitalWrite(ecOffPin, LOW);
+    Serial.println("EC pulse started: GPIO25 LOW for 8 seconds");
+}
+#endif
+
 /// Only local sensor operations occur here; conversion waits are scheduled actions.
 void serviceSensors(uint32_t now) {
+#if FARM_DOSING
+    if (ecPulseActive && now - ecPulseStarted >= 8000U) {
+        Wire.beginTransmission(water_io::ecAddress);
+        const uint8_t offReply = Wire.endTransmission();
+        pinMode(ecOffPin, INPUT); // Release OFF to the shifter pull-up.
+        ecPulseActive = false;
+        ecRecovery.afterPowerCycle(now);
+        Serial.printf("EC pulse released; address probe while OFF: Wire=%u\n", unsigned(offReply));
+    }
+#endif
     const auto action = acquisition.poll(now);
     if (action == hydro::SensorAction::None) return;
     if (action == hydro::SensorAction::Begin) {
@@ -318,10 +403,32 @@ void serviceSensors(uint32_t now) {
         samples.temperature = water_io::receiveReading(water_io::temperatureAddress, temperatureRequested, millis());
         samples.ph = water_io::receiveReading(water_io::phAddress, phRequested, millis());
         temperatureRequested = phRequested = false;
-        ecRequested = hydro::validate(samples.temperature, policy.temperatureRange, millis(), policy.maxAgeMs) == hydro::Quality::Valid &&
-            water_io::requestCompensatedEc(samples.temperature.value);
+        ecTemperatureValid = hydro::validate(samples.temperature, policy.temperatureRange, millis(), policy.maxAgeMs) == hydro::Quality::Valid;
+        ecRequested =
+#if FARM_DOSING
+            !ecPulseActive &&
+#endif
+            ecTemperatureValid && water_io::requestCompensatedEc(samples.temperature.value, &ecWriteError);
     } else if (action == hydro::SensorAction::ReadEc) {
-        samples.ec = water_io::receiveReading(water_io::ecAddress, ecRequested, millis());
+        int ecReply = -1;
+        samples.ec = water_io::receiveReading(water_io::ecAddress, ecRequested, millis(), &ecReply);
+#if FARM_DOSING
+        const bool recoveryIdle = doser.idle() && !doser.reviewRequired() && !pumpPreflight.busy();
+        if (!ecPulseActive && ecRecovery.needsPowerCycle(ecTemperatureValid, ecWriteError,
+                                                         ecReply, recoveryIdle, now)) {
+            Serial.printf("Automatic EC power cycle: Wire=%u reply=%d\n", unsigned(ecWriteError), ecReply);
+            startEcPowerPulse();
+        }
+#endif
+        uint8_t sleepError = 0;
+        if (
+#if FARM_DOSING
+            !ecPulseActive &&
+#endif
+            ecRecovery.observe(samples.ec, ecTemperatureValid, millis(), sleepError)) {
+            Serial.printf("EC recovery 0x3C: read command Wire=%u, reply=%d (-1=no byte), Sleep Wire=%u\n",
+                          unsigned(ecWriteError), ecReply, unsigned(sleepError));
+        }
         ecRequested = false;
         if (busReady && !airReady && airRetry.due(millis())) airReady = air.begin(&Wire);
         if (airReady) {
@@ -380,10 +487,20 @@ void serviceSensors(uint32_t now) {
 } // namespace
 
 #if FARM_DOSING
+void outlet_io::testEcPower() {
+    if (!busReady || automation.armed() || doser.armed() || doser.busy() ||
+        pumpPreflight.busy() || testOutlet || ecPulseActive) {
+        Serial.println("EC pulse unavailable; pause automation and wait for idle");
+        return;
+    }
+    startEcPowerPulse();
+}
 void outlet_io::doseCommand(const char *command) {
     const uint32_t now = millis();
     if (!strcmp(command, "STATUS")) {
-        doser.status(dosingConditions());
+        doser.status(!dosingConditionFault());
+    } else if (!strcmp(command, "PAUSED")) {
+        if (doser.armed()) doser.disarm(now, "manual-stop");
     } else if (!strcmp(command, "STOP")) {
         doser.disarm(now);
     } else if (pumpPreflight.busy()) {
@@ -446,11 +563,20 @@ void setup() {
     busReady = Wire.begin(21, 22, 100000);
     Wire.setTimeOut(50);
 #if FARM_DOSING
+    pinMode(ecOffPin, INPUT);
     if (interlocksConfigured) {
         pinMode(flowPin, INPUT_PULLUP);
         pinMode(levelPin, INPUT_PULLUP);
     } else {
         Serial.println("No flow or level inputs; verify circulation and submerged probes before DOSE ARM");
+    }
+    if(rulePrefs.begin("farm-rules",false)) {
+        hydro::FarmRules stored;
+        String wire=rulePrefs.getString("v1","");
+        if(wire.isEmpty() || stored.decode(wire.c_str())) {
+            applyRules(stored);
+            ruleUpdates=xQueueCreate(1,sizeof appliedRules);
+        }
     }
     if (busReady) doser.begin(millis());
 #endif
@@ -490,12 +616,15 @@ void loop() {
     outlet_io::automation.service(outlet_io::automaticSamples, millis(), outlet_io::client);
     serviceWifiAutomation();
 #if FARM_DOSING
-    doser.service(latestDoseReadings, policy, dosingConditions(), millis());
+    serviceRules();
+    const char *fault = dosingConditionFault();
+    doser.service(latestDoseReadings, policy, !fault, millis(), fault, dosingLocalEpoch);
     if (doser.busy()) {
         if (outlet_io::pumpCheckRequested) Serial.println("Pump check unavailable while dosing is armed or busy");
         outlet_io::pumpCheckRequested = false;
     }
 #endif
+    publishWifiAutomation();
     hydro::servicePumpPreflight(outlet_io::pumpCheckRequested, busReady, pumpPreflight);
     outlet_io::pumpCheckRequested = false;
 #endif

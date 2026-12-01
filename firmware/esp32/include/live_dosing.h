@@ -9,6 +9,19 @@ namespace hydro {
 class LiveDosing {
 public:
     LiveDosing() { journal_.limitsMl.fill(UINT_MAX); }
+    // Repeat the latest correction and sweep older records after Wi-Fi outages.
+    void historyReport(char (&wire)[40], uint32_t now) const {
+        if (!healthy_ || journal_.history.empty()) return;
+        const size_t count = journal_.history.size();
+        const uint32_t slot = now / 2000;
+        const auto &event = journal_.history[count - 1 - (slot % 2 ? (slot / 2) % count : 0)];
+        if (event.confirmedMask)
+            snprintf(wire, sizeof wire, "%u,%u,%u,%u", static_cast<unsigned>(event.sequence),
+                     static_cast<unsigned>(event.startedLocal), event.confirmedMask, correctionMl);
+    }
+    bool idle() const { return stage_ == Stage::Idle; }
+    bool canChangeRules() const { return idle(); }
+    const char *stopReason() const { return stopReason_; }
     bool armed() const { return armed_; }
     bool waitingForEc() const { return armed_ && waitingForEc_; }
     bool busy() const { return armed_ || stage_ != Stage::Idle; }
@@ -41,6 +54,7 @@ public:
             return false;
         }
         checkedAt_ = now;
+        stopReason_ = nullptr;
         armed_ = true;
         Serial.println("Dosing armed; keep water circulating and probes submerged");
         Serial.println("First fresh correction check in five minutes");
@@ -67,7 +81,8 @@ public:
         }
     }
 
-    void disarm(uint32_t now) {
+    void disarm(uint32_t now, const char *reason = "manual-stop") {
+        if (armed_) stopReason_ = reason;
         armed_ = false;
         waitingForEc_ = false;
         if (healthy_ && plan_->phase() == DosePhase::Dispensing) {
@@ -80,7 +95,7 @@ public:
         check_ = PumpPreflight{};
     }
 
-    void service(const WaterReadings &water, const DosingPolicy &policy, bool safe, uint32_t now) {
+    void service(const WaterReadings &water, const DosingPolicy &policy, bool safe, uint32_t now, const char *fault = "operating-condition", uint32_t localEpoch = 0) {
         if (stage_ == Stage::ReviewCheck) {
             check_.service(bus_, now);
             if (check_.busy()) return;
@@ -95,7 +110,7 @@ public:
         }
         if (!armed_) return;
         if (!safe || !healthy_) {
-            disarm(now);
+            disarm(now, healthy_ ? fault : "journal");
             Serial.println("Dosing disarmed: operating condition lost");
             return;
         }
@@ -112,17 +127,6 @@ public:
             if (!readingsValid(preview)) return;
             waitingForEc_ = false;
             checkedAt_ = now;
-            if (responseRequired_) {
-                const bool improved = mask_ == phDownMask ?
-                    water.ph.value <= before_ - 0.02f :
-                    water.ec.value >= before_ + 2.0f;
-                responseRequired_ = false;
-                if (!improved) {
-                    disarm(now);
-                    Serial.println("Dosing paused: no expected change after mixing; inspect circulation, probes, and pump tubing");
-                    return;
-                }
-            }
             if (preview.phReason == DecisionReason::LowPhAttention ||
                 (!preview.nutrients && preview.ph != PhSuggestion::Lower)) return;
             check_.start();
@@ -133,7 +137,7 @@ public:
             check_.service(bus_, now);
             if (check_.busy()) return;
             if (!pumpsReady()) {
-                disarm(now);
+                disarm(now, "pump-preflight");
                 Serial.println("Dosing disarmed: pump preflight failed");
                 return;
             }
@@ -144,10 +148,10 @@ public:
                 plan_->requestPhDown(water, policy, now, phDownMask, UINT_MAX);
             mask_ = planMask(selected);
             if (!mask_) return;
-            before_ = mask_ == phDownMask ? water.ph.value : water.ec.value;
+            journal_.history.back().startedLocal = localEpoch;
             // The journal is a bounded history, with no daily volume cap.
             if (journal_.history.size() > DoseJournalStore::maxEntries) journal_.history.erase(journal_.history.begin());
-            if (!save()) { disarm(now); return; }
+            if (!save()) { disarm(now, "journal"); return; }
             startedAt_ = now;
             pendingStarts_ = mask_;
             blockRemainingStarts_ = false;
@@ -156,7 +160,7 @@ public:
         }
         if (now - startedAt_ >= 15000) {
             Serial.println("Dosing stopped: delivery timeout");
-            disarm(now);
+            disarm(now, "delivery-timeout");
             return;
         }
         if (ecUnavailable) {
@@ -167,7 +171,7 @@ public:
             Serial.printf("Dosing stopped: water reading unavailable during delivery; pH=%s EC=%s water-temperature=%s\n",
                 qualityName(preview.phQuality), qualityName(preview.ecQuality),
                 qualityName(preview.temperatureQuality));
-            disarm(now);
+            disarm(now, "water-reading");
             return;
         }
         if (now - readAt_ < replyDelayMs_) return;
@@ -182,7 +186,7 @@ public:
         if (reply != PumpPreflightWire::accepted) {
             Serial.printf("Dosing pump 0x%02X %s reply code %d\n",
                 static_cast<unsigned>(address()), stage_ == Stage::StartReply ? "dispense" : "status", reply);
-            disarm(now);
+            disarm(now, "pump-reply");
             return;
         }
         if (stage_ == Stage::StartReply) {
@@ -192,19 +196,18 @@ public:
             const auto state = pumpStatus(text);
             if (state == PumpStatus::Unknown || strtod(text + 3, nullptr) != correctionMl) {
                 Serial.printf("Dosing pump 0x%02X unexpected status: %s\n", static_cast<unsigned>(address()), text);
-                disarm(now);
+                disarm(now, "pump-status");
                 return;
             }
             if (state == PumpStatus::Idle) {
                 plan_->report(dosePumpBit(pump_), false, now);
                 if (!save()) {
                     stopReserved();
-                    disarm(now);
+                    disarm(now, "journal");
                     return;
                 }
                 if (plan_->phase() == DosePhase::Mixing) {
                     checkedAt_ = now;
-                    responseRequired_ = true;
                     stage_ = Stage::Idle;
                     Serial.println("Pump reports complete; five-minute mixing wait started");
                     return;
@@ -253,13 +256,13 @@ private:
             return;
         }
         if (pendingStarts_) Serial.println("Nutrient pair incomplete: EC unavailable before second pump start");
-        disarm(now);
+        disarm(now, pendingStarts_ ? "partial-pair" : "pump-status");
     }
 
     void sendPumpCommand(const char *command, Stage replyStage, uint32_t now) {
         if (!bus_.send(address(), command)) {
             Serial.printf("Dosing pump 0x%02X command write failed: %s\n", static_cast<unsigned>(address()), command);
-            disarm(now);
+            disarm(now, "pump-write");
             return;
         }
         commandAt_ = readAt_ = now;
@@ -274,9 +277,9 @@ private:
     PumpPreflightWire bus_;
     PumpPreflight check_;
     Stage stage_ = Stage::Idle;
-    bool armed_ = false, healthy_ = false, responseRequired_ = false;
+    bool armed_ = false, healthy_ = false;
     bool waitingForEc_ = false, blockRemainingStarts_ = false;
-    float before_ = 0;
+    const char *stopReason_ = "startup";
     unsigned mask_ = 0, pump_ = 0, pendingStarts_ = 0;
     uint32_t checkedAt_ = 0, commandAt_ = 0, startedAt_ = 0;
     uint32_t readAt_ = 0, replyDelayMs_ = 0;

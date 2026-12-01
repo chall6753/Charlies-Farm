@@ -121,16 +121,17 @@ journal. `DOSE ARM` requires established outlet automation and safe states
 from both inputs when configured. It checks the first fresh correction after five minutes. If pH is
 low, report attention and hold dosing. If both EC and pH call for correction,
 do the nutrient pair first and re-read after mixing.
-After a correction, a fresh reading must show an EC increase of at least
-2 µS/cm for nutrients or a pH decrease of at least 0.02 for pH Down before
-another correction. A smaller response disarms dosing for an operator check.
-These thresholds are response checks. Flow and level still depend on the
+After a confirmed nutrient pair, wait five minutes for mixing and fresh readings.
+If EC is still below the configured threshold and the other dosing conditions pass, dispense
+1 mL each of A and B again, even if EC was flat or fell. After a pH Down dose,
+wait five minutes and evaluate fresh readings against the configured thresholds.
+The controller can repeat a 1 mL pH Down dose if pH is still high and nutrients are not due. Flow and level still depend on the
 operator's verification when switches are absent.
 
 An isolated EC dropout holds new dispense commands and lets the ESP32 check
 pumps it already commanded. When all commanded doses in the correction
 are confirmed complete, **Waiting for EC** holds dosing until the five-minute
-mixing interval has elapsed and fresh readings pass the response check.
+mixing interval has elapsed and fresh readings are available for the next threshold check.
 If EC drops before the second nutrient pump starts, the ESP32 skips that
 pump and requires review of the incomplete pair. Missing pump confirmation
 also requires review.
@@ -147,6 +148,20 @@ button also disarms dosing. A flow or level interruption,
 lost outlet link, or uncertain pump response disarms dosing. Only USB
 `DOSE REVIEW` while paused can clear an uncertain delivery after all
 pumps report idle. A reboot always requires a new dosing arm.
+
+## Wi-Fi rule editing
+
+Open Rules in the signed-in admin dashboard to set the heater and fan thresholds,
+low EC and pH thresholds, and the Mountain-time light window. The light window
+may cross midnight. Save stores the complete configuration in
+`controller-settings/rules-v1.json` under the telemetry history directory.
+Concurrent edits from an older form require reloading.
+
+An ESP32 running the Wi-Fi rules firmware checks for settings in its signed
+outlet polls. It validates and saves changes to NVS between dose operations
+and reports the applied values back to the farm PC. The dashboard distinguishes
+a pending save from a recent matching report. Older firmware continues using
+its installed rules until the USB update. A settings save never arms dosing.
 
 ## Saved ESP32 sensor trends
 

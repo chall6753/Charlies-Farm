@@ -38,6 +38,9 @@ type wifiOutletReceipt struct {
 // WiFiOutlets is an in-memory broker for one bounded pulse on one device.
 // A start grant is issued once. Restarts and lost HTTP replies never requeue it.
 type WiFiOutlets struct {
+	alerts    *phoneAlerts
+	activity  *dosingActivity
+	rules     ruleStore
 	mu        sync.Mutex
 	key       string
 	lastPoll  time.Time
@@ -298,6 +301,13 @@ func (q *WiFiOutlets) Poll(w http.ResponseWriter, r *http.Request, now time.Time
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	// The single device can retry transport, never an already-issued start.
+	reason := verifiedDoseStop(q.key, strings.Join(parts[:3], "|"), r.Header.Get("X-Farm-Dose-Stop"))
+	if reason == "" && q.job != nil && q.job.Outlet == pauseAutomation && q.job.Status == "sent" && q.job.ID == reportID && (automationPaused(state) || state == 'c') && now.Before(q.job.deadline) {
+		reason = doseStopLabels["dashboard-pause"]
+	}
+	q.activity.observe(state, now, reason)
+	q.alerts.observe(state, reason, verifiedECHealth(q.key, nonce, r.Header.Get("X-Farm-EC-Health")), now)
+	q.activity.recordPumpRun(q.key, nonce, r.Header.Get("X-Farm-Pump-Run"))
 	q.lastPoll, q.lastState = now, state
 	q.expire(now)
 	id, action := noOutletJob, "0"
@@ -346,6 +356,7 @@ func (q *WiFiOutlets) Poll(w http.ResponseWriter, r *http.Request, now time.Time
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Length", "116")
 	if automationReport(state) {
+		q.syncRules(w, r, nonce, now)
 		w.Header().Set("X-Farm-Clock", signedOutletClock(q.key, nonce, now))
 	}
 	_, _ = io.WriteString(w, signedOutletMessage(q.key, "grant", nonce+"|"+id+"|"+action))

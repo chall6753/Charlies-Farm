@@ -95,6 +95,18 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	method := "GET"
 	switch r.URL.Path {
 	case wifiOutletAdmin:
+		if r.URL.Query().Get("activity") == "pump-history" {
+			h.Outlets.adminPumpHistory(w, r)
+			return
+		}
+		if r.URL.Query().Get("activity") == "dosing" {
+			h.Outlets.adminActivity(w, r)
+			return
+		}
+		if r.URL.Query().Get("settings") == "rules" {
+			h.Outlets.adminRules(w, r, h.Now())
+			return
+		}
 		h.Outlets.admin(w, r, h.Now())
 		return
 	case "/api/v1/telemetry", "/api/v1/health", "/api/v1/state", "/api/v1/openapi.json":

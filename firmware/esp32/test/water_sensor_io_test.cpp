@@ -48,5 +48,55 @@ int main() {
     Wire.reply = {1,'5','.','4',0}; // stale bytes must not be consumed after failed request
     assert(receiveReading(phAddress,requested,500).status == hydro::ReadStatus::ReadError);
     assert(Wire.requested.size() == requests);
+    EcRecovery recovery;
+    uint8_t err = 0;
+    auto bad = hydro::Reading{};
+    Wire.error = 0;
+    assert(!recovery.observe(bad,true,0,err));
+    assert(!recovery.observe(bad,true,5000,err));
+    assert(!recovery.observe(bad,false,10000,err));
+    assert(!recovery.observe(bad,true,15000,err));
+    assert(!recovery.observe(bad,true,20000,err));
+    assert(recovery.observe(bad,true,25000,err) && err == 0);
+    assert(Wire.sent.back().address == ecAddress);
+    assert(std::string(Wire.sent.back().bytes.begin(),Wire.sent.back().bytes.end()) == "Sleep");
+    assert(!recovery.observe(bad,true,30000,err));
+    for (unsigned i = 0; i < 5; ++i) {
+        auto good = hydro::Reading(1300,hydro::ReadStatus::Ready,35000+i*5000);
+        assert(!recovery.observe(good,true,good.sampledAtMs,err));
+        assert((good.status == hydro::ReadStatus::Ready) == (i == 4));
+    }
+    EcRecovery power;
+    for (unsigned i=0; i<8; ++i) {
+        assert(!power.needsPowerCycle(true,0,1,true,1000*i)); // responding, even if flat
+        assert(!power.needsPowerCycle(false,2,-1,true,1000*i)); // no temperature
+        assert(!power.needsPowerCycle(true,0,254,true,1000*i)); // conversion pending
+    }
+    assert(!power.needsPowerCycle(true,2,-1,true,10000));
+    assert(!power.needsPowerCycle(true,2,-1,true,15000));
+    assert(!power.needsPowerCycle(true,2,-1,false,20000)); // pump busy
+    assert(power.needsPowerCycle(true,2,-1,true,25000));
+    power.afterPowerCycle(33000);
+    assert(!power.missingAfterReset(92999));
+    assert(power.missingAfterReset(93000));
+    for (unsigned i=0; i<18; ++i)
+        assert(!power.needsPowerCycle(true,2,-1,true,38000+5000*i)); // persistent outage
+    for (unsigned i=0; i<5; ++i) {
+        const uint32_t at = 130000+5000*i;
+        assert(!power.needsPowerCycle(true,0,1,true,at));
+        hydro::Reading value(1300,hydro::ReadStatus::Ready,at);
+        power.observe(value,true,at,err);
+        assert((value.status == hydro::ReadStatus::Ready) == (i==4));
+    }
+    assert(!power.needsPowerCycle(true,0,-1,true,155000));
+    assert(!power.missingAfterReset(155000));
+    assert(!power.needsPowerCycle(true,0,-1,true,160000));
+    assert(power.needsPowerCycle(true,0,-1,true,165000));
+    int replyCode;
+    Wire.reply = {254};
+    receiveReading(ecAddress,true,90000,&replyCode);
+    assert(replyCode == 254);
+    receiveReading(ecAddress,false,95000,&replyCode);
+    assert(replyCode == -1);
     std::cout << "Water sensor adapter checks passed: sensor-only addresses, payloads and failed reads.\n";
 }

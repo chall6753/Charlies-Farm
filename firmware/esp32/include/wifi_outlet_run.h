@@ -4,7 +4,11 @@
 namespace hydro {
 struct WifiOutletStatus {
     uint64_t id = 0;
-    char state = 'i'; // idle, waiting, acknowledged, done, or fault
+    char state = 'i';
+    char pumpRun[40]{};
+    char ecHealth = 0;
+    char ruleWire[45]{};
+    const char *doseStop = nullptr; // immutable firmware string literal // idle, waiting, acknowledged, done, or fault
 };
 
 struct WifiOutletGrant {

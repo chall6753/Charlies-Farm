@@ -1,4 +1,5 @@
 #include "live_dosing.h"
+#include "farm_rules.h"
 #include <algorithm>
 #include <cassert>
 #include <iostream>
@@ -28,8 +29,8 @@ static void reply(uint8_t status, const char *text = "") {
     Wire.reply.insert(Wire.reply.end(), text, text + std::strlen(text) + 1);
 }
 
-static void service(LiveDosing &controller, uint32_t now, float ec = 300.f) {
-    const WaterReadings water{{5.8f, ReadStatus::Ready, now},
+static void service(LiveDosing &controller, uint32_t now, float ec = 300.f, float ph = 5.8f) {
+    const WaterReadings water{{ph, ReadStatus::Ready, now},
                               {ec, ReadStatus::Ready, now},
                               {20.f, ReadStatus::Ready, now}};
     controller.service(water, nftLettucePolicy(), true, now);
@@ -61,6 +62,15 @@ static uint32_t firstDispense(LiveDosing &controller) {
 }
 
 int main() {
+    FarmRules rules;
+    char encoded[45];
+    rules.encode(encoded);
+    assert(std::string(encoded)=="00b400c800f00104028a02ee016804ec05140226026c");
+    assert(rules.decode(encoded));
+    rules.lightOn=1200; rules.lightOff=360;
+    assert(rules.lightsAt(1200) && rules.lightsAt(0) && !rules.lightsAt(360));
+    assert(!rules.decode("00ff00c800f00104028a02ee016804ec05140226026c"));
+    assert(rules.lightOn==1200);
     LiveDosing completes;
     auto now = firstDispense(completes);
     reply(254);
@@ -106,6 +116,7 @@ int main() {
     reply(2);
     service(rejected, now + 400);
     assert(!rejected.armed() && rejected.reviewRequired());
+    assert(std::string(rejected.stopReason()) == "pump-reply");
     assert(Serial.output.find("0x04 dispense reply code 2") != std::string::npos);
     LiveDosing ecWait;
     now = firstDispense(ecWait);
@@ -144,8 +155,63 @@ int main() {
     missingEc(missingResponse, now + 1200);
     missingEc(missingResponse, now + 1600);
     service(missingResponse, now + 1600 + doseIntervalMs);
-    assert(!missingResponse.armed() && !missingResponse.reviewRequired());
-    assert(Wire.sent.size() == 13);
+    assert(missingResponse.armed() && !missingResponse.reviewRequired());
+    now += 1600 + doseIntervalMs;
+    service(missingResponse, now);
+    for (size_t i = 0; i < 9; ++i) {
+        const char *const answers[]{"?i,PMP,1.04", "?Dstart,0.00", "?D,0.00,0"};
+        now += PumpPreflight::responseMs;
+        reply(1, answers[i % 3]);
+        service(missingResponse, now);
+        if (i < 8) service(missingResponse, now);
+    }
+    assert(Wire.sent.back().address == 4 && command(22) == "D,1");
+    reply(1);
+    service(missingResponse, now + 400);
+    assert(Wire.sent.back().address == 3 && command(23) == "D,1");
+    service(missingResponse, now + 800);
+    reply(1, "?D,1.00,0");
+    service(missingResponse, now + 1200);
+    service(missingResponse, now + 1600);
+    now += 1600 + doseIntervalMs;
+    const auto completedWrites = Wire.sent.size();
+    service(missingResponse, now, 1300.f);
+    service(missingResponse, now + 1, 1300.f);
+    assert(missingResponse.armed() && Wire.sent.size() == completedWrites);
+
+    now += doseIntervalMs;
+    service(missingResponse, now, 1300.f, 7.4f);
+    service(missingResponse, now, 1300.f, 7.4f);
+    for (size_t i = 0; i < 9; ++i) {
+        const char *const answers[]{"?i,PMP,1.04", "?Dstart,0.00", "?D,0.00,0"};
+        now += PumpPreflight::responseMs;
+        reply(1, answers[i % 3]);
+        service(missingResponse, now, 1300.f, 7.4f);
+        if (i < 8) service(missingResponse, now, 1300.f, 7.4f);
+    }
+    assert(Wire.sent.back().address == 1 && command(Wire.sent.size()-1) == "D,1");
+    reply(1);
+    service(missingResponse, now + 400, 1300.f, 7.4f);
+    reply(1, "?D,1.00,0");
+    service(missingResponse, now + 800, 1300.f, 7.4f);
+    now += 800;
+    const auto writesAfterPh = Wire.sent.size();
+    service(missingResponse, now + doseIntervalMs - 1, 1300.f, 7.4f);
+    assert(Wire.sent.size() == writesAfterPh);
+    now += doseIntervalMs;
+    service(missingResponse, now, 1300.f, 7.4f);
+    service(missingResponse, now, 1300.f, 7.4f);
+    for (size_t i = 0; i < 9; ++i) {
+        const char *const answers[]{"?i,PMP,1.04", "?Dstart,0.00", "?D,0.00,0"};
+        now += PumpPreflight::responseMs;
+        reply(1, answers[i % 3]);
+        service(missingResponse, now, 1300.f, 7.4f);
+        if (i < 8) service(missingResponse, now, 1300.f, 7.4f);
+    }
+    assert(missingResponse.armed() && !missingResponse.reviewRequired());
+    assert(missingResponse.stopReason() == nullptr);
+    assert(Wire.sent.size() == writesAfterPh + 10);
+    assert(Wire.sent.back().address == 1 && command(Wire.sent.size()-1) == "D,1");
 
     LiveDosing partialPair;
     now = firstDispense(partialPair);
@@ -155,6 +221,7 @@ int main() {
     reply(1, "?D,1.00,0");
     service(partialPair, now + 800);
     assert(!partialPair.armed() && partialPair.reviewRequired());
+    assert(std::string(partialPair.stopReason()) == "partial-pair");
     assert(Wire.sent.size() == 13 && command(11) == "X" && command(12) == "X");
     LiveDosing partialJournal;
     partialJournal.begin(now + 801);
