@@ -1,6 +1,6 @@
 // Command simulator serves a loopback dashboard with optional LAN telemetry
 // ingestion and bounded Wi-Fi outlet tests. It has no serial or dosing adapter.
-// Process exit discards test and simulator state. See documentation/SIMULATOR.txt.
+// Process exit discards test and simulator state. Real telemetry can be archived. See documentation/SIMULATOR.txt.
 package main
 
 import (
@@ -26,7 +26,11 @@ func main() {
 	cameraLive := flag.Bool("camera-live", false, "Enable the local go2rtc player")
 	telemetryAddr := flag.String("telemetry-listen", "", "Optional device ingestion address (host:port)")
 	wifiOutletTest := flag.Bool("wifi-outlet-test", false, "Enable bounded manual Wi-Fi outlet tests")
+	historyDirectory := flag.String("telemetry-history", "", "Directory for saved ESP32 readings")
 	flag.Parse()
+	if *historyDirectory != "" && *telemetryAddr == "" {
+		log.Fatal("Telemetry history requires a device listener")
+	}
 	var telemetry *httpapi.Telemetry
 	var outlets *httpapi.WiFiOutlets
 	if *wifiOutletTest {
@@ -44,11 +48,14 @@ func main() {
 			log.Fatal("Set FARM_TELEMETRY_TOKEN to at least 16 characters to enable device ingestion")
 		}
 		var err error
+		telemetry, err = httpapi.NewTelemetry(*historyDirectory, time.Now())
+		if err != nil {
+			log.Fatalf("Open telemetry history: %v", err)
+		}
 		deviceListener, err = net.Listen("tcp", *telemetryAddr)
 		if err != nil {
 			log.Fatal(err)
 		}
-		telemetry = &httpapi.Telemetry{}
 		sensorReceiver := telemetry.Receiver(token, time.Now)
 		deviceReceiver := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if outlets != nil && r.URL.Path == httpapi.WifiOutletDevice {

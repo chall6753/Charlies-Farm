@@ -119,6 +119,14 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Path {
 	case "/api/v1/telemetry":
+		if r.URL.Query().Get("history") == "24h" {
+			if h.Telemetry == nil || h.Telemetry.history == nil {
+				failure(w, 404, "history_disabled", "Saved telemetry history is disabled.")
+				return
+			}
+			respond(w, 200, h.Telemetry.history.view(h.Now()))
+			return
+		}
 		respond(w, 200, h.Telemetry.view(h.Now()))
 	case "/api/v1/health":
 		respond(w, 200, map[string]any{"status": "ok", "mode": "simulation", "dosingEnabled": false, "hardwareConnected": false})

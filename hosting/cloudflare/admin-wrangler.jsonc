@@ -1,0 +1,16 @@
+{
+  "name": "charlies-farm-admin",
+  "main": "admin-worker.mjs",
+  "compatibility_date": "2026-11-29",
+  "preview_urls": false,
+  "vars": {
+    "ADMIN_HOST": "charlies-farm-admin.example.workers.dev"
+  },
+  "vpc_services": [
+    {
+      "binding": "FARM_OPERATOR",
+      "service_id": "00000000-0000-0000-0000-000000000000",
+      "remote": true
+    }
+  ]
+}

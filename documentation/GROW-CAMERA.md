@@ -213,3 +213,25 @@ Back up the archive directory to keep the growth record.
   the configured window. Check the snapshot port, URL, device credentials,
   TLS trust if using HTTPS, and permissions for the archive directory.
   [Reolink JPEG capture reference](https://support.reolink.com/articles/360007011233-How-to-Capture-Live-JPEG-Image-of-Reolink-Cameras-via-Web-Browsers/)
+
+## Live view on the private admin dashboard
+
+Start the camera bridge on the farm PC without launching another dashboard.
+
+```powershell
+.\scripts\start-tapo-admin-view.ps1 -Background
+```
+
+The launcher uses the Windows-protected camera account already saved for daily
+capture. To enter a separate Camera Account instead, add `-CameraIP <address>`.
+Skip `-Background` to keep the launcher attached to PowerShell with Ctrl+C
+available to stop it. On the farm laptop, the **Charlie's Farm Tapo Admin
+Bridge** scheduled task starts the bridge at Windows sign-in. It uses the same
+Windows account as the daily photo task. The bridge waits for a viewer before
+connecting to the camera.
+
+After signing in to the admin dashboard, choose **Grow Camera** and **Open
+live view**. The viewer requests live video when it opens and closes the
+connection when you close it. The admin gateway forwards only the fixed,
+video-only stream from the loopback bridge. The public spectator page
+continues to use the daily photo.

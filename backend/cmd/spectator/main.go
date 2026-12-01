@@ -2,12 +2,15 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
 	"time"
 )
 
@@ -66,6 +69,8 @@ func spectatorHandler(now func() time.Time, live *liveTelemetry) http.Handler {
 func main() {
 	port := flag.Int("port", 8082, "Local spectator preview port")
 	telemetryPort := flag.Int("telemetry-port", 0, "Loopback port of the dashboard telemetry API (0 uses simulation)")
+	publishURL := flag.String("publish-url", "", "HTTPS origin of the public host")
+	photoArchive := flag.String("photo-archive", "", "Daily grow photo archive used by the public publisher")
 	flag.Parse()
 	if *port < 1024 || *port > 65535 {
 		log.Fatal("port must be between 1024 and 65535")
@@ -78,6 +83,17 @@ func main() {
 		}
 		live = newLiveTelemetry(*telemetryPort)
 		mode = "live ESP32 readings"
+	}
+	if *publishURL != "" {
+		if live == nil || len(os.Getenv("FARM_PUBLISH_TOKEN")) < 32 {
+			log.Fatal("Publisher requires a live ESP32 source and a separate FARM_PUBLISH_TOKEN.")
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		if err := publish(ctx, live, *publishURL, *photoArchive, os.Getenv("FARM_PUBLISH_TOKEN")); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	server := &http.Server{
 		Addr:              fmt.Sprintf("127.0.0.1:%d", *port),

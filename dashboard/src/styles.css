@@ -1502,3 +1502,60 @@ td:nth-child(2) {
 
 .calibration-fields { display:flex; align-items:end; flex-wrap:wrap; gap:1rem; margin:1rem 0; }
 .calibration-fields input[type="number"], .calibration-fields select { display:block; max-width:100%; padding:.5rem; font:inherit; }
+
+.report-meta {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:6px 18px;
+  margin-bottom:14px;
+  color:var(--muted);
+  font-size:14px;
+}
+
+.live-workspace .sensor-value { font-size:clamp(24px, 2.25vw, 38px) }
+.live-workspace .sensor-card.missing .sensor-value { font-size:clamp(19px, 1.7vw, 26px) }
+.live-workspace .trend-empty { padding:28px 0; color:var(--muted) }
+.live-control-grid { display:grid; grid-template-columns:minmax(0, 2fr) minmax(240px, 1fr); gap:20px; align-items:start }
+.live-workspace .live-outlets { grid-template-columns:repeat(3, minmax(0, 1fr)); margin:18px 0 }
+.live-outlets .outlet-map { margin:12px 0 8px }
+.live-workspace .dosing-status .subtitle { margin:14px 0 }
+.live-workspace .dosing-status .alert { margin:14px 0 }
+.live-workspace form { margin-top:18px }
+
+@media (max-width: 1200px) {
+  .live-control-grid { grid-template-columns:minmax(0, 1fr) }
+}
+@media (max-width: 630px) {
+  .live-workspace .live-outlets { grid-template-columns:minmax(0, 1fr) }
+  .live-workspace .topbar { flex-wrap:wrap; height:auto; min-height:54px; gap:6px 10px; padding-block:9px }
+  .live-workspace .topbar-status .tag { margin-left:0 }
+}
+
+.admin-camera { max-width:1000px }
+.admin-camera-screen, .admin-camera-placeholder {
+  background:#edf2ee;
+  border-radius:8px;
+  margin-top:18px;
+  overflow:hidden;
+}
+.admin-camera-screen { position:relative; background:#13251e }
+.admin-camera-screen video { display:block; width:100%; aspect-ratio:16 / 9; object-fit:contain }
+.admin-camera-screen .tag { position:absolute; top:12px; left:12px }
+.admin-camera-placeholder {
+  display:grid;
+  align-content:center;
+  justify-items:center;
+  min-height:clamp(150px, 23vw, 290px);
+  padding:18px;
+  color:var(--muted);
+  text-align:center;
+}
+.admin-camera-placeholder p { margin:12px 0 0 }
+.admin-camera .alert { margin:16px 0 0 }
+
+.overview-side { display:grid; gap:16px; align-content:start }
+.overview-side .subtitle { margin:12px 0 }
+.overview-side .button { text-decoration:none }
+.overview-states { margin:14px 0 16px }
+.overview-insights { align-items:start }

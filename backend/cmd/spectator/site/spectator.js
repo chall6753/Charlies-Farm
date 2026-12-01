@@ -12,6 +12,15 @@ const trend = document.querySelector('#trend')
 const summary = document.querySelector('#trend-summary')
 const series = document.querySelector('#series')
 const canvas = document.querySelector('#plot')
+const adminLink = document.querySelector('#admin-link')
+const photo = document.querySelector('#photo')
+const growPhoto = document.querySelector('#grow-photo')
+const photoDate = document.querySelector('#photo-date')
+const photoTitle = document.querySelector('#photo-title')
+const photoPair = document.querySelector('#photo-pair')
+const earlierFigure = document.querySelector('#earlier-figure')
+const earlierPhoto = document.querySelector('#earlier-photo')
+const earlierDate = document.querySelector('#earlier-date')
 const formatTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const formatUpdated = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 let selected = metrics[0]
@@ -127,6 +136,27 @@ function renderReadings(sample, live) {
   }
 }
 
+function renderPhotos(latest, earlier) {
+  const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null
+  const newest = date(latest)
+  const previous = date(earlier)
+  const comparison = Boolean(newest && previous && previous < newest)
+  photo.hidden = !newest
+  earlierFigure.hidden = !comparison
+  photoPair.classList.toggle('has-comparison', comparison)
+  photoTitle.textContent = comparison ? 'Grow photo comparison' : 'Latest grow photo'
+  for (const [stamp, image, label, path] of [
+    [newest, growPhoto, photoDate, '/photo/latest.jpg'],
+    [comparison ? previous : null, earlierPhoto, earlierDate, '/photo/earlier.jpg'],
+  ]) {
+    if (stamp && label.dateTime !== stamp) {
+      image.src = path + '?date=' + stamp
+      label.dateTime = stamp
+      label.textContent = stamp
+    }
+  }
+}
+
 async function refresh() {
   if (refreshing) return
   refreshing = true
@@ -146,12 +176,16 @@ async function refresh() {
         throw new Error('Unexpected report timestamp')
       }
       snapshot = next
+      adminLink.hidden = next.adminAvailable !== true
+      renderPhotos(next.photoDate, next.earlierPhotoDate)
       trend.hidden = true
       dataMode.textContent = 'ESP32 readings'
       renderReadings(next.status === 'current' ? next.readings : null, true)
       statusText.textContent = next.status === 'current'
         ? 'Report received ' + formatUpdated.format(new Date(next.updatedAt))
-        : (messages[next.status] ?? messages.unavailable)
+        : next.status === 'stale'
+          ? 'Last report ' + formatUpdated.format(new Date(next.updatedAt)) + ' · readings stale'
+          : (messages[next.status] ?? messages.unavailable)
       return
     }
     if (next.mode !== 'simulation' || !validTime(next.updatedAt) || !validReadings(next.readings) ||
@@ -176,4 +210,4 @@ async function refresh() {
 
 new ResizeObserver(drawTrend).observe(canvas)
 void refresh()
-setInterval(refresh, 5000)
+setInterval(refresh, 15000)

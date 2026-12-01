@@ -1,0 +1,73 @@
+# Hosted spectator dashboard and admin sign-in
+
+The public Worker serves the five approved ESP32 readings, the report time,
+and up to two daily grow photos. The farm PC sends copies over HTTPS after
+re-encoding both JPEGs to remove metadata. The comparison uses the latest
+capture and the most recent one at least seven days older, or the oldest
+available capture for a shorter archive. The public host clears stale
+readings and keeps the photos available. The public service has no
+connection to the command interface.
+
+Admin sign-in opens a separate HTTPS hostname where the farm gateway checks
+the admin password and a six-digit authenticator code.
+The Overview shows live readings, saved trends, outlet commands, and dosing
+status together. Outlet controls handles Enable, Pause, and Arm dosing. Arming dosing
+requires the operator to confirm circulation and submerged probes. Commands
+expire under the existing local broker rules. The ESP32 runs its rules
+locally during an internet outage. The signed-in Grow Camera page can open
+the live Tapo feed when the local camera bridge is running. See
+[GROW-CAMERA.md](GROW-CAMERA.md) for the bridge launcher.
+
+## Hosting setup
+
+1. Configure the account's free `workers.dev` subdomain. Create a D1 database
+   named `charlies-farm-public`, add its ID to your local copy of
+   `hosting/cloudflare/wrangler.jsonc`, and apply its migrations.
+2. Deploy the dedicated admin Worker on its own free hostname. Set its
+   `LOCAL_ADMIN` variable to the boolean `true` and connect its
+   `FARM_OPERATOR` VPC Service binding to a private Cloudflare Tunnel for
+   `http://127.0.0.1:8483`. Workers VPC is free during its beta. Keep the
+   admin preview URLs disabled. Cloudflare Access can be used as an
+   alternative sign-in provider when its account setup is available.
+3. Generate the hosted admin password and authenticator key once. Run the
+   gateway on the farm PC with that private credentials file. Add the setup
+   key to your authenticator as a time-based, six-digit code under
+   **Charlie's Farm**, then use the password and current code at sign-in.
+
+   ```powershell
+   go -C backend run ./cmd/farm-access -init-admin -admin-config ../.local/private-wifi-access/hosted-admin.json
+   go -C backend run ./cmd/farm-access -listen 127.0.0.1:8483 -operator 127.0.0.1:8083 -access-host charlies-farm-admin.your-account.workers.dev -admin-config ../.local/private-wifi-access/hosted-admin.json
+   ```
+
+4. Deploy the Worker using `hosting/cloudflare/wrangler.jsonc`. Set its
+   `ADMIN_URL` variable to the protected admin URL and configure a generated
+   `FARM_PUBLISH_TOKEN` secret of at least 32 characters. Use a separate
+   value from the device credentials.
+5. Set the same publisher secret in the farm PC process environment. Run
+   the publisher from the repository root after verifying the daily camera
+   excludes anything private that visitors should not see.
+
+   ```powershell
+   go -C backend run ./cmd/spectator -telemetry-port 8083 -publish-url https://farm.example.com -photo-archive ../.local/grow-camera/photos
+   ```
+
+Verify the public page from a signed-out browser, then verify the admin sign-in
+from a phone on cellular data. Confirm a signed-out request cannot reach the
+controls, and test Enable and Pause with relay mains and dosing motors
+disconnected before relying on remote operation.
+
+## Farm laptop startup
+
+The **Charlie's Farm Hosted Admin** Windows task starts at sign-in. It runs
+`scripts/start-hosted-admin.ps1` with the existing ESP32 listener address
+and Cloudflare connector path. The launcher restarts the telemetry server,
+admin gateway, or tunnel individually if a process exits. The tunnel token
+is encrypted for this Windows user in `.local/admin-tunnel-token.dpapi`.
+The independent Tapo task starts its bridge. Live video connects when a
+signed-in viewer opens it.
+
+The **Charlie's Farm Public Publisher** task also starts at Windows sign-in.
+It runs `scripts/start-public-publisher.ps1` using the configured Cloudflare
+origin and existing local publishing credential. The publisher retries while
+it waits for the farm server or connectivity. The task restarts the launcher
+if the publisher exits, and its log is `.local/public-publisher-sign-in.log`.

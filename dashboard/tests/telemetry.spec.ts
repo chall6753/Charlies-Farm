@@ -12,9 +12,71 @@ test('device reports reach the read-only dashboard independently of simulation',
   })
   expect(receipt.status()).toBe(204)
   await expect(page.getByText(/Simulated device report/)).toBeVisible()
-  await expect(page.getByText('6.25 pH')).toBeVisible()
-  await expect(page.getByText('342 circuit units')).toBeVisible()
-  await expect(page.getByText('Unavailable',{exact:true})).toBeVisible()
+  await expect(page.getByText('6.25 pH',{exact:true})).toBeVisible()
+  await expect(page.getByText('342 circuit units',{exact:true})).toBeVisible()
+  await expect(page.getByRole('region',{name:'Current device readings'}).getByText('Unavailable',{exact:true})).toBeVisible()
   await expect(page.getByText(/Dosing disabled/)).toBeVisible()
+  await expect(page.getByText('Waiting for two sensor reports to plot a trend.')).toBeVisible()
+  expect((await request.post('http://127.0.0.1:18081/api/v1/telemetry', {
+    headers:{Authorization:'Bearer fixture-only-token'},
+    data:{source:'fixture',readings:{ph:6.27,ec:346,water:20,air:21,humidity:55}},
+  })).status()).toBe(204)
+  await expect(page.getByRole('img',{name:'pH simulated trend in pH'})).toBeVisible()
+  await page.getByLabel('Trend sensor').selectOption('ec')
+  await expect(page.getByRole('img',{name:'Conductivity simulated trend in circuit units'})).toBeVisible()
   expect((await (await request.get('/api/v1/state')).json()).dosing.enabled).toBe(false)
+})
+
+test('outlet automation exposes the dosing review and blocks arming', async ({page}) => {
+  let posted = false
+  await page.route('**/api/v1/wifi-outlets', async route => {
+    if (route.request().method() !== 'GET') posted = true
+    await route.fulfill({
+      headers: {'X-Farm-Automation-Only':'true'},
+      json: {online:true, ready:true, automationMode:'running', commandedMask:5,
+        dosingReady:false, dosingArmed:false, dosingReview:true, job:null},
+    })
+  })
+  await page.goto('/?view=wifi-outlets')
+  await expect(page.getByRole('navigation').getByRole('link',{name:'Outlet controls'})).toHaveAttribute('aria-current','page')
+  await expect(page.getByText('Automation running',{exact:true})).toBeVisible()
+  await expect(page.getByText('Review required',{exact:true})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Arm dosing'})).toBeDisabled()
+  await expect(page.getByRole('button',{name:'Pause automation'})).toBeEnabled()
+  await expect(page.getByRole('article').filter({hasText:'Grow light'})).toContainText('Commanded on')
+  expect(posted).toBe(false)
+})
+
+test('saved ESP32 trends reappear on reload before the next live report', async ({page}) => {
+  await page.route('**/api/v1/telemetry*', async route => {
+    if (new URL(route.request().url()).searchParams.get('history') === '24h') {
+      const readings = {ph:6.25,ec:342,water:20,air:21,humidity:null}
+      await route.fulfill({json:[
+        { at:'2026-11-30T03:12:00Z', readings },
+        { at:'2026-11-30T03:13:00Z', readings:{...readings,ph:6.30} },
+      ]})
+    } else {
+      await route.fulfill({json:{status:'waiting',receivedAt:null,report:null}})
+    }
+  })
+  await page.goto('/?view=telemetry')
+  await expect(page.getByRole('status')).toHaveText('Waiting for first report')
+  await expect(page.getByRole('img',{name:'pH ESP32 trend in pH'}).locator('path')).toHaveCount(1)
+  await page.reload()
+  await expect(page.getByRole('img',{name:'pH ESP32 trend in pH'}).locator('path')).toHaveCount(1)
+  await expect(page.getByText(/Last 24 hours/)).toBeVisible()
+})
+
+test('overview puts automation beside readings and only links to private controls', async ({page}) => {
+  await page.route('**/api/v1/wifi-outlets', route => {
+    expect(route.request().method()).toBe('GET')
+    return route.fulfill({json:{online:true,ready:true,automationMode:'running',commandedMask:1,
+      dosingArmed:false,dosingReview:true,job:null}})
+  })
+  await page.goto('/?view=telemetry')
+  await expect(page.getByRole('heading',{name:'Farm overview'})).toBeVisible()
+  await expect(page.getByRole('region',{name:'Automation'})).toContainText('Review required')
+  await expect(page.getByRole('region',{name:'Automation'})).toContainText('Commanded on')
+  await expect(page.getByRole('button',{name:'Arm dosing'})).toHaveCount(0)
+  await expect(page.getByRole('link',{name:'Open live view'})).toHaveAttribute('href','/?view=camera&live=1')
 })

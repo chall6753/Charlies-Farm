@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"crypto/subtle"
+	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -35,6 +36,7 @@ type Telemetry struct {
 	mu       sync.RWMutex
 	report   *DeviceReport
 	received time.Time
+	history  *telemetryHistory
 }
 type deviceView struct {
 	Status     string        `json:"status"`
@@ -86,9 +88,15 @@ func (t *Telemetry) Receiver(token string, now func() time.Time) http.Handler {
 			return
 		}
 		t.mu.Lock()
-		t.received = now().UTC()
+		at := now().UTC()
+		t.received = at
 		t.report = &report
 		t.mu.Unlock()
+		if report.Source == "esp32" && t.history != nil {
+			if err := t.history.save(at, report); err != nil {
+				log.Printf("Saving ESP32 telemetry history: %v", err)
+			}
+		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 }

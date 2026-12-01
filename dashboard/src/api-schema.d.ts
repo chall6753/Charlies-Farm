@@ -11,24 +11,34 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Latest device report on the loopback dashboard */
+        /** Latest device report or saved ESP32 history on the operator dashboard */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Return one saved real ESP32 report per minute from the last 24 hours. */
+                    history?: "24h";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Session-local report and receipt freshness */
+                /** @description Latest report with receipt freshness, or a chronological list when history=24h */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["DeviceView"];
+                        "application/json": components["schemas"]["DeviceView"] | components["schemas"]["TelemetrySample"][];
                     };
+                };
+                /** @description Saved telemetry history is disabled */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -204,6 +214,11 @@ export interface components {
                 air: number | null;
                 humidity: number | null;
             };
+        };
+        TelemetrySample: {
+            /** Format: date-time */
+            at: string;
+            readings: components["schemas"]["DeviceReport"]["readings"];
         };
         DeviceView: {
             /** @enum {string} */

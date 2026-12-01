@@ -19,3 +19,18 @@ backend/*.exe
 backend/coverage.out
 firmware/esp32/include/telemetry_config.h
 firmware/esp32/include/wifi_outlet_config.h
+firmware/esp32/include/dosing_config.h
+
+# Credentials, deployment state, and machine-local overrides.
+.wrangler/
+.env
+.env.*
+!.env.example
+*.local.jsonc
+*.pem
+*.key
+*.pfx
+*.p12
+*.dpapi
+.venv/
+__pycache__/

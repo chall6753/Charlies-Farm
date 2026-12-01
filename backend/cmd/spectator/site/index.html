@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="shell topbar-inner">
       <span class="brand">Charlie’s Farm</span>
-      <span class="badge">Spectator view</span>
+      <a id="admin-link" href="/admin" hidden>Admin sign-in</a>
     </div>
   </header>
   <main class="shell">
@@ -24,6 +24,19 @@
       <div class="status" role="status">
         <strong id="data-mode">Spectator readings</strong>
         <span id="updated">Loading readings…</span>
+      </div>
+    </section>
+    <section id="photo" class="grow-photo" aria-labelledby="photo-title" hidden>
+      <h2 id="photo-title" class="section-title">Grow photo</h2>
+      <div id="photo-pair" class="photo-pair">
+        <figure id="earlier-figure" hidden>
+          <img id="earlier-photo" alt="Earlier daily photo of the hydroponic grow room" decoding="async">
+          <figcaption><strong>Earlier</strong><time id="earlier-date"></time></figcaption>
+        </figure>
+        <figure>
+          <img id="grow-photo" alt="Latest daily photo of the hydroponic grow room" decoding="async">
+          <figcaption><strong>Latest</strong><time id="photo-date"></time></figcaption>
+        </figure>
       </div>
     </section>
     <section aria-labelledby="readings-title">

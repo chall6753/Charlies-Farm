@@ -14,18 +14,28 @@
   "paths": {
     "/api/v1/telemetry": {
   "get": {
-    "summary": "Latest device report on the loopback dashboard",
+    "summary": "Latest device report or saved ESP32 history on the operator dashboard",
+    "parameters": [{
+      "name": "history",
+      "in": "query",
+      "description": "Return one saved real ESP32 report per minute from the last 24 hours.",
+      "schema": {"type": "string", "enum": ["24h"]}
+    }],
     "responses": {
       "200": {
-        "description": "Session-local report and receipt freshness",
+        "description": "Latest report with receipt freshness, or a chronological list when history=24h",
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/schemas/DeviceView"
+              "oneOf": [
+                {"$ref": "#/components/schemas/DeviceView"},
+                {"type": "array", "items": {"$ref": "#/components/schemas/TelemetrySample"}}
+              ]
             }
           }
         }
-      }
+      },
+      "404": {"description": "Saved telemetry history is disabled"}
     }
   },
   "post": {
@@ -549,6 +559,15 @@
     }
   }
 },
+      "TelemetrySample": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "readings"],
+        "properties": {
+          "at": {"type": "string", "format": "date-time"},
+          "readings": {"$ref": "#/components/schemas/DeviceReport/properties/readings"}
+        }
+      },
       "DeviceView": {
   "type": "object",
   "additionalProperties": false,

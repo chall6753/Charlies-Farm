@@ -5,7 +5,8 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import DeviceTelemetry from './DeviceTelemetry'
 import WifiOutletTest from './WifiOutletTest'
+import AdminGrowCamera from './AdminGrowCamera'
 import './styles.css'
 const view = new URLSearchParams(window.location.search).get('view')
-const page = view === 'wifi-outlets' ? <WifiOutletTest /> : view === 'telemetry' ? <DeviceTelemetry /> : <App />
+const page = view === 'wifi-outlets' ? <WifiOutletTest /> : view === 'telemetry' ? <DeviceTelemetry /> : view === 'camera' ? <AdminGrowCamera /> : <App />
 createRoot(document.getElementById('root')!).render(<React.StrictMode>{page}</React.StrictMode>)
