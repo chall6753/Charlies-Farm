@@ -16,11 +16,12 @@ import (
 
 // Only the public page and its assets are bundled into this binary.
 //
-//go:embed site/index.html site/spectator.css site/spectator.js
+//go:embed site/index.html site/spectator.css site/spectator.js site/favicon.svg
 var assets embed.FS
 
 var publicFiles = map[string]struct{ file, contentType string }{
 	"/":              {"site/index.html", "text/html; charset=utf-8"},
+	"/favicon.svg":   {"site/favicon.svg", "image/svg+xml"},
 	"/spectator.css": {"site/spectator.css", "text/css; charset=utf-8"},
 	"/spectator.js":  {"site/spectator.js", "text/javascript; charset=utf-8"},
 }

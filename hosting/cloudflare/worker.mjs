@@ -89,16 +89,26 @@ async function publish(request, path, env) {
     let snapshot
     try { snapshot = project(JSON.parse(new TextDecoder().decode(body)), Date.now()) } catch { return response(null, 400) }
     if (!snapshot) return response(null, 400)
-    return save(env, telemetryKey, snapshot.updatedAt, JSON.stringify(snapshot))
+    // Reuse slots after the 24-hour window, keeping at most one sample per five minutes.
+    const bucket = Math.floor(Date.parse(snapshot.updatedAt) / 300_000)
+    const [latest] = await env.FARM_PUBLIC.batch([
+      upsert(env, telemetryKey, snapshot.updatedAt, JSON.stringify(snapshot)),
+      upsert(env, 'trend-' + bucket % 289, snapshot.updatedAt, JSON.stringify(snapshot.readings)),
+    ])
+    return response(null, latest.meta.changes === 0 ? 409 : 204)
   }
 }
 
-async function save(env, key, version, content) {
-  const result = await env.FARM_PUBLIC.prepare(
+function upsert(env, key, version, content) {
+  return env.FARM_PUBLIC.prepare(
     `INSERT INTO publication (name, version, content) VALUES (?, ?, ?)
      ON CONFLICT(name) DO UPDATE SET version = excluded.version, content = excluded.content
      WHERE excluded.version >= publication.version`,
-  ).bind(key, version, content).run()
+  ).bind(key, version, content)
+}
+
+async function save(env, key, version, content) {
+  const result = await upsert(env, key, version, content).run()
   return response(null, result.meta.changes === 0 ? 409 : 204)
 }
 
@@ -115,6 +125,17 @@ export default {
     }
     if (method !== 'GET' && method !== 'HEAD') return response(null, 405, { Allow: 'GET, HEAD' })
     const head = method === 'HEAD'
+    if (path === '/api/spectator/history') {
+      const end = Date.now()
+      const start = new Date(end - 86_400_000).toISOString()
+      const { results } = await env.FARM_PUBLIC.prepare(
+        "SELECT version, content FROM publication WHERE name GLOB 'trend-*' AND version BETWEEN ? AND ? ORDER BY version",
+      ).bind(start, new Date(end).toISOString()).all()
+      const history = results.map(row => ({ at: row.version, readings: JSON.parse(row.content) }))
+      return response(head ? null : JSON.stringify(history), 200, {
+        'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60',
+      })
+    }
     if (path === '/api/spectator') {
       const [report, photoDate, earlierDate] = await Promise.all([
         stored(env, 'content', telemetryKey), stored(env, 'version', photoKey), stored(env, 'version', earlierKey),
@@ -142,7 +163,7 @@ export default {
       if (target.protocol !== 'https:' || target.username || target.password) return response(null, 503)
       return response(null, 303, { Location: target.href, 'Cache-Control': 'no-store' })
     }
-    if (['/', '/spectator.css', '/spectator.js'].includes(path)) {
+    if (['/', '/favicon.svg', '/spectator.css', '/spectator.js'].includes(path)) {
       const asset = await env.ASSETS.fetch(request)
       return new Response(asset.body, { status: asset.status, headers: { ...Object.fromEntries(asset.headers), ...headers } })
     }
