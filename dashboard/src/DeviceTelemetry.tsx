@@ -93,7 +93,7 @@ export default function DeviceTelemetry() {
   const points = savedEnabled ? saved : history?.source === chartSource ? history.points : []
 
   return <FarmWorkspace view="telemetry" title="Farm overview" description="Live ESP32 readings, reservoir trends, and automation status."
-    status={<strong role="status" className={`tag ${current ? 'green' : failed || view?.status === 'stale' ? 'amber' : 'neutral'}`}>{status}</strong>}>
+    status={<strong role="status" aria-label="Telemetry receiver" className={`tag ${current ? 'green' : failed || view?.status === 'stale' ? 'amber' : 'neutral'}`}>{status}</strong>}>
     {(failed || view?.status === 'stale') && <p className="alert warning">{report
       ? 'The last report is shown below. Check the ESP32 connection for fresh readings.'
       : 'Sensor reports are currently unavailable.'}</p>}
