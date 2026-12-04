@@ -163,7 +163,7 @@ export default {
       if (target.protocol !== 'https:' || target.username || target.password) return response(null, 503)
       return response(null, 303, { Location: target.href, 'Cache-Control': 'no-store' })
     }
-    if (['/', '/favicon.svg', '/spectator.css', '/spectator.js'].includes(path)) {
+    if (['/', '/plant-factory.jpg', '/favicon.svg', '/spectator.css', '/spectator.js', '/chart-scale.mjs'].includes(path)) {
       const asset = await env.ASSETS.fetch(request)
       return new Response(asset.body, { status: asset.status, headers: { ...Object.fromEntries(asset.headers), ...headers } })
     }

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123c33">
+  <title>Admin sign-in · Charlie’s Farm</title>
+  <style nonce="{{.Nonce}}">
+    :root { color-scheme:light; font:100%/1.45 "Segoe UI",system-ui,sans-serif; color:#173d32; background:#eef3eb }
+    * { box-sizing:border-box }
+    body { margin:0; min-height:100vh; min-height:100svh; display:grid; place-items:center; padding:clamp(16px,4vw,48px);
+      background:radial-gradient(ellipse at 82% 8%,#dae9cf,transparent 52%),radial-gradient(ellipse at 8% 94%,#d9e9df,transparent 55%) }
+    main { width:min(100%,28rem); border:1px solid #bfcdc2; border-radius:20px; overflow:hidden; background:#fffffc; box-shadow:0 18px 58px #193e3312 }
+    header { position:relative; isolation:isolate; display:flex; align-items:center; gap:12px; padding:21px clamp(20px,6vw,36px); color:#f4f8ed; background:#123c33; }
+    header::after { content:""; z-index:-1; position:absolute; inset:0; opacity:.55;
+      background-image:linear-gradient(90deg,#698f772c 1px,transparent 1px),linear-gradient(#698f772c 1px,transparent 1px);
+      background-size:18px 18px; mask-image:linear-gradient(90deg,transparent 20%,black) }
+    .mark { width:36px; height:36px; flex:none; border-radius:11px; background:#d9edaa; color:#1a4836; padding:5px }
+    .brand { font:600 23px/1.1 Georgia,serif; letter-spacing:-.045em }
+    section { padding:clamp(24px,6vw,36px) }
+    h1 { margin:0; font:500 clamp(31px,6vw,39px)/1.1 Georgia,serif; letter-spacing:-.045em }
+    .destination { color:#52665b; margin:8px 0 25px }
+    label { display:block; margin-bottom:6px; font-size:.92rem; font-weight:650 }
+    input,button { font:inherit }
+    input { display:block; width:100%; min-height:48px; padding:10px 13px; border:1px solid #8caa98; border-radius:8px; background:#fff; color:#163c31 }
+    :focus-visible { outline:3px solid #31765d; outline-offset:3px }
+    .password { position:relative; margin-bottom:20px }
+    .password:has(button:not([hidden])) input { padding-right:72px }
+    .reveal { position:absolute; inset:2px 2px 2px auto; min-width:60px; border:0; border-radius:6px; background:#f0f5ec; color:#215640; font-size:.875rem; font-weight:650; cursor:pointer }
+    #code { font-variant-numeric:tabular-nums; letter-spacing:.22em }
+    .help,.session { margin:6px 0 0; color:#50665b; font-size:.84rem }
+    .error { margin:0 0 17px; padding:11px 13px; border:1px solid #d6ac86; border-left:4px solid #a95b21; border-radius:7px; color:#643b1c; background:#fff4e5; font-size:.9rem }
+    .submit { margin-top:22px; width:100%; min-height:48px; border:1px solid #153e31; border-radius:8px; background:#184c39; color:#fff; display:flex; align-items:center; justify-content:center; gap:12px; font-weight:650; cursor:pointer }
+    .submit:hover { background:#123d2d }
+    .submit:disabled { cursor:wait; background:#395d4d }
+    .session { text-align:center; margin-top:13px }
+    [hidden] { display:none !important }
+    @media(max-height:580px) { body { align-items:start } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <svg class="mark" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M24 36V23M24 27C10 27 10 16 10 13c12 0 16 6 14 14ZM24 23C24 12 31 8 39 9c0 10-7 15-15 14Z"/></svg>
+      <span class="brand">Charlie’s Farm</span>
+    </header>
+    <section aria-labelledby="title">
+      <h1 id="title">Admin sign-in</h1>
+      <p class="destination">Continue to <strong>{{.Destination.Label}}</strong>.</p>
+      <p class="error" id="message" role="alert" {{if not .Message}}hidden{{end}}>{{.Message}}</p>
+      <form id="login" method="post" action="/sign-in">
+        <input type="hidden" name="next" value="{{.Destination.Key}}">
+        <label for="password">Farm password</label>
+        <div class="password">
+          <input id="password" type="password" name="password" autocomplete="current-password" required>
+          <button type="button" class="reveal" aria-controls="password" aria-label="Show password" hidden>Show</button>
+        </div>
+        <label for="code">Authenticator code</label>
+        <input id="code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" pattern="[0-9]{3} ?[0-9]{3}" aria-describedby="help" required>
+        <p class="help" id="help">Enter the current six digits from your authenticator app.</p>
+        <button type="submit" class="submit"><span>Sign in</span><span aria-hidden="true">→</span></button>
+        <p class="session">Your session lasts one hour.</p>
+      </form>
+    </section>
+  </main>
+  <script nonce="{{.Nonce}}">
+    const form = document.querySelector('#login')
+    const password = form.elements.password
+    const code = form.elements.code
+    const reveal = document.querySelector('.reveal')
+    const submit = document.querySelector('.submit')
+    const message = document.querySelector('#message')
+    reveal.hidden = false
+    reveal.addEventListener('click', () => {
+      const show = password.type === 'password'
+      password.type = show ? 'text' : 'password'
+      reveal.textContent = show ? 'Hide' : 'Show'
+      reveal.setAttribute('aria-label', show ? 'Hide password' : 'Show password')
+    })
+    code.addEventListener('input', () => { code.value = code.value.replace(/\s/g, '') })
+    form.addEventListener('submit', async event => {
+      event.preventDefault()
+      if (submit.disabled) return
+      submit.disabled = true
+      submit.firstElementChild.textContent = 'Signing in…'
+      message.hidden = true
+      try {
+        const response = await fetch(form.action, {
+          method:'POST', body:new URLSearchParams(new FormData(form)),
+          headers:{Accept:'application/json'}, credentials:'same-origin'
+        })
+        const result = await response.json()
+        if (response.ok && result.destination) {
+          password.value = code.value = ''
+          window.location.replace(result.destination)
+          return
+        }
+        message.textContent = result.message || 'Sign-in could not be completed. Try again.'
+        if (response.status === 401) code.value = ''
+      } catch {
+        message.textContent = 'Could not reach the farm dashboard. Check your connection and try again.'
+      }
+      message.hidden = false
+      submit.disabled = false
+      submit.firstElementChild.textContent = 'Sign in'
+      code.focus()
+    })
+  </script>
+</body>
+</html>

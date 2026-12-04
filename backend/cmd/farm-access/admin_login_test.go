@@ -66,6 +66,16 @@ func TestHostedAdminPasswordAuthenticatorAndLogout(t *testing.T) {
 	}
 	origin := "https://" + host
 	form := url.Values{"password": {credentials.Password}, "code": {adminCode(key, time.Now().Unix()/30)}}.Encode()
+	if got := request(http.MethodGet, "/?view=telemetry&tab=rules", "", "", nil).Header().Get("Location"); got != "/sign-in?next=rules" {
+		t.Fatalf("rules sign-in destination: %s", got)
+	}
+	page := request(http.MethodGet, "/sign-in?next=rules", "", "", nil)
+	if page.Code != 200 || !strings.Contains(page.Body.String(), "System rules") || !strings.Contains(page.Body.String(), `autocomplete="one-time-code"`) {
+		t.Fatal("sign-in form did not render its destination and code input")
+	}
+	if got := signInDestination("unknown"); got.Path != "/?view=telemetry" {
+		t.Fatalf("unexpected default destination %q", got.Path)
+	}
 	if got := request(http.MethodGet, cameraVideoPath, "", "", nil).Code; got != 401 {
 		t.Fatalf("anonymous camera returned %d", got)
 	}
@@ -75,9 +85,9 @@ func TestHostedAdminPasswordAuthenticatorAndLogout(t *testing.T) {
 	if got := request(http.MethodPost, "/sign-in", "https://other.example", form, nil).Code; got != 403 {
 		t.Fatalf("cross-origin login returned %d", got)
 	}
-	login := request(http.MethodPost, "/sign-in", origin, form, nil)
+	login := request(http.MethodPost, "/sign-in", origin, form+"&next=rules", nil)
 	cookies := login.Result().Cookies()
-	if login.Code != 303 || len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly ||
+	if login.Code != 303 || login.Header().Get("Location") != "/?view=telemetry&tab=rules" || len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly ||
 		cookies[0].SameSite != http.SameSiteStrictMode {
 		t.Fatalf("unexpected login response %d", login.Code)
 	}
@@ -90,8 +100,21 @@ func TestHostedAdminPasswordAuthenticatorAndLogout(t *testing.T) {
 	if got := request(http.MethodGet, "/?view=camera", "", "", cookies[0]).Code; got != 200 {
 		t.Fatalf("signed-in camera page returned %d", got)
 	}
+	if got := request(http.MethodGet, "/sign-in?next=camera", "", "", cookies[0]).Header().Get("Location"); got != "/?view=camera" {
+		t.Fatalf("valid session did not resume at camera: %q", got)
+	}
 	request(http.MethodPost, "/sign-out", origin, "", cookies[0])
 	if got := request(http.MethodGet, wifiPath, "", "", cookies[0]).Code; got != 401 {
 		t.Fatalf("revoked cookie returned %d", got)
+	}
+	// The earlier rejected code counted as the first failed authenticator attempt.
+	for i := 0; i < 3; i++ {
+		if got := request(http.MethodPost, "/sign-in", origin, form, nil).Code; got != 401 {
+			t.Fatalf("retry returned %d", got)
+		}
+	}
+	wait := request(http.MethodPost, "/sign-in", origin, form, nil)
+	if wait.Code != http.StatusTooManyRequests || wait.Header().Get("Retry-After") != "60" || !strings.Contains(wait.Body.String(), "60 seconds") {
+		t.Fatal("sign-in form did not explain the retry delay")
 	}
 }

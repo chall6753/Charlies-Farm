@@ -1,3 +1,18 @@
+import { sensorAxis, timeAxis } from './chart-scale.mjs'
+
+const tent = document.querySelector('#grow-tent')
+const motionButton = document.querySelector('#flow-motion')
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+function setFlowMotion(running) {
+  tent.classList.toggle('flowing', running)
+  motionButton.textContent = running ? 'Pause motion' : 'Play motion'
+  motionButton.title = running ? 'Pause the illustrated water flow' : 'Play the illustrated water flow'
+}
+setFlowMotion(!reducedMotion.matches)
+motionButton.hidden = false
+motionButton.addEventListener('click', () => setFlowMotion(!tent.classList.contains('flowing')))
+reducedMotion.addEventListener('change', event => setFlowMotion(!event.matches))
+
 const metrics = [
   {
     key: 'airTemperatureC', label: 'Air temperature', short: 'Air', unit: '°C', digits: 1,
@@ -29,31 +44,160 @@ const explanation = document.querySelector('#trend-explanation')
 const summary = document.querySelector('#trend-summary')
 const series = document.querySelector('#series')
 const canvas = document.querySelector('#plot')
+const explorer = document.querySelector('#history-explorer')
+const cursor = document.querySelector('#history-cursor')
+const sampleTime = document.querySelector('#sample-time')
+const sampleValue = document.querySelector('#sample-value')
 const adminLink = document.querySelector('#admin-link')
 const photo = document.querySelector('#photo')
 const growPhoto = document.querySelector('#grow-photo')
 const photoDate = document.querySelector('#photo-date')
-const photoTitle = document.querySelector('#photo-title')
+const photoInterval = document.querySelector('#photo-interval')
 const photoPair = document.querySelector('#photo-pair')
 const slider = document.querySelector('#photo-slider')
 const showEarlier = document.querySelector('#show-earlier')
 const showLatest = document.querySelector('#show-latest')
+const comparePhotos = document.querySelector('#compare-photos')
+const photoViewer = document.querySelector('#photo-viewer')
+const viewerImage = document.querySelector('#viewer-image')
+const viewerFrame = document.querySelector('.viewer-frame')
+const viewerZoom = document.querySelector('#viewer-zoom')
+const viewerEarlier = document.querySelector('#viewer-earlier')
+const viewerLatest = document.querySelector('#viewer-latest')
+const photoDateFormat = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', dateStyle: 'medium' })
+let viewingEarlier = false
 function setSplit(value) {
   slider.value = value
   photoPair.style.setProperty('--split', slider.value + '%')
   slider.setAttribute('aria-valuetext', slider.value + '% earlier photo visible')
+  showEarlier.setAttribute('aria-pressed', String(slider.value === '100'))
+  showLatest.setAttribute('aria-pressed', String(slider.value === '0'))
+  comparePhotos.setAttribute('aria-pressed', String(slider.value !== '0' && slider.value !== '100'))
 }
 slider.addEventListener('input', () => setSplit(slider.value))
 showEarlier.addEventListener('click', () => setSplit(100))
 showLatest.addEventListener('click', () => setSplit(0))
+comparePhotos.addEventListener('click', () => setSplit(50))
 setSplit(50)
 const earlierPhoto = document.querySelector('#earlier-photo')
 const earlierDate = document.querySelector('#earlier-date')
-const formatTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+function setViewerPhoto(earlier) {
+  viewingEarlier = earlier && !earlierPhoto.hidden
+  const image = viewingEarlier ? earlierPhoto : growPhoto
+  const dateText = (viewingEarlier ? earlierDate : photoDate).textContent
+  if (viewerImage.src !== image.src) viewerImage.src = image.src
+  viewerImage.alt = 'Grow room on ' + dateText
+  document.querySelector('#viewer-title').textContent = dateText
+  document.querySelector('#viewer-choices').hidden = earlierPhoto.hidden
+  viewerEarlier.setAttribute('aria-pressed', String(viewingEarlier))
+  viewerLatest.setAttribute('aria-pressed', String(!viewingEarlier))
+}
+document.querySelector('#inspect-photo').addEventListener('click', () => {
+  setViewerPhoto(slider.value === '100')
+  photoViewer.showModal()
+})
+document.querySelector('#close-viewer').addEventListener('click', () => photoViewer.close())
+viewerEarlier.addEventListener('click', () => setViewerPhoto(true))
+viewerLatest.addEventListener('click', () => setViewerPhoto(false))
+viewerZoom.addEventListener('click', () => {
+  const zoomed = viewerFrame.classList.toggle('zoomed')
+  viewerZoom.setAttribute('aria-pressed', String(zoomed))
+  viewerFrame.scrollLeft = (viewerFrame.scrollWidth - viewerFrame.clientWidth) / 2
+  viewerFrame.scrollTop = (viewerFrame.scrollHeight - viewerFrame.clientHeight) / 2
+})
+photoViewer.addEventListener('close', () => {
+  viewerFrame.classList.remove('zoomed')
+  viewerZoom.setAttribute('aria-pressed', 'false')
+})
+
 const formatUpdated = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 let selected = metrics[0]
 let snapshot
 let refreshing = false
+
+const zones = {
+  air: { title: 'Grow air', description: 'Air temperature and humidity shape how quickly the lettuce leaves lose water.', group: airReadings, first: metrics[0] },
+  reservoir: { title: 'Reservoir', description: 'All three rows share this water. Temperature, pH and conductivity describe the solution reaching their roots.', group: reservoirReadings, first: metrics[2] },
+}
+const zonePins = document.querySelectorAll('.sensor-pin')
+const readMode = document.querySelector('#read-mode')
+const tourMode = document.querySelector('#tour-mode')
+const tourPanel = document.querySelector('#water-tour')
+const tourBack = document.querySelector('#tour-back')
+const tourNext = document.querySelector('#tour-next')
+const tourStops = [
+  {
+    title: 'One pump, three feeds',
+    story: 'Start in the tank below the rack. The pump lifts nutrient solution into the tubes on the left. Each lettuce row gets its own feed.',
+    area: [167, 344, 79, 147],
+  },
+  {
+    title: 'A stream under the leaves',
+    story: 'Look through the front channel. A shallow stream carries water and dissolved nutrients past the roots. The space above it gives the roots access to air. Growers call this the nutrient film technique.',
+    area: [370, 322, 185, 39],
+  },
+  {
+    title: 'Back to the reservoir',
+    story: 'At the right end, all three rows drain into the return pipe. Gravity carries the water back to the same tank, ready for another trip. This is where the farm measures pH, conductivity and water temperature.',
+    area: [550, 337, 70, 117],
+  },
+]
+let tourIndex = 0
+function renderTour() {
+  const stop = tourStops[tourIndex]
+  document.querySelector('#tour-title').textContent = stop.title
+  document.querySelector('#tour-story').textContent = stop.story
+  document.querySelector('#tour-count').textContent = (tourIndex + 1) + ' / ' + tourStops.length
+  for (const shape of tent.querySelectorAll('#tour-window-area, #tour-ring')) {
+    for (const [i, attribute] of ['cx', 'cy', 'rx', 'ry'].entries()) shape.setAttribute(attribute, stop.area[i])
+  }
+  tourBack.disabled = tourIndex === 0
+  const last = tourIndex === tourStops.length - 1
+  tourNext.textContent = last ? 'See reservoir readings →' : 'Next stop →'
+  document.querySelector('#tour-learn').hidden = !last
+}
+function setTour(open) {
+  tent.classList.toggle('tour-open', open)
+  tourPanel.hidden = !open
+  document.querySelector('#factory-inspector').hidden = open
+  readMode.setAttribute('aria-pressed', String(!open))
+  tourMode.setAttribute('aria-pressed', String(open))
+  for (const pin of zonePins) pin.hidden = open
+  if (open) renderTour()
+}
+readMode.addEventListener('click', () => setTour(false))
+tourMode.addEventListener('click', () => setTour(true))
+tourBack.addEventListener('click', () => { tourIndex--; renderTour() })
+tourNext.addEventListener('click', () => {
+  if (tourIndex === tourStops.length - 1) {
+    tourIndex = 0
+    if (trend.hidden) showZone('reservoir')
+    else selectMetric(zones.reservoir.first)
+    document.querySelector('#zone-title').focus({ preventScroll: true })
+    return
+  }
+  tourIndex++
+  renderTour()
+})
+const pinValues = {
+  airTemperatureC: document.querySelector('#air-pin-value'),
+  waterTemperatureC: document.querySelector('#water-pin-value'),
+}
+function showZone(name) {
+  if (!tourPanel.hidden) setTour(false)
+  document.querySelector('#zone-title').textContent = zones[name].title
+  document.querySelector('#zone-description').textContent = zones[name].description
+  for (const [key, zone] of Object.entries(zones)) zone.group.hidden = key !== name
+  for (const pin of zonePins) pin.setAttribute('aria-pressed', String(pin.dataset.zone === name))
+}
+for (const pin of zonePins) {
+  pin.addEventListener('click', () => {
+    const name = pin.dataset.zone
+    if (pin.getAttribute('aria-pressed') === 'true') return
+    if (trend.hidden) showZone(name)
+    else selectMetric(zones[name].first)
+  })
+}
 
 const cards = new Map()
 for (const metric of metrics) {
@@ -82,8 +226,9 @@ for (const metric of metrics) {
   button.textContent = metric.short
   cards.set(metric.key, { value, unit, card, button })
   button.addEventListener('click', () => selectMetric(metric))
-  card.addEventListener('click', () => {
+  card.addEventListener('click', event => {
     selectMetric(metric)
+    if (event.detail === 0) document.querySelector('#trend-title').focus({ preventScroll: true })
     trend.scrollIntoView({ block: 'nearest' })
   })
   series.append(button)
@@ -93,10 +238,71 @@ const display = (value, metric) => value.toLocaleString(undefined, {
   minimumFractionDigits: metric.digits, maximumFractionDigits: metric.digits,
 })
 
+let temperatureUnit = '°C'
+try {
+  if (localStorage.getItem('farm-temperature-unit') === '°F') temperatureUnit = '°F'
+} catch { /* Storage is optional for visitors in private browsing. */ }
+
+const unitButtons = document.querySelectorAll('.temperature-units button')
+function markUnits() {
+  for (const button of unitButtons) button.setAttribute('aria-pressed', String(button.dataset.unit === temperatureUnit))
+}
+markUnits()
+for (const button of unitButtons) {
+  button.addEventListener('click', () => {
+    temperatureUnit = button.dataset.unit
+    markUnits()
+    try { localStorage.setItem('farm-temperature-unit', temperatureUnit) } catch { /* Keep the in-page preference. */ }
+    const live = snapshot?.mode !== 'simulation'
+    const current = !live || dataMode.dataset.state === 'current'
+    renderReadings(current ? snapshot?.readings : null, live)
+    drawTrend()
+  })
+}
+function displayMetric(metric, live) {
+  if (metric.unit === '°C') return { ...metric, unit: temperatureUnit }
+  if (live && metric.key === 'ecMicrosiemensCm') return { ...metric, key: 'ecCircuitUnits', unit: 'circuit units', digits: 1 }
+  return metric
+}
+function sampleValueFor(readings, metric) {
+  const value = readings?.[metric.key]
+  return metric.unit === '°F' && Number.isFinite(value) ? value * 9 / 5 + 32 : value
+}
+
 let liveHistory = []
 let historyFetched = 0
 let loadingHistory = false
 let historyError = false
+let cursorTime = null
+let windowStart = 0
+let recordedPoints = []
+
+cursor.addEventListener('input', () => {
+  cursorTime = windowStart + cursor.valueAsNumber * 60_000
+  drawTrend()
+})
+
+cursor.addEventListener('keydown', event => {
+  if (!recordedPoints.length) return
+  const at = cursorTime ?? recordedPoints.at(-1).time
+  let next
+  switch (event.key) {
+    case 'ArrowLeft':
+    case 'ArrowDown':
+      next = recordedPoints.findLast(point => point.time < at) ?? recordedPoints[0]
+      break
+    case 'ArrowRight':
+    case 'ArrowUp':
+      next = recordedPoints.find(point => point.time > at) ?? recordedPoints.at(-1)
+      break
+    case 'Home': next = recordedPoints[0]; break
+    case 'End': next = recordedPoints.at(-1); break
+    default: return
+  }
+  event.preventDefault()
+  cursorTime = next.time
+  drawTrend()
+})
 
 async function refreshHistory() {
   if (loadingHistory || Date.now() - historyFetched < 60_000) return
@@ -118,7 +324,9 @@ async function refreshHistory() {
 }
 
 function selectMetric(metric) {
+  if (selected !== metric) cursorTime = null
   selected = metric
+  showZone(cards.get(metric.key).card.parentElement === airReadings ? 'air' : 'reservoir')
   trend.hidden = false
   if (snapshot?.mode === 'live') void refreshHistory()
   drawTrend()
@@ -132,15 +340,17 @@ function drawTrend() {
     for (const control of [button, card]) control.setAttribute('aria-pressed', String(key === selected.key))
   }
   const live = snapshot.mode === 'live'
-  const metric = live && selected.key === 'ecMicrosiemensCm'
-    ? { ...selected, key: 'ecCircuitUnits', unit: 'circuit units', digits: 1 } : selected
+  const metric = displayMetric(selected, live)
   const end = live ? Date.now() : Date.parse(snapshot.updatedAt)
   const start = end - 86_400_000
-  const points = (live ? liveHistory : snapshot.history).map(s => ({
-    time: Date.parse(s.at), value: s.readings?.[metric.key],
-  })).filter(p => p.time >= start && p.time <= end && Number.isFinite(p.value))
+  const samples = (live ? liveHistory : snapshot.history).map(s => ({
+    time: Date.parse(s.at), value: sampleValueFor(s.readings, metric),
+  })).filter(p => p.time >= start && p.time <= end)
+  const points = samples.filter(p => Number.isFinite(p.value))
   const values = points.map(p => p.value)
-  canvas.hidden = !values.length
+  recordedPoints = points
+  windowStart = start
+  explorer.hidden = !values.length
   if (!values.length) {
     const message = loadingHistory ? 'Loading history…' : historyError ? 'History temporarily unavailable.' : 'No readings in the last 24 hours.'
     summary.textContent = metric.label + ' · ' + message
@@ -148,9 +358,8 @@ function drawTrend() {
   }
   const min = Math.min(...values)
   const max = Math.max(...values)
-  const span = Math.max(max - min, 10 ** -metric.digits)
-  const low = min - span * 0.15
-  const high = max + span * 0.15
+  const scale = sensorAxis(metric.unit, min, max)
+  explorer.dataset.sensor = selected.short
   summary.textContent = `${metric.label} · 24-hour range ${display(min, metric)}–${display(max, metric)} ${metric.unit}`
   if (live && historyError) summary.textContent += ' · Showing last loaded history'
   canvas.setAttribute('aria-label', summary.textContent)
@@ -161,73 +370,145 @@ function drawTrend() {
   canvas.height = Math.round(height * ratio)
   const ctx = canvas.getContext('2d')
   ctx.scale(ratio, ratio)
-  const left = 54, right = width - 9, top = 9, bottom = height - 30
-  const xAt = time => left + (time - start) / (end - start) * (right - left)
-  const yAt = value => bottom - (value - low) * (bottom - top) / (high - low)
   ctx.font = '12px "Segoe UI", sans-serif'
-  ctx.fillStyle = '#53675a'
-  ctx.strokeStyle = '#dce7d9'
+  const left = Math.max(37, ...scale.ticks.map(t => Math.ceil(ctx.measureText(t.label).width) + 15))
+  const right = width - 18, top = 30, bottom = height - 30
+  cursor.style.left = left + 'px'
+  cursor.style.width = (right - left) + 'px'
+  const xAt = time => left + (time - start) / (end - start) * (right - left)
+  const yAt = value => bottom - (value - scale.low) * (bottom - top) / (scale.high - scale.low)
+  ctx.fillStyle = '#435c52'
+  ctx.fillText(metric.unit, left, 16)
+  const timeTicks = timeAxis(start, end, right - left)
+  ctx.save()
+  ctx.strokeStyle = '#e5ede7'
+  ctx.lineWidth = 1
+  ctx.setLineDash([2, 4])
+  for (const tick of timeTicks) {
+    const x = xAt(tick.at)
+    ctx.beginPath()
+    ctx.moveTo(x, top)
+    ctx.lineTo(x, bottom)
+    ctx.stroke()
+  }
+  ctx.restore()
   ctx.textAlign = 'right'
   ctx.textBaseline = 'middle'
-  for (let i = 0; i <= 4; i++) {
-    const value = high - i * (high - low) / 4
-    const y = yAt(value)
-    ctx.fillText(display(value, metric), left - 8, y)
+  ctx.strokeStyle = '#dae5dd'
+  for (const tick of scale.ticks) {
+    const y = yAt(tick.value)
+    ctx.fillText(tick.label, left - 9, y)
     ctx.beginPath()
     ctx.moveTo(left, y)
     ctx.lineTo(right, y)
     ctx.stroke()
   }
   ctx.textBaseline = 'top'
-  // Use the full history on every screen, with fewer labels on small screens.
-  const ticks = width < 430 ? [0, 12, 24] : [0, 6, 12, 18, 24]
-  for (const i of ticks) {
-    ctx.textAlign = i === 0 ? 'left' : i === 24 ? 'right' : 'center'
-    const tick = start + i * 3_600_000
-    ctx.fillText(formatTime.format(tick), xAt(tick), bottom + 9)
-  }
-
-  ctx.strokeStyle = ctx.fillStyle = '#32634a'
-  ctx.lineWidth = 2.5
-  const maxGap = live ? 9 * 60_000 : 3_600_000
-  points.forEach(({ time, value }, i) => {
-    const x = xAt(time), y = yAt(value)
-    const previous = points[i - 1]
+  for (const tick of timeTicks) {
+    const x = xAt(tick.at)
+    const halfLabel = ctx.measureText(tick.label).width / 2 + 3
+    ctx.textAlign = 'center'
+    ctx.fillText(tick.label, Math.max(halfLabel, Math.min(width - halfLabel, x)), bottom + 9)
     ctx.beginPath()
-    if (previous && time - previous.time <= maxGap) {
-      ctx.moveTo(xAt(previous.time), yAt(previous.value))
-      ctx.lineTo(x, y)
-      ctx.stroke()
+    ctx.moveTo(x, bottom)
+    ctx.lineTo(x, bottom + 4)
+    ctx.stroke()
+  }
+  const color = getComputedStyle(explorer).getPropertyValue('--series-ink').trim()
+  const wash = ctx.createLinearGradient(0, top, 0, bottom)
+  wash.addColorStop(0, color + '30')
+  wash.addColorStop(1, color + '04')
+  const maxGap = live ? 9 * 60_000 : 3_600_000
+  let run = []
+  function paintRun() {
+    if (!run.length) return
+    const first = run[0], last = run.at(-1)
+    ctx.beginPath()
+    ctx.moveTo(first.x, first.y)
+    for (const point of run.slice(1)) ctx.lineTo(point.x, point.y)
+    ctx.strokeStyle = color
+    ctx.lineWidth = 2.25
+    ctx.lineJoin = 'round'
+    if (run.length === 1) {
+      ctx.beginPath()
+      ctx.arc(first.x, first.y, 2.7, 0, Math.PI * 2)
+      ctx.fillStyle = color
     } else {
-      ctx.arc(x, y, 2, 0, Math.PI * 2)
-      ctx.fill()
+      ctx.stroke()
+      ctx.lineTo(last.x, bottom)
+      ctx.lineTo(first.x, bottom)
+      ctx.closePath()
+      ctx.fillStyle = wash
     }
+    ctx.fill()
+    run = []
+  }
+  samples.forEach(({ time, value }, i) => {
+    if (!Number.isFinite(value) || (i && time - samples[i - 1].time > maxGap)) paintRun()
+    if (Number.isFinite(value)) run.push({ x: xAt(time), y: yAt(value) })
   })
+  paintRun()
+
+  // Snap to the nearest recorded reading within half a sampling interval.
+  // During a longer gap, keep the cursor where the visitor placed it.
+  const target = Math.max(start, Math.min(cursorTime ?? points.at(-1).time, end))
+  const nearest = samples.reduce((best, point) =>
+    Math.abs(point.time - target) < Math.abs(best.time - target) ? point : best)
+  const hasSample = Number.isFinite(nearest.value) && Math.abs(nearest.time - target) <= (live ? 150_000 : 1_800_000)
+  const at = hasSample ? nearest.time : target
+  const x = xAt(at)
+  ctx.strokeStyle = '#517969'
+  ctx.lineWidth = 1
+  ctx.setLineDash([3, 4])
+  ctx.beginPath()
+  ctx.moveTo(x, top)
+  ctx.lineTo(x, bottom)
+  ctx.stroke()
+  ctx.setLineDash([])
+  if (hasSample) {
+    ctx.beginPath()
+    ctx.arc(x, yAt(nearest.value), 4.5, 0, Math.PI * 2)
+    ctx.fillStyle = color
+    ctx.fill()
+    ctx.strokeStyle = '#fff'
+    ctx.lineWidth = 2
+    ctx.stroke()
+  }
+  sampleValue.textContent = hasSample ? display(nearest.value, metric) + ' ' + metric.unit : 'No recorded reading'
+  sampleTime.textContent = formatUpdated.format(at)
+  sampleTime.dateTime = new Date(at).toISOString()
+  cursor.value = String(Math.round((target - start) / 60_000))
+  cursor.setAttribute('aria-valuetext', sampleValue.textContent + ', ' + sampleTime.textContent)
 }
 
 function renderReadings(sample, live) {
   for (const metric of metrics) {
-    const ec = live && metric.key === 'ecMicrosiemensCm'
-    const reading = sample?.[ec ? 'ecCircuitUnits' : metric.key]
+    const shown = displayMetric(metric, live)
+    const reading = sampleValueFor(sample, shown)
     const { value, unit } = cards.get(metric.key)
-    value.textContent = Number.isFinite(reading) ? display(reading, ec ? { digits: 1 } : metric) : 'Unavailable'
+    value.textContent = Number.isFinite(reading) ? display(reading, shown) : 'Unavailable'
+    if (pinValues[metric.key]) {
+      pinValues[metric.key].textContent = Number.isFinite(reading) ? value.textContent + ' ' + shown.unit : 'Unavailable'
+    }
     value.classList.toggle('missing', !Number.isFinite(reading))
-    unit.textContent = Number.isFinite(reading) ? (ec ? 'circuit units' : metric.unit) : ''
+    unit.textContent = Number.isFinite(reading) ? shown.unit : ''
   }
 }
 
 function renderPhotos(latest, earlier) {
-  const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null
+  const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) ? value : null
   const newest = date(latest)
   const previous = date(earlier)
   const comparison = Boolean(newest && previous && previous < newest)
   photo.hidden = !newest
-  for (const element of [earlierPhoto, slider, showLatest, document.querySelector('#earlier-caption'), document.querySelector('#photo-hint')]) {
+  document.querySelector('#photo-jump').hidden = !newest
+  for (const element of [earlierPhoto, slider, showEarlier, comparePhotos, document.querySelector('#photo-hint')]) {
     element.hidden = !comparison
   }
-  document.querySelector('#latest-label').hidden = comparison
+  showLatest.disabled = !comparison
   photoPair.classList.toggle('has-comparison', comparison)
-  photoTitle.textContent = comparison ? 'Grow photo comparison' : 'Latest grow photo'
+  const days = (Date.parse(newest) - Date.parse(previous)) / 86_400_000
+  photoInterval.textContent = comparison ? 'Two views of the tent, ' + days + (days === 1 ? ' day apart.' : ' days apart.') : 'Latest photo from the grow tent.'
   for (const [stamp, image, label, path] of [
     [newest, growPhoto, photoDate, '/photo/latest.jpg'],
     [comparison ? previous : null, earlierPhoto, earlierDate, '/photo/earlier.jpg'],
@@ -235,9 +516,29 @@ function renderPhotos(latest, earlier) {
     if (stamp && label.dateTime !== stamp) {
       image.src = path + '?date=' + stamp
       label.dateTime = stamp
-      label.textContent = stamp
+      label.textContent = photoDateFormat.format(Date.parse(stamp))
     }
   }
+  if (photoViewer.open) {
+    if (newest) setViewerPhoto(viewingEarlier)
+    else photoViewer.close()
+  }
+}
+
+function setReadingStatus(state, label, detail, at) {
+  dataMode.dataset.state = state
+  if (dataMode.textContent !== label) dataMode.textContent = label
+  statusText.textContent = detail
+  statusText.title = at ? formatUpdated.format(new Date(at)) : ''
+}
+
+function ageOfReport(at) {
+  const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(at)) / 1000))
+  if (seconds < 5) return 'just now'
+  if (seconds < 60) return seconds + 's ago'
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return minutes + ' min ago'
+  return formatUpdated.format(new Date(at))
 }
 
 async function refresh() {
@@ -250,11 +551,6 @@ async function refresh() {
     const validReadings = sample => metrics.every(metric => Number.isFinite(sample?.[metric.key]))
     const validTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value))
     if (next.mode === 'live') {
-      const messages = {
-        waiting: 'Waiting for the first ESP32 report',
-        stale: 'ESP32 report is stale',
-        unavailable: 'ESP32 readings temporarily unavailable',
-      }
       if ((next.status === 'current' || next.status === 'stale') && !validTime(next.updatedAt)) {
         throw new Error('Unexpected report timestamp')
       }
@@ -262,14 +558,14 @@ async function refresh() {
       adminLink.hidden = next.adminAvailable !== true
       renderPhotos(next.photoDate, next.earlierPhotoDate)
       if (!trend.hidden) { void refreshHistory(); drawTrend() }
-      dataMode.dataset.state = next.status
-      dataMode.textContent = next.status === 'current' ? 'Current readings' : 'ESP32 readings'
       renderReadings(next.status === 'current' ? next.readings : null, true)
-      statusText.textContent = next.status === 'current'
-        ? 'Report received ' + formatUpdated.format(new Date(next.updatedAt))
-        : next.status === 'stale'
-          ? 'Last report ' + formatUpdated.format(new Date(next.updatedAt)) + ' · readings stale'
-          : (messages[next.status] ?? messages.unavailable)
+      if (next.status === 'current') {
+        setReadingStatus('current', 'Live readings', 'Updated ' + ageOfReport(next.updatedAt), next.updatedAt)
+      } else if (next.status === 'stale') {
+        setReadingStatus('stale', 'Readings delayed', 'Last report ' + ageOfReport(next.updatedAt), next.updatedAt)
+      } else {
+        setReadingStatus(next.status, 'Waiting for readings', 'No current sensor report')
+      }
       return
     }
     if (next.mode !== 'simulation' || !validTime(next.updatedAt) || !validReadings(next.readings) ||
@@ -279,21 +575,17 @@ async function refresh() {
     snapshot = next
     renderPhotos(null, null)
     adminLink.hidden = true
-    dataMode.dataset.state = 'simulation'
     trend.hidden = false
-    dataMode.textContent = 'Simulated data'
     renderReadings(next.readings, false)
-    statusText.textContent = 'Sample updated ' + formatUpdated.format(new Date(next.updatedAt))
+    setReadingStatus('simulation', 'Simulated data', 'Sample updated ' + ageOfReport(next.updatedAt), next.updatedAt)
     drawTrend()
   } catch {
-    dataMode.dataset.state = 'unavailable'
-    if (snapshot?.mode !== 'simulation') {
-      dataMode.textContent = 'Readings'
+    if (snapshot?.mode === 'simulation') {
+      setReadingStatus('unavailable', 'Simulated data', 'Refresh unavailable · last sample ' + ageOfReport(snapshot.updatedAt), snapshot.updatedAt)
+    } else {
       renderReadings(null, true)
+      setReadingStatus('unavailable', 'Readings unavailable', 'Waiting to reconnect')
     }
-    statusText.textContent = snapshot?.mode === 'simulation'
-      ? 'Refresh unavailable · last sample ' + formatUpdated.format(new Date(snapshot.updatedAt))
-      : 'Readings temporarily unavailable'
   } finally {
     refreshing = false
   }

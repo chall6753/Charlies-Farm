@@ -1,6 +1,7 @@
 import FarmWorkspace from './FarmWorkspace'
 
 import RuleEditor from './RuleEditor'
+import './operator-controls.css'
 
 const sections = [
   { title: 'Nutrients and pH', rules: [
@@ -26,11 +27,13 @@ const sections = [
 export default function FarmRules() {
   return <FarmWorkspace view="rules" title="System rules" description="Operating thresholds for the NFT lettuce system.">
     <RuleEditor />
-    <div className="farm-rules">{sections.map(section =>
-      <section className="panel" key={section.title}>
-        <div className="panel-heading"><h2>{section.title}</h2></div>
+    <section className="operator-reference" aria-labelledby="rules-reference-title">
+      <h2 id="rules-reference-title">How the rules work</h2>
+      {sections.map(section =>
+      <details key={section.title}>
+        <summary>{section.title}</summary>
         <dl>{section.rules.map(([label, rule]) => <div key={label}><dt>{label}</dt><dd>{rule}</dd></div>)}</dl>
-      </section>
-    )}</div>
+      </details>
+    )}</section>
   </FarmWorkspace>
 }

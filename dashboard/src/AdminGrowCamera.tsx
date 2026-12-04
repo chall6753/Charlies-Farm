@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import FarmWorkspace from './FarmWorkspace'
 import { Icon } from './SensorPanels'
+import './farm-records.css'
 
 const cameraURL = '/assets/grow-camera/live.mp4'
 
@@ -115,35 +116,45 @@ export default function AdminGrowCamera() {
 
   function toggle() {
     setError('')
+    setMoveStatus('')
     setStatus(open ? '' : 'Connecting…')
     setOpen(!open)
   }
 
-  return <FarmWorkspace view="camera" title="Grow Camera" description="Live video from the Tapo camera in the grow tent.">
-    <section className="panel admin-camera" aria-labelledby="admin-camera-title">
+  return <FarmWorkspace view="camera" title="Grow camera" description="Private, on-demand video from the grow tent.">
+    <section className="panel admin-camera farm-camera" aria-labelledby="admin-camera-title">
       <div className="panel-heading">
         <h2 id="admin-camera-title">Live view</h2>
-        <button className={`button ${open ? 'subtle' : 'primary'}`} type="button" onClick={toggle} aria-expanded={open}>
+        <button className={`button ${open ? 'subtle' : 'primary'}`} type="button" onClick={toggle} aria-expanded={open} aria-controls="grow-viewfinder">
           {open ? 'Close live view' : 'Open live view'}
         </button>
       </div>
-      {open ? <div className="admin-camera-screen">
+      {open ? <div id="grow-viewfinder" className="admin-camera-screen">
         <video ref={videoRef} aria-label="Live grow tent video" autoPlay muted playsInline controls disableRemotePlayback />
         <span className={`tag ${status === 'Live' ? 'green' : 'neutral'}`} role="status">{status}</span>
-      </div> : <div className="admin-camera-placeholder"><Icon name="camera" size={34} /><p>Open live view to connect to the camera.</p></div>}
+      </div> : <div id="grow-viewfinder" className="admin-camera-placeholder">
+        <span className="camera-viewfinder-mark"><Icon name="camera" size={34} /></span>
+        <strong>Camera on standby</strong>
+        <p>Open the live view to start streaming.</p>
+      </div>}
+      {error && <p className="alert warning" role="alert">{error}</p>}
       {open && <fieldset className="camera-movement" disabled={moving || status !== 'Live'}>
         <legend>Pan and tilt</legend>
-        <div className="camera-directions">
-          {(['up','left','right','down'] as const).map(direction =>
-            <button type="button" className={'button subtle camera-' + direction} key={direction}
-              aria-label={'Move camera ' + direction} onClick={() => void move(direction)}>
-              {{up:'↑',left:'←',right:'→',down:'↓'}[direction]}
-            </button>)}
+        <div className="camera-control-deck">
+          <div className="camera-directions">
+            {(['up','left','right','down'] as const).map(direction =>
+              <button type="button" className={'button subtle camera-' + direction} key={direction}
+                aria-label={'Move camera ' + direction} onClick={() => void move(direction)}>
+                {{up:'↑',left:'←',right:'→',down:'↓'}[direction]}
+              </button>)}
+          </div>
+          <div className="camera-recall">
+            <button type="button" className="button subtle" onClick={() => void move('recall')}>Return to grow view</button>
+            <p>Uses the saved position for grow photos.</p>
+          </div>
         </div>
-        <button type="button" className="button subtle" onClick={() => void move('recall')}>Return to grow view</button>
         <small role="status">{moveStatus}</small>
       </fieldset>}
-      {error && <p className="alert warning" role="alert">{error}</p>}
     </section>
   </FarmWorkspace>
 }

@@ -16,6 +16,8 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -109,19 +111,13 @@ func localAdmin(host, config string, target *url.URL) (http.Handler, error) {
 			return true
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/" {
-			http.Redirect(w, r, "/sign-in", http.StatusSeeOther)
+			dest := requestedAdminPage(r.URL.Query())
+			http.Redirect(w, r, "/sign-in?next="+dest.Key, http.StatusSeeOther)
 		} else {
 			http.Error(w, "Admin sign-in required.", http.StatusUnauthorized)
 		}
 		return false
 	})
-	const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Admin sign-in | Charlie’s Farm</title></head><body>
-<main><h1>Charlie’s Farm admin</h1><form method="post" action="/sign-in">
-<p><label>Admin password <input name="password" type="password" autocomplete="current-password" required></label></p>
-<p><label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label></p>
-<button type="submit">Sign in</button></form></main></body></html>`
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		peer, err := netip.ParseAddrPort(r.RemoteAddr)
 		if err != nil || !peer.Addr().IsLoopback() || r.Host != host {
@@ -134,10 +130,16 @@ func localAdmin(host, config string, target *url.URL) (http.Handler, error) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		if r.Method == http.MethodGet && r.URL.Path == "/sign-in" {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			fmt.Fprint(w, page)
+			dest := signInDestination(r.URL.Query().Get("next"))
+			if validSession(r) {
+				http.Redirect(w, r, dest.Path, http.StatusSeeOther)
+				return
+			}
+			signInResponse(w, r, http.StatusOK, dest, "")
 			return
 		}
 		if r.Method != http.MethodPost || r.Header.Get("Origin") != "https://"+host {
@@ -154,22 +156,26 @@ func localAdmin(host, config string, target *url.URL) (http.Handler, error) {
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 512)
 		if r.ParseForm() != nil {
-			http.Error(w, "Invalid sign-in form.", http.StatusBadRequest)
+			signInResponse(w, r, http.StatusBadRequest, adminPages["overview"], "The form could not be read. Enter your password and code again.")
 			return
 		}
+		dest := signInDestination(r.PostForm.Get("next"))
+		const incorrect = "Sign-in didn’t work. Check your password and use a fresh six-digit code."
 		entered := sha256.Sum256([]byte(r.PostForm.Get("password")))
 		if subtle.ConstantTimeCompare(entered[:], password[:]) != 1 {
-			http.Error(w, "Incorrect credentials. Return to sign-in to try again.", http.StatusUnauthorized)
+			signInResponse(w, r, http.StatusUnauthorized, dest, incorrect)
 			return
 		}
 		lock.Lock()
-		defer lock.Unlock()
 		now := time.Now()
 		if now.Before(retryAfter) {
-			http.Error(w, "Wait a minute before trying again.", http.StatusTooManyRequests)
+			seconds := int((retryAfter.Sub(now) + time.Second - 1) / time.Second)
+			lock.Unlock()
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
+			signInResponse(w, r, http.StatusTooManyRequests, dest, fmt.Sprintf("Too many attempts. Try again in %d seconds with a new code.", seconds))
 			return
 		}
-		code := r.PostForm.Get("code")
+		code := strings.ReplaceAll(strings.TrimSpace(r.PostForm.Get("code")), " ", "")
 		var matched int64
 		counter := now.Unix() / 30
 		for offset := int64(-1); offset <= 1; offset++ {
@@ -181,13 +187,19 @@ func localAdmin(host, config string, target *url.URL) (http.Handler, error) {
 			failedAttempts++
 			if failedAttempts >= 5 {
 				retryAfter, failedAttempts = now.Add(time.Minute), 0
+				lock.Unlock()
+				w.Header().Set("Retry-After", "60")
+				signInResponse(w, r, http.StatusTooManyRequests, dest, "Too many attempts. Try again in 60 seconds with a new code.")
+				return
 			}
-			http.Error(w, "Incorrect or used code. Return to sign-in and use a new code.", http.StatusUnauthorized)
+			lock.Unlock()
+			signInResponse(w, r, http.StatusUnauthorized, dest, incorrect)
 			return
 		}
 		tokenBytes, err := adminRandom(32)
 		if err != nil {
-			http.Error(w, "Could not start a session.", http.StatusServiceUnavailable)
+			lock.Unlock()
+			signInResponse(w, r, http.StatusServiceUnavailable, dest, "Your session could not start. Try signing in again.")
 			return
 		}
 		lastCode, failedAttempts = matched, 0
@@ -198,7 +210,8 @@ func localAdmin(host, config string, target *url.URL) (http.Handler, error) {
 		}
 		token := base64.RawURLEncoding.EncodeToString(tokenBytes)
 		sessions[token] = now.Add(adminSessionLifetime)
+		lock.Unlock()
 		setSession(w, token, int(adminSessionLifetime.Seconds()))
-		http.Redirect(w, r, "/?view=wifi-outlets", http.StatusSeeOther)
+		signInResponse(w, r, http.StatusOK, dest, "")
 	}), nil
 }

@@ -93,7 +93,7 @@ func TestSpectatorRouteBoundary(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/", "/favicon.svg", "/spectator.css", "/spectator.js", "/api/spectator"} {
+	for _, path := range []string{"/", "/favicon.svg", "/spectator.css", "/spectator.js", "/chart-scale.mjs", "/api/spectator"} {
 		for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodOptions} {
 			w := httptest.NewRecorder()
 			handler.ServeHTTP(w, httptest.NewRequest(method, path, nil))
