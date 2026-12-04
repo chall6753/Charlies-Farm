@@ -16,19 +16,40 @@ export type OutletView = {
   dosingReview?: boolean
   dosingWaitingForEc?: boolean
   automationOnly?: boolean
-  signout?: boolean
 }
-export const automationStatus = {
-  offline: 'Controller offline',
-  paused: 'Automation paused',
-  starting: 'Waiting for Uno acknowledgment',
-  running: 'Automation running',
-  'clock-invalid': 'Automation paused. Set the ESP32 clock.',
+export type ControlStatus = {
+  state: 'on' | 'off' | 'attention' | 'unknown'
+  label: string
 }
 
-export const dosingStatus = (view?: OutletView) => !view?.online ? 'Status unavailable' :
-  view.dosingReview ? 'Review required' : view.dosingWaitingForEc ? 'Waiting for EC' : view.dosingArmed ? 'Armed' : 'Disarmed'
+const unavailable: ControlStatus = { state: 'unknown', label: 'Status unavailable' }
+const automationModes: Record<NonNullable<OutletView['automationMode']>, ControlStatus> = {
+  offline: { state: 'unknown', label: 'Controller offline' },
+  paused: { state: 'off', label: 'Automation paused' },
+  starting: { state: 'attention', label: 'Waiting for Uno acknowledgment' },
+  running: { state: 'on', label: 'Automation running' },
+  'clock-invalid': { state: 'attention', label: 'Automation paused. Set the ESP32 clock.' },
+}
 
-export function commandedOutlet(view: OutletView | undefined, id: number) {
-  return !view?.online || view.commandedMask === undefined ? undefined : Boolean(view.commandedMask & (1 << (id - 1)))
+export function automationStatus(mode: OutletView['automationMode']): ControlStatus {
+  return mode ? automationModes[mode] ?? unavailable : unavailable
+}
+
+export function dosingStatus(view?: OutletView): ControlStatus {
+  if (!view?.online || view.automationMode === 'offline') return unavailable
+  if (view.dosingReview) return { state: 'attention', label: 'Review required' }
+  if (view.dosingWaitingForEc) return { state: 'attention', label: 'Waiting for EC' }
+  if (view.dosingArmed === true) return { state: 'on', label: 'Armed' }
+  if (view.dosingArmed === false) return { state: 'off', label: 'Disarmed' }
+  return unavailable
+}
+
+export function outletStatus(view: OutletView | undefined, id: number): ControlStatus {
+  const mask = view?.commandedMask
+  if (!view?.online || view.automationMode === 'offline' || typeof mask !== 'number' || !Number.isInteger(mask) || mask < 0 || mask > 15) {
+    return { state: 'unknown', label: 'Unavailable' }
+  }
+  return mask & (1 << (id - 1))
+    ? { state: 'on', label: 'Commanded on' }
+    : { state: 'off', label: 'Commanded off' }
 }

@@ -16,13 +16,16 @@ import (
 
 // Only the public page and its assets are bundled into this binary.
 //
-//go:embed site/index.html site/spectator.css site/spectator.js
+//go:embed site/index.html site/spectator.css site/spectator.js site/chart-scale.mjs site/favicon.svg site/plant-factory.jpg
 var assets embed.FS
 
 var publicFiles = map[string]struct{ file, contentType string }{
-	"/":              {"site/index.html", "text/html; charset=utf-8"},
-	"/spectator.css": {"site/spectator.css", "text/css; charset=utf-8"},
-	"/spectator.js":  {"site/spectator.js", "text/javascript; charset=utf-8"},
+	"/":                  {"site/index.html", "text/html; charset=utf-8"},
+	"/plant-factory.jpg": {"site/plant-factory.jpg", "image/jpeg"},
+	"/favicon.svg":       {"site/favicon.svg", "image/svg+xml"},
+	"/spectator.css":     {"site/spectator.css", "text/css; charset=utf-8"},
+	"/spectator.js":      {"site/spectator.js", "text/javascript; charset=utf-8"},
+	"/chart-scale.mjs":   {"site/chart-scale.mjs", "text/javascript; charset=utf-8"},
 }
 
 func spectatorHandler(now func() time.Time, live *liveTelemetry) http.Handler {

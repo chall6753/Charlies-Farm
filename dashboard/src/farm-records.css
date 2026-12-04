@@ -1,0 +1,166 @@
+.farm-record, .farm-camera {
+  --record-ink: #173c34;
+  --record-muted: #52675f;
+  --record-line: #d7e1d8;
+  min-inline-size: 0;
+  color: var(--record-ink);
+}
+
+.farm-record .record-intro,
+.farm-camera .camera-recall p {
+  margin: .45rem 0 1rem;
+  max-width: 62ch;
+  color: var(--record-muted);
+  font-size: .875rem;
+  line-height: 1.45;
+}
+
+.farm-record .record-message {
+  margin: .9rem 0 0;
+  padding: .8rem 1rem;
+  border: 1px solid var(--record-line);
+  border-radius: .55rem;
+  background: #f3f6ef;
+  font-size: .875rem;
+}
+
+.farm-record .record-message.warning,
+.farm-record .record-review {
+  border-color: #e4c397;
+  background: #fff1da;
+  color: #724412;
+}
+
+.farm-record .farm-record-timeline {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+
+.farm-record-timeline li {
+  position: relative;
+  margin-inline-start: .27rem;
+  padding: 0 0 1rem 1.2rem;
+  border-inline-start: 1px solid var(--record-line);
+  overflow-wrap: anywhere;
+}
+
+.farm-record-timeline li:last-child { border-color: transparent; padding-bottom: 0; }
+.farm-record-timeline li::before {
+  content: "";
+  position: absolute;
+  top: .38rem;
+  left: -.3rem;
+  box-sizing: border-box;
+  width: .55rem;
+  height: .55rem;
+  border-radius: 50%;
+  border: 2px solid #7e7362;
+  background: #fff9ed;
+}
+.farm-record-timeline li[data-armed="true"]::before { border-color: #39745b; background: #39745b; }
+.farm-record .record-event-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .1rem .7rem;
+  font-size: .94rem;
+}
+.farm-record .record-event-header time,
+.farm-record .record-note {
+  color: var(--record-muted);
+  font-size: .78rem;
+}
+.farm-record .record-note, .farm-record .record-reason { margin: .25rem 0 0; }
+.farm-record .record-reason { font-size: .87rem; line-height: 1.45; }
+.farm-record .record-review {
+  display: table;
+  padding: .12rem .45rem;
+  border-radius: .35rem;
+  margin: .35rem 0 0;
+  font-size: .77rem;
+  font-weight: 650;
+}
+.farm-record .record-readings,
+.farm-record .record-readings div { display: flex; align-items: baseline; flex-wrap: wrap; }
+.farm-record .record-readings { gap: .25rem 1rem; margin: .32rem 0 0; font-size: .8rem; }
+.farm-record .record-readings div { gap: .3rem; }
+.farm-record .record-readings dt { color: var(--record-muted); }
+.farm-record .record-readings dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.farm-record .record-more { margin: 1rem 0 0; min-height: 44px; }
+
+.farm-record .farm-pump-table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; }
+.farm-pump-table th, .farm-pump-table td {
+  padding: .7rem .35rem;
+  border-bottom: 1px solid var(--record-line);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: .85rem;
+}
+.farm-pump-table th { position: static; background: transparent; }
+.farm-pump-table td { color: var(--record-ink); }
+.farm-pump-table thead th { color: var(--record-muted); font-size: .75rem; font-weight: 650; }
+.farm-pump-table tbody th { color: var(--record-ink); font: inherit; font-size: .875rem; font-weight: 650; }
+.farm-pump-table time { font-variant-numeric: tabular-nums; }
+.farm-pump-table :is(th, td):first-child { padding-inline-start: 0; width: 35%; }
+.farm-pump-table :is(th, td):last-child { padding-inline-end: 0; width: 24%; text-align: end; }
+
+.farm-camera .admin-camera-placeholder {
+  position: relative;
+  isolation: isolate;
+  min-height: clamp(13rem, 28vw, 22rem);
+  box-sizing: border-box;
+  padding: 2rem;
+  border-radius: .85rem;
+  background: radial-gradient(ellipse at 50% 115%, #285b4e, #123830 60%, #0b2b26);
+  color: #f2faf1;
+}
+.farm-camera .admin-camera-placeholder::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 1rem;
+  --corner: #5e897a;
+  background:
+    linear-gradient(var(--corner), var(--corner)) left top / 18px 1px,
+    linear-gradient(var(--corner), var(--corner)) left top / 1px 18px,
+    linear-gradient(var(--corner), var(--corner)) right top / 18px 1px,
+    linear-gradient(var(--corner), var(--corner)) right top / 1px 18px,
+    linear-gradient(var(--corner), var(--corner)) left bottom / 18px 1px,
+    linear-gradient(var(--corner), var(--corner)) left bottom / 1px 18px,
+    linear-gradient(var(--corner), var(--corner)) right bottom / 18px 1px,
+    linear-gradient(var(--corner), var(--corner)) right bottom / 1px 18px;
+  background-repeat: no-repeat;
+}
+.farm-camera .camera-viewfinder-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 3.65rem;
+  height: 3.65rem;
+  border: 1px solid #628f79;
+  border-radius: 50%;
+  margin-bottom: .9rem;
+  color: #c8e8b8;
+}
+.farm-camera .admin-camera-placeholder strong { font-size: clamp(1.15rem, 2.2vw, 1.45rem); }
+.farm-camera .admin-camera-placeholder p { margin: .35rem 0 0; color: #c3d7cd; font-size: .875rem; }
+.farm-camera .admin-camera-screen { border-radius: .85rem; background: #0c2722; }
+.farm-camera .camera-movement { min-inline-size: 0; margin-top: 1.4rem; }
+.farm-camera .camera-control-deck {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem 2rem;
+  padding: .9rem 1rem;
+  border: 1px solid var(--record-line);
+  border-radius: .7rem;
+  background: #f3f6ef;
+}
+.farm-camera .camera-recall p { margin: .45rem 0 0; font-size: .8rem; }
+.farm-camera .camera-directions .button { min-width: 44px; padding: .3rem; }
+.farm-camera .camera-movement small { color: var(--record-muted); }
+.farm-camera .panel-heading { flex-wrap: wrap; gap: .7rem; }
+.farm-camera .button { min-height: 44px; }
+.farm-camera :focus-visible, .farm-record :focus-visible { outline: 3px solid #18745e; outline-offset: 3px; }

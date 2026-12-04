@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import './farm-records.css'
 
 type Run = {sequence:number, localTime?:string, confirmedMask:number, configuredMl:number}
 const pumps = ['Nutrient A', 'Nutrient B', 'pH Down']
@@ -6,6 +7,7 @@ const pumps = ['Nutrient A', 'Nutrient B', 'pH Down']
 export default function PumpHistory() {
   const [runs, setRuns] = useState<Run[]>()
   const [failed, setFailed] = useState(false)
+  const [visible, setVisible] = useState(6)
   useEffect(() => {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
@@ -23,15 +25,22 @@ export default function PumpHistory() {
     void refresh()
     return () => {controller.abort(); clearTimeout(timer)}
   }, [])
-  return <section className="panel">
-    <div className="panel-heading"><h2>Pump history</h2></div>
-    {failed && <p role="status">Pump history could not refresh.</p>}
-    {runs?.length ? <div style={{overflow:'auto',maxHeight:'26rem'}}><table>
-      <thead><tr><th>Correction started (Mountain)</th><th>Pump</th><th>Set to dispense</th></tr></thead>
-      <tbody>{runs.flatMap(run => pumps.map((name,index) =>
-        (run.confirmedMask & (1 << index)) !== 0 && <tr key={run.sequence+'-'+index}>
-          <td>{run.localTime ?? 'Time unavailable'}</td><td>{name}</td><td>{run.configuredMl} mL</td>
-        </tr>))}</tbody></table></div>
-      : <p>{runs ? 'No confirmed pump runs have synced yet.' : 'Loading pump history...'}</p>}
+  const rows = runs?.flatMap(run => pumps.flatMap((name, index) =>
+    (run.confirmedMask & (1 << index)) !== 0 ? [{run, name}] : []))
+  return <section className="panel farm-record" aria-labelledby="pump-history">
+    <div className="panel-heading"><h2 id="pump-history">Pump history</h2></div>
+    <p className="record-intro">Confirmed pump runs with their configured dose. Times mark the start of each correction in Mountain time.</p>
+    {failed && <p className="record-message warning" role="status">Pump history could not refresh.{rows?.length ? ' Showing the last synced runs.' : ''}</p>}
+    {rows?.length ? <>
+      <table className="farm-pump-table" aria-label="Confirmed pump runs, newest first">
+        <thead><tr><th scope="col">Pump</th><th scope="col">Started</th><th scope="col">Set dose</th></tr></thead>
+        <tbody>{rows.slice(0, visible).map(({run, name}) =>
+          <tr key={run.sequence + name}><th scope="row">{name}</th>
+            <td>{run.localTime ? <time dateTime={run.localTime.replace(' ', 'T')}>{run.localTime}</time> : 'Time unavailable'}</td>
+            <td>{run.configuredMl} mL</td>
+          </tr>)}</tbody>
+      </table>
+      {rows.length > visible && <button className="button subtle record-more" onClick={() => setVisible(count => count + 12)}>Show older runs</button>}
+    </> : !failed && <p className="record-message">{runs ? 'No confirmed pump runs have synced yet.' : 'Loading pump history…'}</p>}
   </section>
 }

@@ -3,56 +3,156 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Read-only spectator dashboard for Charlie’s Farm.">
-  <title>Grow room | Charlie’s Farm</title>
-  <link rel="stylesheet" href="/spectator.css">
-  <script src="/spectator.js" defer></script>
+  <meta name="description" content="Step inside Charlie’s hydroponic lettuce tent. Explore sensor readings, follow the water circuit, and compare daily grow photos.">
+  <title>The lettuce factory | Charlie’s Farm</title>
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
+  <link rel="stylesheet" href="/spectator.css?v=sensor-trends">
+  <script src="/spectator.js?v=sensor-trends" type="module"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="shell topbar-inner">
-      <span class="brand"><svg width="38" height="38" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="14" fill="#183d32"/><path d="M24 36V23M24 27C10 27 10 16 10 13c12 0 16 6 14 14ZM24 23C24 12 31 8 39 9c0 10-7 15-15 14Z" fill="none" stroke="#d3ed8c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg> Charlie’s Farm</span>
-      <a id="admin-link" href="/admin" hidden>Admin sign-in</a>
+      <span class="brand"><img src="/favicon.svg" width="38" height="38" alt=""> Charlie’s Farm</span>
+      <nav aria-label="Farm links">
+        <a id="photo-jump" href="#photo" hidden>Grow photos</a>
+        <a id="admin-link" href="/admin" hidden>Admin sign-in</a>
+      </nav>
     </div>
   </header>
   <main class="shell">
     <header class="intro">
-      <h1>Grow room overview</h1>
-      <div class="status" role="status">
-        <strong id="data-mode">Readings</strong>
+      <div class="intro-copy">
+        <h1>The <em>lettuce</em> factory</h1>
+        <p>Three rows of lettuce share one reservoir. Step inside the tent to explore the readings or follow the water.</p>
+      </div>
+      <div class="status">
+        <strong role="status" id="data-mode">Connecting to the farm</strong>
         <span id="updated">Loading readings…</span>
       </div>
     </header>
-    <section aria-labelledby="readings-title">
-      <h2 id="readings-title" class="section-title">Latest readings</h2>
-      <div class="groups">
-        <div class="group air"><h3>Air</h3><dl class="readings" id="air-readings"></dl></div>
-        <div class="group reservoir"><h3>Reservoir</h3><dl class="readings" id="reservoir-readings"></dl></div>
+    <section id="grow-tent" aria-labelledby="tent-title">
+      <div class="tent-heading">
+        <h2 id="tent-title" class="visually-hidden">Explore the tent</h2>
+        <div class="factory-modes" role="group" aria-label="Explore the tent">
+          <button type="button" id="read-mode" aria-pressed="true" aria-controls="factory-inspector">Sensor readings</button>
+          <button type="button" id="tour-mode" aria-pressed="false" aria-controls="water-tour">Follow the water</button>
+        </div>
+        <button type="button" id="flow-motion" title="Pause the illustrated water flow" hidden>Pause motion</button>
       </div>
-    </section>
-    <section id="photo" class="grow-photo" aria-labelledby="photo-title" hidden>
-      <h2 id="photo-title" class="section-title">Grow photo</h2>
-      <div id="photo-pair" class="photo-pair">
-        <figure id="earlier-figure" hidden>
-          <img id="earlier-photo" alt="Earlier daily photo of the hydroponic grow room" decoding="async">
-          <figcaption><strong>Earlier</strong><time id="earlier-date"></time></figcaption>
+      <div class="factory-layout">
+        <figure class="tent-figure">
+          <div class="factory-stage">
+            <svg viewBox="0 0 720 540" role="img" aria-labelledby="flow-title flow-desc" xmlns="http://www.w3.org/2000/svg">
+              <title id="flow-title">The lettuce factory inside the grow tent</title>
+              <desc id="flow-desc">A nursery shelf sits above three lettuce channels. A submerged pump supplies their left-hand feeds. Water passes the exposed roots and returns through the right-hand drain into the reservoir.</desc>
+              <image href="/plant-factory.jpg?v=channel-feed" width="720" height="540"/>
+              <g class="factory-flow" fill="none" stroke-linecap="round">
+                <path d="M144 480Q132 478 132 461L129 257Q129 234 152 233L180 232"/>
+                <path d="M129 292Q139 269 159 269H175"/>
+                <path d="M130 334Q141 311 158 311H170"/>
+                <path d="M212 340q16-3 32 0t32 0t32 0t32 0t32 0t32 0t32 0t32 0t32 0t32 0"/>
+                <path d="M593 343v19q0 12-8 13"/>
+                <path d="M529 408l-2 17"/>
+                <path d="M217 431v-22"/>
+              </g>
+              <defs>
+                <mask id="tour-window"><rect width="720" height="540" fill="white"/><ellipse id="tour-window-area" cx="0" cy="0" rx="1" ry="1" fill="black"/></mask>
+              </defs>
+              <g class="tour-highlight" aria-hidden="true">
+                <rect width="720" height="540" fill="#031916" opacity=".65" mask="url(#tour-window)"/>
+                <ellipse id="tour-ring" cx="0" cy="0" rx="1" ry="1" fill="none" stroke="#9be1dd" stroke-width="2" stroke-dasharray="5 5"/>
+              </g>
+            </svg>
+            <button class="sensor-pin air-pin" type="button" data-zone="air" aria-controls="factory-inspector" aria-pressed="true"><span class="pin-name">Grow air</span><strong id="air-pin-value">—</strong></button>
+            <button class="sensor-pin water-pin" type="button" data-zone="reservoir" aria-controls="factory-inspector" aria-pressed="false"><span class="pin-name">Reservoir</span><strong id="water-pin-value">—</strong></button>
+          </div>
         </figure>
-        <figure>
-          <img id="grow-photo" alt="Latest daily photo of the hydroponic grow room" decoding="async">
-          <figcaption><strong>Latest</strong><time id="photo-date"></time></figcaption>
-        </figure>
+        <section class="factory-inspector" id="factory-inspector" aria-labelledby="zone-title">
+          <div class="zone-heading">
+            <h3 id="zone-title" tabindex="-1">Grow air</h3>
+            <div class="temperature-units" role="group" aria-label="Temperature units">
+              <button type="button" data-unit="°C" aria-label="Celsius" aria-pressed="true">°C</button>
+              <button type="button" data-unit="°F" aria-label="Fahrenheit" aria-pressed="false">°F</button>
+            </div>
+          </div>
+          <p id="zone-description">Air temperature and humidity shape how quickly the lettuce leaves lose water.</p>
+          <div class="readings" id="air-readings"></div>
+          <div class="readings" id="reservoir-readings" hidden></div>
+          <p class="reading-hint">Select a reading for its 24-hour trend.</p>
+        </section>
+        <section class="tour-panel" id="water-tour" aria-labelledby="tour-title" hidden>
+          <div class="tour-progress"><span>Water circuit</span><span id="tour-count"></span></div>
+          <div id="tour-step" aria-live="polite" aria-atomic="true">
+            <h3 id="tour-title"></h3>
+            <p id="tour-story"></p>
+          </div>
+          <div class="tour-actions">
+            <button id="tour-back" type="button">Back</button>
+            <button id="tour-next" type="button">Next stop →</button>
+          </div>
+          <a id="tour-learn" href="https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/small-scale-hydroponics" hidden>More about nutrient film growing ↗</a>
+        </section>
       </div>
     </section>
     <section class="trend" id="trend" aria-labelledby="trend-title" hidden>
       <div class="trend-heading">
         <div>
-          <h2 id="trend-title">24-hour trends</h2>
+          <h2 id="trend-title" tabindex="-1">24-hour trends</h2>
           <p id="trend-summary">Select a reading to explore the last 24 hours.</p>
         </div>
         <div class="series" role="group" aria-label="Trend reading" id="series"></div>
       </div>
-      <canvas id="plot" role="img" aria-label="Readings over the last 24 hours"></canvas>
+      <div class="history-explorer" id="history-explorer" hidden>
+        <div class="history-cursor-details">
+          <strong id="sample-value"></strong>
+          <time id="sample-time"></time>
+        </div>
+        <div class="history-plot">
+          <canvas id="plot" role="img" aria-label="Readings over the last 24 hours" aria-describedby="trend-explanation"></canvas>
+          <input id="history-cursor" type="range" min="0" max="1440" step="1" aria-label="Inspect a past reading" aria-describedby="history-hint">
+        </div>
+        <p id="history-hint">Slide across the chart or use the arrow keys to explore readings.</p>
+      </div>
+      <p id="trend-explanation"></p>
     </section>
+
+    <section id="photo" class="grow-photo" aria-labelledby="photo-title" hidden>
+      <header class="photo-heading">
+        <div>
+          <h2 id="photo-title" class="section-title">Grow journal</h2>
+          <p id="photo-interval"></p>
+        </div>
+        <button id="inspect-photo" type="button" aria-haspopup="dialog">Enlarge photo</button>
+      </header>
+      <figure id="photo-pair" class="photo-pair">
+        <div class="photo-stage">
+          <img id="grow-photo" alt="Latest daily photo of the hydroponic grow room" decoding="async">
+          <img id="earlier-photo" alt="Earlier daily photo of the hydroponic grow room" decoding="async" hidden>
+          <span class="divider" aria-hidden="true"><b>‹ ›</b></span>
+          <input id="photo-slider" type="range" min="0" max="100" value="50" aria-label="Earlier photo visible" aria-describedby="photo-hint" hidden>
+        </div>
+        <figcaption class="photo-dates">
+          <button id="show-earlier" type="button" hidden><span>Earlier</span><time id="earlier-date"></time></button>
+          <button id="compare-photos" type="button" hidden>Compare</button>
+          <button id="show-latest" type="button"><span>Latest</span><time id="photo-date"></time></button>
+        </figcaption>
+      </figure>
+      <p id="photo-hint" hidden>Slide across the plants to compare, or tap a date to see one photo.</p>
+      <dialog id="photo-viewer" aria-labelledby="viewer-title">
+        <header class="viewer-header"><h2 id="viewer-title">Grow photo</h2><button id="close-viewer" type="button" autofocus>Close</button></header>
+        <div class="viewer-frame" tabindex="0" aria-label="Photo detail">
+          <img id="viewer-image" alt="Lettuce in the grow tent">
+        </div>
+        <div class="viewer-controls">
+          <div role="group" aria-label="Photo date" id="viewer-choices">
+            <button id="viewer-earlier" type="button">Earlier</button>
+            <button id="viewer-latest" type="button">Latest</button>
+          </div>
+          <button id="viewer-zoom" type="button" aria-pressed="false">2× zoom</button>
+        </div>
+      </dialog>
+    </section>
+
   </main>
 </body>
 </html>

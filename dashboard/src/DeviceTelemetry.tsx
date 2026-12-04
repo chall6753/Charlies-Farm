@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { components } from './api-schema'
 import type { Point, Reading } from './api'
 import FarmWorkspace from './FarmWorkspace'
@@ -6,6 +6,7 @@ import PumpHistory from './PumpHistory'
 import DosingActivity, { useDosingActivity } from './DosingActivity'
 import FarmOverviewStatus from './FarmOverviewStatus'
 import { Icon, SensorCard, Trend } from './SensorPanels'
+import './farm-overview.css'
 
 type View = components['schemas']['DeviceView']
 type Source = NonNullable<View['report']>['source']
@@ -23,6 +24,8 @@ export default function DeviceTelemetry() {
   const [failed, setFailed] = useState(false)
   const [saved, setSaved] = useState<Point[]>()
   const [historyFailed, setHistoryFailed] = useState(false)
+  const [metric, setMetric] = useState<Reading['id']>('ph')
+  const trendHeading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
@@ -92,31 +95,50 @@ export default function DeviceTelemetry() {
   const savedEnabled = saved !== undefined && chartSource === 'esp32'
   const points = savedEnabled ? saved : history?.source === chartSource ? history.points : []
 
-  return <FarmWorkspace view="telemetry" title="Farm overview" description="Live ESP32 readings, reservoir trends, and automation status."
+  return <FarmWorkspace view="telemetry" title="Farm overview" description="Select a reading to explore its history."
     status={<strong role="status" aria-label="Telemetry receiver" className={`tag ${current ? 'green' : failed || view?.status === 'stale' ? 'amber' : 'neutral'}`}>{status}</strong>}>
-    {(failed || view?.status === 'stale') && <p className="alert warning">{report
-      ? 'The last report is shown below. Check the ESP32 connection for fresh readings.'
-      : 'Sensor reports are currently unavailable.'}</p>}
-    <div className="report-meta">
-      <span>{report?.source === 'fixture' ? 'Simulated device report · Dosing disabled' : report ? 'ESP32 sensor report' : 'Read-only sensor view'}</span>
-      {view?.receivedAt && <span>Last received <time dateTime={view.receivedAt}>{new Date(view.receivedAt).toLocaleString()}</time></span>}
-    </div>
-    <section className="sensor-grid" aria-label="Current device readings">
-      {readings.map(reading => <SensorCard key={reading.id} reading={reading} lagMs={0} missingValue="Unavailable" staleAfterMs={20000} />)}
-    </section>
-    {historyFailed && <p className="alert warning" role="alert">Saved sensor history could not refresh.</p>}
-    <div className="insights-grid overview-insights">
-      <Trend events={activity.events} history={points} readings={readings} source={chartSource} saved={savedEnabled} />
-      <div className="overview-side">
-        <FarmOverviewStatus />
-        <section className="panel" aria-labelledby="overview-camera">
-          <div className="panel-heading"><h2 id="overview-camera">Grow Camera</h2><Icon name="camera" /></div>
-          <p className="subtitle">Live video from the grow tent.</p>
-          <a className="button subtle" href="/?view=camera&live=1">Open live view</a>
-        </section>
+    <div className="farm-overview">
+      {(failed || view?.status === 'stale') && <p className="alert warning">{report
+        ? 'The last report is shown below. Check the ESP32 connection for fresh readings.'
+        : 'Sensor reports are currently unavailable.'}</p>}
+      <section className="sensor-grid" aria-label="Current device readings">
+        <div className="report-meta">
+          <h2>Sensor readings</h2>
+          <div className="report-origin">
+            <span>{report?.source === 'fixture' ? 'Simulated device report · Dosing disabled' : report ? 'ESP32 sensor report' : 'Awaiting ESP32 report'}</span>
+            {view?.receivedAt && <span>Last received <time dateTime={view.receivedAt}>{new Date(view.receivedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })}</time></span>}
+          </div>
+        </div>
+        {readings.map(reading => <SensorCard key={reading.id} reading={reading} lagMs={0} missingValue="Unavailable" staleAfterMs={20000}
+          selected={metric === reading.id} onSelect={() => {
+            setMetric(reading.id)
+            const heading = trendHeading.current
+            if (heading && window.matchMedia('(max-width: 700px)').matches &&
+                heading.getBoundingClientRect().bottom > window.innerHeight) {
+              heading.focus({ preventScroll: true })
+              heading.scrollIntoView({ block: 'start' })
+            }
+          }} />)}
+      </section>
+      {historyFailed && <p className="alert warning" role="alert">Saved sensor history could not refresh.</p>}
+      <div className="insights-grid overview-insights">
+        <Trend events={activity.events} history={points} readings={readings} source={chartSource} saved={savedEnabled}
+          selection={{ metric, onChange: setMetric }} headingRef={trendHeading} />
+        <div className="overview-side">
+          <FarmOverviewStatus />
+          <section className="panel overview-camera" aria-labelledby="overview-camera">
+            <span className="overview-camera-icon"><Icon name="camera" size={22} /></span>
+            <div><h2 id="overview-camera">Grow Camera</h2>
+              <p className="subtitle">Private video on demand</p>
+            </div>
+            <a className="overview-link" href="/?view=camera&live=1">Open live view <Icon name="arrow" size={16} /></a>
+          </section>
+        </div>
+      </div>
+      <div className="overview-journals">
+        <PumpHistory />
+        <DosingActivity {...activity} />
       </div>
     </div>
-    <PumpHistory />
-    <DosingActivity {...activity} />
   </FarmWorkspace>
 }

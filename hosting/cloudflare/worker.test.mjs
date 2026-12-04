@@ -8,8 +8,10 @@ test('only projected readings and the two approved photos reach spectators', asy
     FARM_PUBLISH_TOKEN: 'fixture-only-secret-with-over-32-characters',
     ADMIN_URL: 'https://admin.example.com/?view=wifi-outlets',
     FARM_PUBLIC: {
+      batch: statements => Promise.all(statements.map(statement => statement.run())),
       prepare(sql) {
         return { bind: (key, version, content) => ({
+          all: async () => ({ results: [...entries].filter(([name, row]) => name.startsWith('trend-') && row.version >= key && row.version <= version).map(([, row]) => row) }),
           first: async column => entries.get(key)?.[column],
           async run() {
             assert.match(sql, /INSERT INTO publication/)
@@ -34,6 +36,9 @@ test('only projected readings and the two approved photos reach spectators', asy
   const report = { mode: 'live', status: 'current', updatedAt: new Date().toISOString(), readings, privateID: 'secret' }
   assert.equal((await put('/publish/telemetry', 'application/json', JSON.stringify({ ...report, mode: 'simulation' }))).status, 400)
   assert.equal((await put('/publish/telemetry', 'application/json', JSON.stringify(report))).status, 204)
+  const [sample] = await (await request('/api/spectator/history')).json()
+  assert.equal(sample.at, report.updatedAt)
+  assert.deepEqual(sample.readings, { airTemperatureC: 20, relativeHumidityPct: 50, waterTemperatureC: null, ph: 7, ecCircuitUnits: 300 })
   const photo = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
   assert.equal((await put('/publish/photo', 'image/jpeg', photo, { 'X-Photo-Date': '2026-02-30' })).status, 400)
   assert.equal((await put('/publish/photo', 'image/jpeg', photo, { 'X-Photo-Date': '2026-11-29' })).status, 204)

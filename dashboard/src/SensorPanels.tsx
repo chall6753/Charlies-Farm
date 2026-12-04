@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useState, type Ref } from 'react'
+import { TrendPlot } from './TrendPlot'
 import { activityTime, type DoseEvent } from './DosingActivity'
 import type { Point, Reading } from './api'
 
@@ -19,40 +20,50 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
     drop: 'M12 2C9 7 4 11 4 15a8 8 0 0 0 16 0c0-4-5-8-8-13 M8 15q0 4 4 4',
     stop: 'M5 5h14v14H5z',
     check: 'm5 12 4 4L19 6',
+    arrow: 'M4 12h15 M13 6l6 6-6 6',
   }
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name] ?? paths.wave} /></svg>
 }
 
-export function SensorCard({ reading, lagMs, missingValue = '—', staleAfterMs = 10000 }: {
+export function SensorCard({ reading, lagMs, missingValue = '—', staleAfterMs = 10000, onSelect, selected }: {
   reading: Reading; lagMs: number; missingValue?: string; staleAfterMs?: number
+  onSelect?: () => void; selected?: boolean
 }) {
   const age = reading.ageMs === null ? null : reading.ageMs + lagMs
   const quality = reading.quality === 'missing' ? 'missing' : (age ?? 0) > staleAfterMs ? 'stale' : reading.quality
   const icon = reading.id === 'ph' ? 'flask' : reading.id === 'ec' ? 'wave' : reading.id === 'humidity' ? 'drop' : 'temperature'
-  return <article className={`sensor-card ${quality}`} aria-label={`${reading.name} reading`}>
-    <div className="sensor-heading"><span>{reading.name}</span><Icon name={icon} /></div>
-    <div className="sensor-value">{reading.value === null ? missingValue : reading.value.toLocaleString(undefined, { minimumFractionDigits: reading.id === 'ec' ? 0 : 1, maximumFractionDigits: reading.id === 'ph' ? 2 : reading.id === 'ec' ? 0 : 1 })}{reading.value !== null && <span>{' '}{reading.unit}</span>}</div>
-    <div className="sensor-foot"><span className={`quality ${quality}`}>{quality === 'valid' ? 'Fresh sample' : quality === 'missing' ? 'Sensor missing' : 'Stale reading'}</span><span>{age === null ? 'No sample' : `${Math.floor(age / 1000)}s ago`}</span></div>
-  </article>
+  const className = `sensor-card ${quality}`
+  const qualityLabel = onSelect && age === null ? 'Awaiting report' : quality === 'valid' ? 'Fresh sample' : quality === 'missing' ? 'Sensor missing' : 'Stale reading'
+  const content = <>
+    <span className="sensor-heading"><span>{reading.name}</span><Icon name={icon} /></span>
+    <span className="sensor-value">{reading.value === null ? missingValue : reading.value.toLocaleString(undefined, { minimumFractionDigits: reading.id === 'ec' ? 0 : 1, maximumFractionDigits: reading.id === 'ph' ? 2 : reading.id === 'ec' ? 0 : 1 })}{reading.value !== null && <span>{' '}{reading.unit}</span>}</span>
+    <span className="sensor-foot"><span className={`quality ${quality}`}>{qualityLabel}</span>{(!onSelect || age !== null) && <span>{age === null ? 'No sample' : `${Math.floor(age / 1000)}s ago`}</span>}</span>
+  </>
+  return onSelect
+    ? <button type="button" className={className} aria-controls="sensors" aria-pressed={selected} onClick={onSelect}>{content}</button>
+    : <article className={className} aria-label={`${reading.name} reading`}>{content}</article>
 }
 
 /** Segments break at missing values; the chart never joins across a failed read. */
-export function Trend({ history, readings, source, saved = false, events }: {
+export function Trend({ history: allHistory, readings, source, saved = false, events, selection, headingRef }: {
   history: Point[]; readings: Reading[]; source?: 'esp32' | 'fixture'; saved?: boolean; events?: DoseEvent[]
+  selection?: { metric: Reading['id']; onChange: (metric: Reading['id']) => void }
+  headingRef?: Ref<HTMLHeadingElement>
 }) {
   const device = source !== undefined
-  const [metric, setMetric] = useState<Reading['id']>('ph')
+  const [defaultMetric, setDefaultMetric] = useState<Reading['id']>('ph')
+  const metric = selection?.metric ?? defaultMetric
+  const setMetric = selection?.onChange ?? setDefaultMetric
   const [selectedAt, setSelectedAt] = useState('')
   const reading = readings.find(r => r.id === metric)!
+  const [hours, setHours] = useState(24)
+  const lastAt = allHistory.length ? Date.parse(allHistory[allHistory.length - 1].at) : 0
+  const windowStart = saved ? lastAt - hours * 3600000 : undefined
+  const history = useMemo(() => windowStart === undefined ? allHistory : allHistory.filter(p => Date.parse(p.at) >= windowStart), [allHistory, windowStart])
   const valid = history.map(p => p[metric]).filter((v): v is number => v !== null)
   const low = valid.length ? Math.min(...valid) : 0
   const high = valid.length ? Math.max(...valid) : 1
-  const padding = Math.max((high - low) * .3, metric === 'ec' ? 10 : .03)
-  const bottom = low - padding, top = high + padding
-  const y = (value: number) => 185 - ((value - bottom) / (top - bottom)) * 155
-  const firstAt = history.length ? Date.parse(history[0].at) : 0
-  const lastAt = history.length ? Date.parse(history[history.length - 1].at) : 0
-  const xAt = (at: number) => 55 + (at - firstAt) / Math.max(1, lastAt - firstAt) * 685
+  const firstAt = windowStart ?? (history.length ? Date.parse(history[0].at) : 0)
   // The log is newest first. Exclude the baseline and review-only updates.
   const markers = source === 'esp32' && metric === 'ec' && events && history.length >= 2
     ? events.filter((event, i) => !event.initial && events[i + 1] && events[i + 1].armed !== event.armed &&
@@ -60,46 +71,19 @@ export function Trend({ history, readings, source, saved = false, events }: {
     : []
   const selected = markers.find(event => event.at === selectedAt) ?? markers[0]
   const following = selected && history.find(p => p.ec !== null && Date.parse(p.at) > Date.parse(selected.at))
-  const tickLabel = (at: string) => device && lastAt - firstAt < 120000
-    ? new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-    : shortClock(at)
-  const x = (i: number) => 55 + (device
-    ? (Date.parse(history[i].at) - firstAt) / Math.max(1, lastAt - firstAt)
-    : i / Math.max(1, history.length - 1)) * 685
-  const segments: string[] = []; let segment = ''
-  history.forEach((p, i) => {
-    const value = p[metric]
-    const gap = device && i > 0 && Date.parse(p.at) - Date.parse(history[i - 1].at) > (saved ? 90000 : 15000)
-    if (value === null || gap) { if (segment) segments.push(segment); segment = '' }
-    if (value === null) return
-    segment += `${segment ? ' L' : 'M'}${x(i).toFixed(1)},${y(value).toFixed(1)}`
-  })
-  if (segment) segments.push(segment)
+  const precision = metric === 'ec' ? 0 : metric === 'ph' ? 2 : 1
   return <section className="panel trend" id="sensors">
-    <div className="panel-heading"><div>{!device && <p className="eyebrow">RESERVOIR INSIGHTS</p>}<h2>Sensor trends</h2></div><label className="sr-only" htmlFor="trend-metric">Trend sensor</label><select id="trend-metric" value={metric} onChange={e => setMetric(e.target.value as Reading['id'])}>{readings.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
-    <div className="trend-summary"><span className="line-key" />{reading.name}<span className="muted">{reading.unit === reading.name && device ? '' : reading.unit}{source === 'esp32' ? '' : ' · synthetic data'}</span><span className="trend-range">{valid.length ? `${low.toFixed(metric === 'ec' ? 0 : 2)} – ${high.toFixed(metric === 'ec' ? 0 : 2)}` : 'No valid samples'}</span></div>
-    {device && history.length < 2 ? <p className="trend-empty">{saved ? 'Waiting for two saved readings to plot a trend.' : 'Waiting for two sensor reports to plot a trend.'}</p> : <svg className="chart" viewBox="0 0 760 225" role="img" aria-label={`${reading.name} ${source === 'esp32' ? 'ESP32' : 'simulated'} trend in ${reading.unit}`}>
-      <title>{source === 'esp32' ? `ESP32 ${reading.name} readings` : `Synthetic ${reading.name} readings. No hardware measurements.`}</title>
-      {[0, .5, 1].map(f => <g key={f}><line x1="55" x2="740" y1={30 + 155 * f} y2={30 + 155 * f} stroke="#e6ece8" strokeDasharray="4 5" /><text x="44" y={35 + 155 * f} textAnchor="end">{(top - (top - bottom) * f).toFixed(metric === 'ec' ? 0 : 2)}</text></g>)}
-      {markers.map(event => {
-        const x = xAt(Date.parse(event.at))
-        const color = event.armed ? '#2456a2' : '#a44515'
-        return <g key={event.at} data-dose-event={event.armed ? 'armed' : 'disarmed'} onClick={() => setSelectedAt(event.at)} style={{cursor:'pointer'}}>
-          <title>{event.armed ? 'Armed' : 'Disarmed'} · {activityTime(event.at)}</title>
-          <line x1={x} x2={x} y1="22" y2="186" stroke={color} strokeDasharray={event.armed ? '5 3' : '2 3'} />
-          <path d={event.armed ? 'M-5 0 L0 -8 L5 0 Z' : 'M-5 -8 L0 0 L5 -8 Z'} transform={`translate(${x} 22)`} fill={color} />
-          <line x1={x} x2={x} y1="14" y2="186" stroke="transparent" strokeWidth="10" />
-        </g>
-      })}
-      {segments.map((d, i) => {
-        if (device && !d.includes(' L')) {
-          const [cx, cy] = d.slice(1).split(',')
-          return <circle key={i} cx={cx} cy={cy} r="3" fill="#367e63" />
-        }
-        return <path key={i} d={d} fill="none" stroke="#367e63" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-      })}
-      {history.length > 0 && <><text x="55" y="217">{tickLabel(history[0].at)}</text><text x="398" y="217" textAnchor="middle">{tickLabel(device ? new Date((firstAt + lastAt) / 2).toISOString() : history[Math.floor(history.length / 2)].at)}</text><text x="740" y="217" textAnchor="end">{tickLabel(history[history.length - 1].at)}</text></>}
-    </svg>}
+    <div className="panel-heading"><div>{!device && <p className="eyebrow">RESERVOIR INSIGHTS</p>}<h2 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>Sensor trends</h2></div><label className="sr-only" htmlFor="trend-metric">Trend sensor</label><select id="trend-metric" value={metric} onChange={e => setMetric(e.target.value as Reading['id'])}>{readings.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
+    {saved && <div className="trend-window" role="group" aria-label="Chart time range">
+      {[1, 6, 24].map(n => <button key={n} type="button" aria-pressed={n === hours} aria-label={`${n} ${n === 1 ? 'hour' : 'hours'}`} onClick={() => setHours(n)}>{n}h</button>)}
+    </div>}
+    {device ? <dl className="device-trend-stats" aria-label={`${reading.name} trend statistics`}>
+      <div><dt>Observed low</dt><dd>{valid.length ? low.toFixed(precision) : '—'}{valid.length > 0 && <small> {reading.unit}</small>}</dd></div>
+      <div><dt>Observed high</dt><dd>{valid.length ? high.toFixed(precision) : '—'}{valid.length > 0 && <small> {reading.unit}</small>}</dd></div>
+      <div><dt>Valid samples</dt><dd>{valid.length.toLocaleString()}</dd></div>
+    </dl> : <div className="trend-summary"><span className="line-key" />{reading.name}<span className="muted">{reading.unit} · synthetic data</span><span className="trend-range">{valid.length ? `${low.toFixed(precision)} – ${high.toFixed(precision)}` : 'No valid samples'}</span></div>}
+    {device && (history.length < (saved ? 1 : 2) || (!valid.length && !markers.length)) ? <div className="device-chart-empty"><Icon name="wave" size={27} /><p className="trend-empty">{history.length >= (saved ? 1 : 2) ? 'No valid readings in this window.' : saved ? 'Waiting for a saved reading to plot a trend.' : 'Waiting for two sensor reports to plot a trend.'}</p></div> : <TrendPlot key={`${metric}-${hours}`} windowStart={windowStart} history={history} reading={reading} source={source}
+      maxGap={saved ? 90000 : 15000} markers={markers} onMarker={setSelectedAt} />}
     {selected && <div className="dose-marker-detail">
       <label>Dosing event <select value={selected.at} onChange={e => setSelectedAt(e.target.value)}>
         {markers.map(event => <option key={event.at} value={event.at}>{event.armed ? '▲ Armed' : '▼ Disarmed'} · {activityTime(event.at)}</option>)}
@@ -109,8 +93,8 @@ export function Trend({ history, readings, source, saved = false, events }: {
     </div>}
     {events && source === 'esp32' && metric === 'ec' && history.length >= 2 && !markers.length &&
       <p className="panel-note">No recorded arm or disarm transitions in this chart window.</p>}
-    <div className="mobile-chart-caption"><span>Range: {valid.length ? `${low.toFixed(metric === 'ec' ? 0 : 2)}–${high.toFixed(metric === 'ec' ? 0 : 2)} ${reading.unit}` : 'No valid values'}</span><span>{history.length ? `${tickLabel(history[0].at)}–${tickLabel(history[history.length - 1].at)}` : ''}</span></div>
-    <p className="panel-note">{saved ? 'Last 24 hours · one saved reading per minute. Gaps indicate missing reports.' : device ? 'Up to 120 reports from this page session. The chart breaks when reports stop.' : 'Last 60 samples · starts with a synthetic two-minute baseline. EC units apply to this simulator only.'}</p>
+    {!device && <div className="mobile-chart-caption"><span>Range: {valid.length ? `${low.toFixed(precision)}–${high.toFixed(precision)} ${reading.unit}` : 'No valid values'}</span><span>{history.length ? `${shortClock(history[0].at)}–${shortClock(history[history.length - 1].at)}` : ''}</span></div>}
+    <p className="panel-note">{saved ? `Last ${hours === 1 ? 'hour' : `${hours} hours`} ending at the latest saved report. Gaps indicate missing readings.` : device ? `${source === 'fixture' ? 'Simulated data · ' : ''}Up to 120 reports from this page session. The chart breaks when reports stop.` : 'Last 60 samples · starts with a synthetic two-minute baseline. EC units apply to this simulator only.'}</p>
   </section>
 }
 

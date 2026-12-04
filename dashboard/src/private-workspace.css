@@ -1,0 +1,249 @@
+/* Private operator workspace. The simulator uses its own shell. */
+.farm-shell {
+  --forest: #153f37;
+  --green: #216853;
+  --line: #d7e2dc;
+  --muted: #51675e;
+  --lime: #d5ef8c;
+  --farm-gutter: clamp(16px, 3.3vw, 56px);
+  color: #173b34;
+  background: #f2f5f0;
+  min-height: 100vh;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+.farm-skip {
+  position: fixed;
+  inset: 8px auto auto 12px;
+  z-index: 20;
+  transform: translateY(-160%);
+  background: #173e33;
+  color: white;
+  padding: 12px 16px;
+  border-radius: 8px;
+}
+.farm-skip:focus { transform: none }
+.farm-shell :focus-visible { outline: 3px solid #267460; outline-offset: 3px }
+.farm-bar {
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.farm-bar-inner, .farm-main {
+  max-width: 1504px;
+  padding-inline: var(--farm-gutter);
+  margin-inline: auto;
+}
+.farm-bar-inner {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3.4vw, 56px);
+  min-height: 66px;
+}
+.farm-brand {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  white-space: nowrap;
+  text-decoration: none;
+  color: #193d34;
+  font: 600 23px/1.1 Georgia, serif;
+  letter-spacing: -.95px;
+}
+.farm-brand img { border-radius: 11px }
+.farm-nav {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  flex-direction: row;
+  gap: 3px;
+}
+.farm-nav a {
+  min-height: 44px;
+  padding: 8px clamp(10px, 1.15vw, 19px);
+  border-radius: 10px;
+  color: #465f56;
+  font-size: 14px;
+  font-weight: 550;
+  gap: 8px;
+}
+.farm-nav a[aria-current="page"] {
+  color: #193e32;
+  background: #e5f2ce;
+  font-weight: 700;
+}
+.farm-nav a:hover { background: #edf3ee; color: #163d32 }
+.farm-nav a[aria-current="page"]:hover { background: #dceec0 }
+.farm-nav .farm-nav-short { display: none }
+.farm-access {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-inline-start: auto;
+  white-space: nowrap;
+  color: #50665d;
+  font-size: 12px;
+  font-weight: 600;
+}
+.farm-access > span { display: inline-flex; align-items: center; gap: 6px }
+.farm-shell .farm-access form { margin: 0 }
+.farm-access button {
+  background: transparent; color: #2d5247; min-height: 44px; padding-inline: 8px;
+  border: 0; border-radius: 6px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
+}
+.farm-access button:hover { background: #edf3ee }
+.farm-main { padding-block: 22px 52px; min-width: 0 }
+.farm-main:focus { outline: none }
+.farm-session-ended {
+  max-width: 32rem; margin: 6vh auto; padding: clamp(22px, 4vw, 40px);
+  border: 1px solid var(--line); border-radius: 16px; background: white;
+}
+.farm-session-ended p { color: var(--muted) }
+.farm-session-ended .button { min-height: 44px; text-decoration: none }
+.farm-page-head {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  min-height: 130px;
+  padding: 22px clamp(20px, 2.5vw, 38px);
+  margin-bottom: 22px;
+  border-radius: 18px;
+  background: linear-gradient(105deg, #103932, #17483f 60%, #0a3033);
+  color: #f6f9ee;
+}
+.farm-page-head::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  background-image: linear-gradient(90deg, #b0dfab12 1px, transparent 1px), linear-gradient(#b0dfab12 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(95deg, transparent 20%, black);
+}
+.farm-page-head--telemetry::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: min(34%, 420px);
+  background: #03262d url("./assets/lettuce-tent.jpg") center 56% / cover no-repeat;
+  mask-image: linear-gradient(90deg, transparent, black 34%);
+}
+.farm-page-intro { max-width: 75%; min-width: 0 }
+.farm-page-head--telemetry .farm-page-intro { max-width: 67% }
+.farm-page-head h1 {
+  color: inherit;
+  margin: 0;
+  font: 500 clamp(30px, 2.8vw, 43px)/1.08 Georgia, "Times New Roman", serif;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+.farm-page-head p { margin: 7px 0 0; color: #d2e5d9; font-size: 14px; line-height: 1.45 }
+.farm-connection { display: flex; flex-wrap: wrap; margin-top: 12px }
+.farm-connection .tag {
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.25;
+  text-transform: none;
+}
+.farm-connection .tag.green { background: #d9efa8; color: #203e29 }
+.farm-connection .tag.amber { background: #ffe2a7; color: #624106 }
+.farm-connection .tag.neutral { background: #dfebe7; color: #26463d }
+.farm-shell .panel { min-width: 0; border-radius: 15px }
+.farm-shell button:disabled { cursor: not-allowed }
+
+.control-signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  text-align: start;
+  color: #354b42;
+  font-size: .82rem;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.control-lamp {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #77817b;
+}
+.control-signal[data-state="on"] .control-lamp {
+  border-color: #206c47;
+  background: radial-gradient(circle at 34% 30%, #b4ffd0, #4ce586 47%, #219554 80%);
+  box-shadow: 0 0 0 2px #ddf1e3;
+}
+.control-signal[data-state="off"] .control-lamp {
+  border-color: #994843;
+  background: #c9635d;
+}
+.control-signal[data-state="off"] .control-lamp::after {
+  content: "";
+  width: 6px;
+  border-top: 2px solid #fff;
+}
+.control-signal[data-state="attention"] .control-lamp {
+  border-color: #936213;
+  background: #ffc45c;
+}
+.control-signal[data-state="unknown"] .control-lamp { border-style: dashed }
+@media (forced-colors: active) {
+  .control-signal .control-lamp { border-color: CanvasText }
+  .control-signal[data-state="on"] .control-lamp { background: CanvasText }
+}
+@media (max-width: 780px) {
+  .farm-shell { --farm-gutter: clamp(12px, 3.7vw, 24px) }
+  .farm-bar-inner { min-height: 53px }
+  .farm-brand { font-size: 21px }
+  .farm-brand img { width: 31px; height: 31px }
+  .farm-nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 8;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+    padding: 5px max(6px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    background: #fdfefb;
+    border-top: 1px solid #c3d3c9;
+    box-shadow: 0 -3px 15px #15392e0b;
+  }
+  .farm-nav a {
+    flex-direction: column;
+    justify-content: center;
+    min-height: 47px;
+    gap: 3px;
+    padding: 4px 2px;
+    font-size: 12px;
+  }
+  .farm-nav .farm-nav-full { display: none }
+  .farm-nav .farm-nav-short { display: inline }
+  .farm-main { padding-block: 12px calc(80px + env(safe-area-inset-bottom)) }
+  .farm-page-head { min-height: 0; padding: 17px 18px; border-radius: 13px; margin-bottom: 16px }
+  .farm-page-head p { font-size: 13px }
+  .farm-page-intro { max-width: 100% }
+  .farm-page-head--telemetry .farm-page-intro { max-width: 74% }
+  .farm-page-head--telemetry::after { width: 32%; background-position: 52% center; mask-image: linear-gradient(90deg, transparent, #000 76%) }
+  .farm-shell :is(button, input, select, a, video) { scroll-margin-bottom: calc(76px + env(safe-area-inset-bottom)) }
+}
+@media (forced-colors: active) {
+  .farm-nav a[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px }
+}
+@media (min-width: 781px) and (max-width: 900px) {
+  .farm-bar-inner { gap: 14px; padding-inline: 18px }
+  .farm-nav a { padding-inline: 10px; white-space: nowrap }
+  .farm-brand { font-size: 20px }
+  .farm-brand img { width: 32px; height: 32px }
+  .farm-nav .farm-nav-full { display: none }
+  .farm-nav .farm-nav-short { display: inline }
+}
+@media (max-width: 374px), (min-width: 781px) and (max-width: 1020px) {
+  .farm-access:has(form) > span { display: none }
+}
