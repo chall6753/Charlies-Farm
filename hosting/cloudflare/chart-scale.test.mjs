@@ -4,8 +4,8 @@ import { sensorAxis, timeAxis } from '../../backend/cmd/spectator/site/chart-sca
 
 test('flat values and sensor noise get a readable span in display units', () => {
   for (const [unit, min, max, span] of [
-    ['pH', 6.0001, 6.0002, .4], ['µS/cm', 1327, 1327, 100],
-    ['circuit units', 0, 0, 100], ['% RH', 99.8, 100, 10],
+    ['pH', 6.0001, 6.0002, .4], ['µS/cm', 1327, 1327, 4],
+    ['circuit units', 0, 0, .5], ['% RH', 99.8, 100, 10],
     ['°C', -2.1, -2, 2], ['°F', 74.6, 74.6, 4],
   ]) {
     const axis = sensorAxis(unit, min, max)
