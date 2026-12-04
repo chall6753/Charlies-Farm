@@ -6,8 +6,8 @@
   <meta name="description" content="Step inside Charlie’s hydroponic lettuce tent. Explore sensor readings, follow the water circuit, and compare daily grow photos.">
   <title>The lettuce factory | Charlie’s Farm</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
-  <link rel="stylesheet" href="/spectator.css?v=sensor-trends">
-  <script src="/spectator.js?v=sensor-trends" type="module"></script>
+  <link rel="stylesheet" href="/spectator.css?v=farm-overview">
+  <script src="/spectator.js?v=farm-overview" type="module"></script>
 </head>
 <body>
   <header class="topbar">
@@ -23,16 +23,48 @@
     <header class="intro">
       <div class="intro-copy">
         <h1>The <em>lettuce</em> factory</h1>
-        <p>Three rows of lettuce share one reservoir. Step inside the tent to explore the readings or follow the water.</p>
+        <p>Live conditions and grow photos from three rows of hydroponic lettuce.</p>
       </div>
       <div class="status">
         <strong role="status" id="data-mode">Connecting to the farm</strong>
         <span id="updated">Loading readings…</span>
       </div>
     </header>
+    <section class="farm-overview" aria-labelledby="overview-title">
+      <header class="overview-heading">
+        <h2 id="overview-title" class="section-title">Sensor readings</h2>
+        <div class="temperature-units" role="group" aria-label="Temperature units">
+          <button type="button" data-unit="°C" aria-label="Celsius" aria-pressed="true">°C</button>
+          <button type="button" data-unit="°F" aria-label="Fahrenheit" aria-pressed="false">°F</button>
+        </div>
+      </header>
+      <div class="overview-readings" id="overview-readings"></div>
+      <section class="trend" id="trend" aria-labelledby="trend-title" hidden>
+        <div class="trend-heading">
+          <div>
+            <h2 id="trend-title" tabindex="-1">24-hour trends</h2>
+            <p id="trend-summary">Select a reading to explore the last 24 hours.</p>
+          </div>
+          <div class="series" role="group" aria-label="Trend reading" id="series"></div>
+        </div>
+        <div class="history-explorer" id="history-explorer" hidden>
+          <div class="history-cursor-details">
+            <strong id="sample-value"></strong>
+            <time id="sample-time"></time>
+          </div>
+          <div class="history-plot">
+            <canvas id="plot" role="img" aria-label="Readings over the last 24 hours" aria-describedby="trend-explanation"></canvas>
+            <input id="history-cursor" type="range" min="0" max="1440" step="1" aria-label="Inspect a past reading" aria-describedby="history-hint">
+          </div>
+          <p id="history-hint">Slide across the chart or use the arrow keys to explore readings.</p>
+        </div>
+        <p id="trend-explanation"></p>
+      </section>
+    </section>
+
     <section id="grow-tent" aria-labelledby="tent-title">
+      <h2 id="tent-title" class="section-title">Explore the tent</h2>
       <div class="tent-heading">
-        <h2 id="tent-title" class="visually-hidden">Explore the tent</h2>
         <div class="factory-modes" role="group" aria-label="Explore the tent">
           <button type="button" id="read-mode" aria-pressed="true" aria-controls="factory-inspector">Sensor readings</button>
           <button type="button" id="tour-mode" aria-pressed="false" aria-controls="water-tour">Follow the water</button>
@@ -70,10 +102,6 @@
         <section class="factory-inspector" id="factory-inspector" aria-labelledby="zone-title">
           <div class="zone-heading">
             <h3 id="zone-title" tabindex="-1">Grow air</h3>
-            <div class="temperature-units" role="group" aria-label="Temperature units">
-              <button type="button" data-unit="°C" aria-label="Celsius" aria-pressed="true">°C</button>
-              <button type="button" data-unit="°F" aria-label="Fahrenheit" aria-pressed="false">°F</button>
-            </div>
           </div>
           <p id="zone-description">Air temperature and humidity shape how quickly the lettuce leaves lose water.</p>
           <div class="readings" id="air-readings"></div>
@@ -93,27 +121,6 @@
           <a id="tour-learn" href="https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/small-scale-hydroponics" hidden>More about nutrient film growing ↗</a>
         </section>
       </div>
-    </section>
-    <section class="trend" id="trend" aria-labelledby="trend-title" hidden>
-      <div class="trend-heading">
-        <div>
-          <h2 id="trend-title" tabindex="-1">24-hour trends</h2>
-          <p id="trend-summary">Select a reading to explore the last 24 hours.</p>
-        </div>
-        <div class="series" role="group" aria-label="Trend reading" id="series"></div>
-      </div>
-      <div class="history-explorer" id="history-explorer" hidden>
-        <div class="history-cursor-details">
-          <strong id="sample-value"></strong>
-          <time id="sample-time"></time>
-        </div>
-        <div class="history-plot">
-          <canvas id="plot" role="img" aria-label="Readings over the last 24 hours" aria-describedby="trend-explanation"></canvas>
-          <input id="history-cursor" type="range" min="0" max="1440" step="1" aria-label="Inspect a past reading" aria-describedby="history-hint">
-        </div>
-        <p id="history-hint">Slide across the chart or use the arrow keys to explore readings.</p>
-      </div>
-      <p id="trend-explanation"></p>
     </section>
 
     <section id="photo" class="grow-photo" aria-labelledby="photo-title" hidden>

@@ -37,6 +37,7 @@ const metrics = [
 ]
 const airReadings = document.querySelector('#air-readings')
 const reservoirReadings = document.querySelector('#reservoir-readings')
+const overviewReadings = document.querySelector('#overview-readings')
 const dataMode = document.querySelector('#data-mode')
 const statusText = document.querySelector('#updated')
 const trend = document.querySelector('#trend')
@@ -172,7 +173,7 @@ tourNext.addEventListener('click', () => {
   if (tourIndex === tourStops.length - 1) {
     tourIndex = 0
     if (trend.hidden) showZone('reservoir')
-    else selectMetric(zones.reservoir.first)
+    else selectMetric(zones.reservoir.first, true)
     document.querySelector('#zone-title').focus({ preventScroll: true })
     return
   }
@@ -195,16 +196,17 @@ for (const pin of zonePins) {
     const name = pin.dataset.zone
     if (pin.getAttribute('aria-pressed') === 'true') return
     if (trend.hidden) showZone(name)
-    else selectMetric(zones[name].first)
+    else selectMetric(zones[name].first, true)
   })
 }
 
-const cards = new Map()
-for (const metric of metrics) {
+function makeReadingCard(metric, group, isOverview) {
   const card = document.createElement('button')
   card.type = 'button'
   card.setAttribute('aria-controls', 'trend')
   card.className = 'reading'
+  card.dataset.sensor = metric.short
+  card.setAttribute('aria-pressed', 'false')
   const title = document.createElement('span')
   title.textContent = metric.label
   const description = document.createElement('span')
@@ -217,20 +219,29 @@ for (const metric of metrics) {
   description.className = 'reading-number'
   description.append(value, unit)
   card.append(title, description)
-  const group = ['airTemperatureC', 'relativeHumidityPct'].includes(metric.key) ? airReadings : reservoirReadings
   group.append(card)
+  card.addEventListener('click', event => {
+    selectMetric(metric, !isOverview)
+    if (!isOverview) {
+      if (event.detail === 0) document.querySelector('#trend-title').focus({ preventScroll: true })
+      trend.scrollIntoView({ block: 'nearest' })
+    }
+  })
+  return { card, value, unit }
+}
 
-
+const cards = new Map()
+for (const [index, metric] of metrics.entries()) {
+  const zone = index < 2 ? 'air' : 'reservoir'
+  const views = [
+    makeReadingCard(metric, overviewReadings, true),
+    makeReadingCard(metric, zones[zone].group, false),
+  ]
   const button = document.createElement('button')
   button.type = 'button'
   button.textContent = metric.short
-  cards.set(metric.key, { value, unit, card, button })
+  cards.set(metric.key, { views, zone, button })
   button.addEventListener('click', () => selectMetric(metric))
-  card.addEventListener('click', event => {
-    selectMetric(metric)
-    if (event.detail === 0) document.querySelector('#trend-title').focus({ preventScroll: true })
-    trend.scrollIntoView({ block: 'nearest' })
-  })
   series.append(button)
 }
 
@@ -323,10 +334,10 @@ async function refreshHistory() {
   }
 }
 
-function selectMetric(metric) {
+function selectMetric(metric, syncTent = false) {
   if (selected !== metric) cursorTime = null
   selected = metric
-  showZone(cards.get(metric.key).card.parentElement === airReadings ? 'air' : 'reservoir')
+  if (syncTent) showZone(cards.get(metric.key).zone)
   trend.hidden = false
   if (snapshot?.mode === 'live') void refreshHistory()
   drawTrend()
@@ -335,10 +346,12 @@ function selectMetric(metric) {
 function drawTrend() {
   if (trend.hidden) return
   explanation.textContent = selected.explanation
-  if (!snapshot) return
-  for (const [key, { button, card }] of cards) {
-    for (const control of [button, card]) control.setAttribute('aria-pressed', String(key === selected.key))
+  for (const [key, { button, views }] of cards) {
+    for (const control of [button, ...views.map(view => view.card)]) {
+      control.setAttribute('aria-pressed', String(key === selected.key))
+    }
   }
+  if (!snapshot) return
   const live = snapshot.mode === 'live'
   const metric = displayMetric(selected, live)
   const end = live ? Date.now() : Date.parse(snapshot.updatedAt)
@@ -377,11 +390,11 @@ function drawTrend() {
   cursor.style.width = (right - left) + 'px'
   const xAt = time => left + (time - start) / (end - start) * (right - left)
   const yAt = value => bottom - (value - scale.low) * (bottom - top) / (scale.high - scale.low)
-  ctx.fillStyle = '#435c52'
+  ctx.fillStyle = '#e0ebe4'
   ctx.fillText(metric.unit, left, 16)
   const timeTicks = timeAxis(start, end, right - left)
   ctx.save()
-  ctx.strokeStyle = '#e5ede7'
+  ctx.strokeStyle = '#335956'
   ctx.lineWidth = 1
   ctx.setLineDash([2, 4])
   for (const tick of timeTicks) {
@@ -394,7 +407,7 @@ function drawTrend() {
   ctx.restore()
   ctx.textAlign = 'right'
   ctx.textBaseline = 'middle'
-  ctx.strokeStyle = '#dae5dd'
+  ctx.strokeStyle = '#456864'
   for (const tick of scale.ticks) {
     const y = yAt(tick.value)
     ctx.fillText(tick.label, left - 9, y)
@@ -457,7 +470,7 @@ function drawTrend() {
   const hasSample = Number.isFinite(nearest.value) && Math.abs(nearest.time - target) <= (live ? 150_000 : 1_800_000)
   const at = hasSample ? nearest.time : target
   const x = xAt(at)
-  ctx.strokeStyle = '#517969'
+  ctx.strokeStyle = '#9dbfb1'
   ctx.lineWidth = 1
   ctx.setLineDash([3, 4])
   ctx.beginPath()
@@ -485,13 +498,16 @@ function renderReadings(sample, live) {
   for (const metric of metrics) {
     const shown = displayMetric(metric, live)
     const reading = sampleValueFor(sample, shown)
-    const { value, unit } = cards.get(metric.key)
-    value.textContent = Number.isFinite(reading) ? display(reading, shown) : 'Unavailable'
-    if (pinValues[metric.key]) {
-      pinValues[metric.key].textContent = Number.isFinite(reading) ? value.textContent + ' ' + shown.unit : 'Unavailable'
+    const available = Number.isFinite(reading)
+    const label = available ? display(reading, shown) : 'Unavailable'
+    for (const { value, unit } of cards.get(metric.key).views) {
+      value.textContent = label
+      value.classList.toggle('missing', !available)
+      unit.textContent = available ? shown.unit : ''
     }
-    value.classList.toggle('missing', !Number.isFinite(reading))
-    unit.textContent = Number.isFinite(reading) ? shown.unit : ''
+    if (pinValues[metric.key]) {
+      pinValues[metric.key].textContent = available ? label + ' ' + shown.unit : 'Unavailable'
+    }
   }
 }
 

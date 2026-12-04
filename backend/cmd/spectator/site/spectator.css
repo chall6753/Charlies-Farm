@@ -174,7 +174,7 @@ button.reading:focus-visible { outline-offset: -3px; }
 .intro-copy h1 { font-size: clamp(2.45rem, 5.2vw, 4.8rem); }
 .intro-copy h1 em { font: italic 1.07em/.95 Georgia, serif; color: #477345; letter-spacing: -.068em; }
 .intro-copy p { max-width: 54ch; margin-top: 12px; color: var(--muted); line-height: 1.5; }
-#grow-tent { margin-top: 0; scroll-margin-top: 12px; }
+#grow-tent { margin-top: clamp(28px, 4vw, 48px); scroll-margin-top: 12px; }
 .factory-modes { display: inline-flex; align-items: center; padding: 3px; border: 1px solid #cfdbd1; border-radius: 12px; background: #e7ede6; }
 .factory-modes button { min-height: 40px; border-radius: 9px; padding-inline: 14px; background: transparent; color: #405749; }
 .factory-modes button[aria-pressed="true"] { color: #fff; background: #264d40; box-shadow: 0 1px 4px #113f3226; }
@@ -204,4 +204,61 @@ button.reading:focus-visible { outline-offset: -3px; }
   .factory-modes button { padding-inline: 9px; font-size: .8rem; min-height: 44px; }
   .tent-heading { gap: 4px; }
   #flow-motion { font-size: .78rem; }
+}
+
+/* The public overview follows the private dashboard's reading cards and chart. */
+.farm-overview { min-width: 0; }
+.overview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.overview-heading h2 { margin: 0; }
+.overview-heading .temperature-units { border-color: #c5d6ca; background: #fff; }
+.overview-heading .temperature-units button { color: #36594c; min-height: 36px; }
+.overview-heading .temperature-units button[aria-pressed="true"] { color: #fff; background: #295844; }
+.overview-readings { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.overview-readings .reading {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  min-height: 96px;
+  padding: clamp(10px, 1.5vw, 16px);
+  border: 1px solid #d4dfd4;
+  border-radius: 12px;
+  background: #fffffc;
+  color: #173e37;
+}
+.overview-readings .reading > span:first-child { color: inherit; font-weight: 650; line-height: 1.25; }
+.overview-readings .reading:hover { border-color: #6f9685; }
+.overview-readings .reading[aria-pressed="true"] {
+  border-color: #35705d;
+  background: #e7f2df;
+  box-shadow: inset 0 -3px #35705d;
+}
+.overview-readings .reading-number { margin: 0; }
+.overview-readings .value { font-size: clamp(1.55rem, 3vw, 2.35rem); line-height: 1; }
+.overview-readings .value.missing { font-size: .87rem; color: var(--muted); }
+.farm-overview .trend { margin-top: 14px; }
+.history-plot { background: #133e3b; }
+.history-explorer { --series-ink: #c8ee82; }
+.history-explorer[data-sensor="Air"] { --series-ink: #ffbc8e; }
+.history-explorer[data-sensor="Water"] { --series-ink: #96d9ff; }
+.history-explorer[data-sensor="Humidity"] { --series-ink: #81e3cf; }
+.history-explorer[data-sensor="EC"] { --series-ink: #d5bbff; }
+@media (max-width: 740px) {
+  .overview-readings { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .overview-readings .reading { grid-column: span 2; }
+  .overview-readings .reading:nth-last-child(-n+2) { grid-column: span 3; }
+}
+@media (max-width: 450px) {
+  .overview-readings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview-readings .reading:nth-child(n) { grid-column: span 1; }
+  .overview-readings .reading:last-child { grid-column: 1 / -1; min-height: 74px; }
+  .topbar nav { justify-content: flex-end; flex-wrap: wrap; gap: 0 10px; }
+  .topbar nav a { padding-block: 4px; }
 }
