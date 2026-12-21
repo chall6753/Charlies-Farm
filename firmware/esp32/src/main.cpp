@@ -134,8 +134,8 @@ void publishWifiAutomation() {
             const unsigned mask = client.acknowledgedMask();
             state = static_cast<char>(base + mask);
 #if FARM_DOSING
-            // Indexed by outlet mask. Outlet 2 is excluded from automation.
-            if (doser.waitingForEc()) state = "gh  jk  lm  no"[mask];
+            // Indexed by outlet mask. Outlet 3 is excluded from automation.
+            if (doser.waitingForEc()) state = "ghjk    lmno"[mask];
 #endif
         }
     }

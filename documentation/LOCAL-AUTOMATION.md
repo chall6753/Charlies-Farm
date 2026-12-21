@@ -11,9 +11,19 @@ The dashboard marks the controller offline when reports stop.
 | Outlet | Rule after the operator arms the controller |
 |---|---|
 | 1 · Water heater | On at or below 18 °C water temperature. Off at or above 20 °C or when the water reading becomes unavailable. |
-| 2 · Reserved empty | Excluded from automatic control. The normally closed contact can energize it during a reset. |
-| 3 · Grow light | On from 6:00 AM to 9:00 PM Mountain time. Off outside that window or when no valid clock is available. |
+| 2 · Grow light | The default window is 6:00 AM to 9:00 PM Mountain time. Saved rules override it. The controller commands OFF outside the window or when the clock is invalid. The normally closed contact can supply power during reset or if the relay loses power. |
+| 3 · Reserved empty | Excluded from automatic control. |
 | 4 · Fan | On at 26 °C air temperature or 75% relative humidity. Once on, the respective requests clear at 24 °C and 65% RH. Stale or missing readings clear their own requests. |
+
+The automatic outlet 2 mapping requires matching Uno and ESP32 firmware plus
+the updated backend and private dashboard. Keep the existing normally closed
+contact polarity. The Uno drives D8 HIGH for ON and LOW for OFF.
+
+**Open hardware check, December 19, 2026.** The ESP32 applied a temporary
+9:00 AM cutoff and the Uno acknowledged OFF for outlet 2. The operator
+observed that the lamp stayed on. The cause remains unknown. Verify physical
+switching independently before relying on the schedule. An acknowledgment
+reports the command only.
 
 The heater and fan thresholds come from the previously simulated settings.
 Before arming with mains powered, verify the reservoir level, circulation,
@@ -58,7 +68,7 @@ Pause is retried within the command window until the ESP32 confirms disarming.
 Use USB `STOP` if Wi-Fi is unavailable. The spectator process has no control
 route.
 
-The November 29 logic-only Wi-Fi check confirmed Enable, the Uno's outlet 3
+Before the remap, the November 29 logic-only Wi-Fi check confirmed Enable, the Uno's outlet 3
 command during the lights-on window, and Pause. After disconnecting USB power,
 the RTC returned an invalid time and had to be set again.
 
@@ -72,7 +82,7 @@ system clock is the time source, including daylight-saving changes.
 
 After a network interruption, the ESP32 can keep time from its monotonic
 clock for up to four hours and fall back to a valid DS3231. With both sources
-unavailable, the grow light stays off. The DS3231 stores local wall time and
+unavailable, the controller commands the light off. The DS3231 stores local wall time and
 needs a new update after a daylight-saving change if the farm is offline.
 Clock recovery leaves automation disarmed after an ESP32 restart.
 

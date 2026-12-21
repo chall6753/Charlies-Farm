@@ -75,8 +75,8 @@ func automationReport(state byte) bool {
 	return running || state == 's' || state == 'p' || state == 'c' || state == 'r'
 }
 
-// Indexed by outlet mask, matching the ESP32 report. Outlet 2 must be off.
-const waitingForEcStates = "gh  jk  lm  no"
+// Indexed by outlet mask, matching the ESP32 report. Outlet 3 must be off.
+const waitingForEcStates = "ghjk    lmno"
 
 func dosingWaitingForEC(state byte) bool {
 	return state != ' ' && strings.IndexByte(waitingForEcStates, state) >= 0
@@ -97,15 +97,15 @@ func decodeOutletMask(state byte) (mask int, dosingArmed, valid bool) {
 	default:
 		return 0, false, false
 	}
-	return mask, dosingArmed, mask&2 == 0
+	return mask, dosingArmed, mask&4 == 0
 }
 
 func dosingReady(state byte) bool {
-	return state >= 'P' && state <= 'P'+13 && (state-'P')&2 == 0
+	return state >= 'P' && state <= 'P'+13 && (state-'P')&4 == 0
 }
 
 func dosingNeedsReview(state byte) bool {
-	return state == 'r' || state >= '!' && state <= '!'+13 && (state-'!')&2 == 0
+	return state == 'r' || state >= '!' && state <= '!'+13 && (state-'!')&4 == 0
 }
 
 func automationPaused(state byte) bool { return state == 's' || state == 'r' }

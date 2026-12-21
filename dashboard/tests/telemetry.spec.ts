@@ -34,7 +34,7 @@ test('outlet automation exposes the dosing review and blocks arming', async ({pa
     if (route.request().method() !== 'GET') posted = true
     await route.fulfill({
       headers: {'X-Farm-Automation-Only':'true'},
-      json: {online:true, ready:true, automationMode:'running', commandedMask:5,
+      json: {online:true, ready:true, automationMode:'running', commandedMask:3,
         dosingReady:false, dosingArmed:false, dosingReview:true, job:null},
     })
   })
