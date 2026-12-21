@@ -8,7 +8,7 @@ const screens = [
 for (const { view, section, row } of screens) {
   test(`${section} outlet lights follow reported commands and clear when offline`, async ({ page }) => {
     let online = true
-    let commandedMask: number | undefined = 5
+    let commandedMask: number | undefined = 3
     let waitingForEC = true
     const writes: string[] = []
     await page.route('**/api/v1/wifi-outlets', route => {

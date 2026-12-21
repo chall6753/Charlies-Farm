@@ -7,6 +7,9 @@ import './operator-controls.css'
 import { automationStatus, dosingStatus, endpoint, loads, outletStatus, statuses } from './outletStatus'
 import type { OutletView } from './outletStatus'
 
+// The separate Wi-Fi bench firmware still accepts manual pulses on 1, 3 and 4.
+const manualLoads = loads.map(load => load.id === 2 ? { ...load, id: 3, name: 'Reserved outlet' } : load)
+
 export default function WifiOutletTest() {
   const [view, setView] = useState<OutletView>()
   const [connection, setConnection] = useState('Checking device…')
@@ -143,7 +146,7 @@ export default function WifiOutletTest() {
     <section className="panel operator-card operator-test" aria-labelledby="wifi-outlet-title">
       <h2 id="wifi-outlet-title">Test outlets</h2>
       <p className="operator-caution">Each pulse switches a real appliance on for three seconds. Check the appliance is ready before starting.</p>
-      <div className="operator-loads">{loads.map(({ id, name, icon }) => <article className="operator-load" key={id}>
+      <div className="operator-loads">{manualLoads.map(({ id, name, icon }) => <article className="operator-load" key={id}>
         <span className="operator-icon"><Icon name={icon} /></span>
         <div><small>Outlet {id}</small><h3>{name}</h3></div>
         <button className="button test" type="button" aria-label={`Pulse ${name} for 3 seconds`}

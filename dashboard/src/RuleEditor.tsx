@@ -13,7 +13,7 @@ const groups = [
     ['heatOn', 'On at or below (°C)', 0, 50, 10],
     ['heatOff', 'Off at or above (°C)', 0, 50, 10],
   ]],
-  ['Light · Outlet 3 · Mountain time', 'clock', [
+  ['Light · Outlet 2 · Mountain time', 'clock', [
     ['lightOn', 'Lights on', 0, 1439, 0],
     ['lightOff', 'Lights off', 0, 1439, 0],
   ]],
