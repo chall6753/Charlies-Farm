@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useVisiblePoll } from './useVisiblePoll'
+import { useState } from 'react'
 import { automationStatus, dosingStatus, endpoint, loads, outletStatus } from './outletStatus'
 import ControlSignal from './ControlSignal'
 import type { OutletView } from './outletStatus'
@@ -6,26 +7,18 @@ import { Icon } from './SensorPanels'
 
 export default function FarmOverviewStatus() {
   const [view, setView] = useState<OutletView>()
-  useEffect(() => {
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout>
-    async function refresh() {
-      try {
-        const response = await fetch(endpoint, {
-          cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3500)]),
-        })
-        if (!response.ok) throw new Error()
-        const next: OutletView = await response.json()
-        if (!controller.signal.aborted) setView(next)
-      } catch {
-        if (!controller.signal.aborted) setView(undefined)
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(refresh, 2500)
-      }
+  useVisiblePoll(2500, 15000, async signal => {
+    try {
+      const response = await fetch(endpoint, {
+        cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(3500)]),
+      })
+      if (!response.ok) throw new Error()
+      const next: OutletView = await response.json()
+      if (!signal.aborted) setView(next)
+    } catch {
+      if (!signal.aborted) setView(undefined)
     }
-    void refresh()
-    return () => { controller.abort(); clearTimeout(timer) }
-  }, [])
+  })
 
   const mode = view?.online === false ? 'offline' : view?.automationMode
   return <section className="panel overview-automation" aria-labelledby="overview-automation">

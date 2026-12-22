@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from './SensorPanels'
+import { adminSession } from './useVisiblePoll'
 
 const pages = [
   { view: 'telemetry', label: 'Overview', short: 'Overview', icon: 'grid', href: '/?view=telemetry' },
@@ -30,8 +31,11 @@ export default function FarmWorkspace({ view, title, description, status, childr
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) })
         if (controller.signal.aborted) return
         if (response.headers.get('X-Farm-Signout') === 'true') {
-          if (response.status === 401) setSession('expired')
-          else if (response.ok) setSession('signed-in')
+          if (response.status === 401) {
+            managed = false
+            adminSession.abort()
+            setSession('expired')
+          } else if (response.ok) setSession('signed-in')
         } else if (response.ok) managed = false
       } catch {
         // A connection failure alone says nothing about session validity.
