@@ -57,6 +57,42 @@ function validDate(date) {
   return Number.isFinite(millis) && new Date(millis).toISOString().slice(0, 10) === date
 }
 
+function validVariety(name) {
+  return typeof name === 'string' && name.trim() && [...name].length <= 48 && !/\p{Cc}/u.test(name)
+}
+
+// Rebuild every occupied slot on both upload and read. Unrecognized fields
+// never enter the public response or the latest snapshot in storage.
+function publicTent(rows) {
+  if (!Array.isArray(rows) || rows.length !== 3) return
+  const tent = []
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length < 1 || row.length > 24) return
+    const slots = []
+    for (const plant of row) {
+      if (plant === null) { slots.push(null); continue }
+      const { variety, ageDays, harvest, planted } = plant
+      if (!validVariety(variety) || !Number.isSafeInteger(ageDays) || ageDays < 0 ||
+          typeof harvest !== 'string' || !validDate(harvest)) return
+      // Older publishers omit the planting date. Keep the existing map usable
+      // during rollout and only expose a valid 1–730 day harvest window.
+      const slot = { variety, ageDays, harvest }
+      if (typeof planted === 'string' && validDate(planted)) {
+        const days = (Date.parse(harvest) - Date.parse(planted)) / 86_400_000
+        if (days >= 1 && days <= 730) slot.planted = planted
+      }
+      slots.push(slot)
+    }
+    tent.push(slots)
+  }
+  return tent
+}
+
+function validFrames(dates) {
+  return Array.isArray(dates) && dates.length >= 2 && dates.length <= 48 &&
+    dates.every((date,i) => typeof date === 'string' && validDate(date) && (!i || dates[i-1] < date))
+}
+
 function project(snapshot, now) {
   const age = now - Date.parse(snapshot?.updatedAt)
   if (snapshot?.mode !== 'live' || snapshot.status !== 'current' ||
@@ -68,22 +104,49 @@ function project(snapshot, now) {
     if (value !== null && (!Number.isFinite(value) || value < low || value > high)) return null
     readings[name] = value
   }
-  return { mode: 'live', status: 'current', updatedAt: new Date(snapshot.updatedAt).toISOString(), readings }
+  const report = { mode: 'live', status: 'current', updatedAt: new Date(snapshot.updatedAt).toISOString(), readings }
+  // Old open tabs still read counts. The previous publisher only sends counts.
+  const tent = publicTent(snapshot.tent)
+  if (tent) {
+    report.tent = tent
+    const starts = tent.flat().filter(p => p?.planted).map(p => p.planted).sort()
+    if (starts.length && validFrames(snapshot.frames) && snapshot.frames[0] >= starts[0]) {
+      report.frames = snapshot.frames
+    }
+    report.crops = tent.map(row => {
+      const counts = Object.create(null)
+      for (const plant of row) if (plant) counts[plant.variety] = (counts[plant.variety] ?? 0) + 1
+      return counts
+    })
+  } else if (Array.isArray(snapshot.crops) && snapshot.crops.length === 3 && snapshot.crops.every(row =>
+    row && typeof row === 'object' && !Array.isArray(row) &&
+    Object.entries(row).every(([name, count]) => validVariety(name) && Number.isInteger(count) && count > 0) &&
+    Object.values(row).reduce((sum, count) => sum + count, 0) <= 24
+  )) report.crops = snapshot.crops
+  return report
 }
 
 async function publish(request, path, env) {
   if (!await authorized(request, env.FARM_PUBLISH_TOKEN)) return response(null, 401)
   const photoSlot = photoUploads.get(path)
-  const isPhoto = Boolean(photoSlot)
+  const film = path === '/publish/timelapse'
+  const isPhoto = film || Boolean(photoSlot)
   const kind = isPhoto ? 'image/jpeg' : 'application/json'
   if (request.headers.get('Content-Type') !== kind) return response(null, 415)
   const date = request.headers.get('X-Photo-Date')
-  if (isPhoto && !validDate(date)) return response(null, 400)
-  const body = await bodyWithin(request, isPhoto ? 1_500_000 : 2048)
+  if (isPhoto && !(film ? validFrames(date?.split(',')) : validDate(date))) return response(null, 400)
+  // Up to 72 slots with 48-character names, including escaped JSON.
+  const body = await bodyWithin(request, isPhoto ? 1_500_000 : 32_768)
   if (!body) return response(null, 413)
   if (isPhoto) {
     if (body.length < 4 || body[0] !== 0xff || body[1] !== 0xd8 ||
         body[body.length - 2] !== 0xff || body[body.length - 1] !== 0xd9) return response(null, 400)
+    if (film) {
+      // The active window can shrink or expand. Replace its sole grid atomically.
+      await env.FARM_PUBLIC.prepare('INSERT INTO publication (name, version, content) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET version=excluded.version, content=excluded.content')
+        .bind('timelapse.jpg', date, body.buffer.slice(0, body.byteLength)).run()
+      return response(null, 204)
+    }
     return save(env, photoSlot, date, body.buffer.slice(0, body.byteLength))
   } else {
     let snapshot
@@ -120,7 +183,7 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname
     const method = request.method
-    if (path === '/publish/telemetry' || photoUploads.has(path)) {
+    if (path === '/publish/telemetry' || path === '/publish/timelapse' || photoUploads.has(path)) {
       return method === 'PUT' ? publish(request, path, env) : response(null, 405, { Allow: 'PUT' })
     }
     if (method !== 'GET' && method !== 'HEAD') return response(null, 405, { Allow: 'GET, HEAD' })
@@ -149,6 +212,17 @@ export default {
         earlierPhotoDate: earlierDate && photoDate && earlierDate < photoDate ? earlierDate : null,
         adminAvailable: Boolean(env.ADMIN_URL),
       }), 200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=10' })
+    }
+    if (path === '/photo/timelapse.jpg') {
+      const raw = await stored(env, 'content', telemetryKey)
+      const frames = raw && project(JSON.parse(raw), Date.now())?.frames
+      if (!frames) return response(null, 404)
+      const grid = await env.FARM_PUBLIC.prepare('SELECT version, content FROM publication WHERE name = ?')
+        .bind('timelapse.jpg').first()
+      if (!grid || grid.version !== frames.join(',')) return response(null, 404)
+      return response(head ? null : Uint8Array.from(grid.content), 200, {
+        'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Frame-Dates': grid.version,
+      })
     }
     if (photoDownloads.has(path)) {
       const photo = await stored(env, head ? 'version' : 'content', photoDownloads.get(path))

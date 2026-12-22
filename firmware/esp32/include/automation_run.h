@@ -49,7 +49,7 @@ public:
         const bool light = samples.clockValid && now - samples.clockAt < clockMaxAgeMs &&
             rules.lightsAt(samples.minuteOfDay);
         const uint8_t desired = (demand_.heater ? farm::outletMask(1) : 0) |
-            (light ? farm::outletMask(3) : 0) | (demand_.fan() ? farm::outletMask(4) : 0);
+            (light ? farm::outletMask(2) : 0) | (demand_.fan() ? farm::outletMask(4) : 0);
         if (!submitted_ || desired != sentMask_ || now - sentAt_ >= refreshMs) {
             if (!client.setAutomation(desired, now)) return;
             sentAt_ = now;

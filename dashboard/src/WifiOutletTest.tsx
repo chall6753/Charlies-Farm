@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useVisiblePoll } from './useVisiblePoll'
+import { useRef, useState } from 'react'
 import FarmWorkspace from './FarmWorkspace'
 import ControlSignal from './ControlSignal'
 import { Icon } from './SensorPanels'
@@ -7,45 +8,42 @@ import './operator-controls.css'
 import { automationStatus, dosingStatus, endpoint, loads, outletStatus, statuses } from './outletStatus'
 import type { OutletView } from './outletStatus'
 
+// The separate Wi-Fi bench firmware still accepts manual pulses on 1, 3 and 4.
+const manualLoads = loads.map(load => load.id === 2 ? { ...load, id: 3, name: 'Reserved outlet' } : load)
+
 export default function WifiOutletTest() {
   const [view, setView] = useState<OutletView>()
   const [connection, setConnection] = useState('Checking device…')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const revision = useRef(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout>
-    async function refresh() {
-      const sequence = revision.current
-      try {
-        const response = await fetch(endpoint, {
-          cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(2000)]),
-        })
-        if (response.status === 404) {
-          setView(undefined)
-          setConnection('Wi-Fi outlet testing is disabled')
-          return
-        }
-        if (!response.ok) throw new Error('Status unavailable')
-        const data: OutletView = await response.json()
-        data.automationOnly = response.headers.get('X-Farm-Automation-Only') === 'true'
-        if (!controller.signal.aborted && sequence === revision.current) {
-          setView(data)
-          setConnection(data.online ? 'ESP32 online' : 'Waiting for the ESP32')
-        }
-      } catch {
-        if (controller.signal.aborted) return
-        if (sequence === revision.current) {
-          setView(undefined)
-          setConnection('Status unavailable')
-        }
+  const confirmUpdate = useVisiblePoll(500, 10000, async signal => {
+    const sequence = revision.current
+    try {
+      const response = await fetch(endpoint, {
+        cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
+      })
+      if (response.status === 404) {
+        if (signal.aborted || sequence !== revision.current) return
+        setView(undefined)
+        setConnection('Wi-Fi outlet testing is disabled')
+        return
       }
-      if (!controller.signal.aborted) timer = setTimeout(refresh, 500)
+      if (!response.ok) throw new Error('Status unavailable')
+      const data: OutletView = await response.json()
+      data.automationOnly = response.headers.get('X-Farm-Automation-Only') === 'true'
+      if (!signal.aborted && sequence === revision.current) {
+        setView(data)
+        setConnection(data.online ? 'ESP32 online' : 'Waiting for the ESP32')
+      }
+    } catch {
+      if (signal.aborted) return
+      if (sequence === revision.current) {
+        setView(undefined)
+        setConnection('Status unavailable')
+      }
     }
-    void refresh()
-    return () => { controller.abort(); clearTimeout(timer) }
-  }, [])
+  }, () => setView(undefined))
 
   async function request(command: { outlet: number } | { automation: 'enable' | 'pause' } |
     { automation: 'arm-dosing'; circulationConfirmed: true }) {
@@ -70,6 +68,7 @@ export default function WifiOutletTest() {
         : err instanceof Error ? err.message : 'Request unavailable')
     } finally {
       setSending(false)
+      confirmUpdate()
     }
   }
 
@@ -143,7 +142,7 @@ export default function WifiOutletTest() {
     <section className="panel operator-card operator-test" aria-labelledby="wifi-outlet-title">
       <h2 id="wifi-outlet-title">Test outlets</h2>
       <p className="operator-caution">Each pulse switches a real appliance on for three seconds. Check the appliance is ready before starting.</p>
-      <div className="operator-loads">{loads.map(({ id, name, icon }) => <article className="operator-load" key={id}>
+      <div className="operator-loads">{manualLoads.map(({ id, name, icon }) => <article className="operator-load" key={id}>
         <span className="operator-icon"><Icon name={icon} /></span>
         <div><small>Outlet {id}</small><h3>{name}</h3></div>
         <button className="button test" type="button" aria-label={`Pulse ${name} for 3 seconds`}

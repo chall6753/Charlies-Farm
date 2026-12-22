@@ -4,6 +4,115 @@
  */
 
 export interface paths {
+    "/api/v1/grows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operator planting journal or a planting's shared daily conditions and photos */
+        get: {
+            parameters: {
+                query?: {
+                    id?: number;
+                    /** @description Requires id and a date in the planting window. */
+                    photo?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Journal, timeline by id, or a dated photo */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GrowJournal"] | components["schemas"]["GrowTimeline"];
+                        "image/jpeg": string;
+                    };
+                };
+                /** @description Unknown planting or photo */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Archive unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Apply a single operator edit at the supplied journal version */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-Farm-Local": "grow-tracker";
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GrowChange"];
+                };
+            };
+            responses: {
+                /** @description Saved journal */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GrowJournal"];
+                    };
+                };
+                /** @description Invalid change or overlapping dates */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Operator origin and header required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Reload a newer journal revision */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Journal unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/telemetry": {
         parameters: {
             query?: never;
@@ -204,6 +313,73 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        GrowSlot: {
+            row: number;
+            hole: number;
+        };
+        GrowPick: {
+            /** Format: date */
+            date: string;
+            quantity: number;
+            /** @enum {string} */
+            unit: "heads" | "leaves" | "bunches";
+            grams: number;
+        };
+        GrowPlant: components["schemas"]["GrowSlot"] & {
+            id: number;
+            variety: string;
+            /** Format: date */
+            planted: string;
+            days: number;
+            notes: string;
+            picks: components["schemas"]["GrowPick"][];
+            /** Format: date */
+            ended?: string;
+            reason?: string;
+        };
+        GrowJournal: {
+            version: number;
+            /** Format: date */
+            today: string;
+            /** @description Highest planting ID ever assigned, including deleted entries. */
+            lastId?: number;
+            rows: number[];
+            plants: components["schemas"]["GrowPlant"][];
+        };
+        GrowChange: {
+            version: number;
+            /**
+             * @description Remove ends a planting and retains history. Delete permanently erases the planting identified by id and its harvests.
+             * @enum {string}
+             */
+            action: "layout" | "plant" | "edit" | "harvest" | "remove" | "delete";
+            id?: number;
+            rows?: number[];
+            slots?: components["schemas"]["GrowSlot"][];
+            variety?: string;
+            /** Format: date */
+            planted?: string;
+            days?: number;
+            notes?: string;
+            finish?: boolean;
+            pick?: components["schemas"]["GrowPick"] | {
+                /** Format: date */
+                date: string;
+            };
+        };
+        GrowTimeline: {
+            dates: string[];
+            days: {
+                [key: string]: {
+                    [key: string]: {
+                        min: number;
+                        avg: number;
+                        max: number;
+                        n: number;
+                    };
+                };
+            };
+        };
         DeviceReport: {
             /** @enum {string} */
             source: "esp32" | "fixture";

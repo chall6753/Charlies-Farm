@@ -17,7 +17,7 @@ $adminHost = (Get-Content -LiteralPath (Join-Path $local 'cloudflare-admin.json'
 $services = @(
     @{ Name = 'telemetry'; Executable = (Join-Path $local 'farm-wifi-history.exe')
        Arguments = @('-port', '8083', '-telemetry-listen', $TelemetryListen, '-wifi-outlet-test',
-                     '-web', $web, '-telemetry-history', $archive) },
+                     '-web', $web, '-telemetry-history', $archive, '-camera-archive', (Join-Path $local 'grow-camera/photos')) },
     @{ Name = 'gateway'; Executable = (Join-Path $local 'farm-hosted-camera.exe')
        Arguments = @('-listen', '127.0.0.1:8483', '-operator', '127.0.0.1:8083',
                      '-access-host', $adminHost, '-admin-config', $adminConfig) },

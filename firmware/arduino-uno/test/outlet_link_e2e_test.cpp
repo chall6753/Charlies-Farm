@@ -284,7 +284,7 @@ void automaticClimateAndLight() {
 
     samples.minuteOfDay = 360;
     advance(start + 50);
-    checkMask(0x0d);
+    checkMask(0x0b);
     const auto enabledTransitions = uno::transitions;
     // A stable demand runs through leases without cycling the relays.
     for (uint32_t elapsed = 100; elapsed <= 35000; elapsed += 100) {
@@ -292,7 +292,7 @@ void automaticClimateAndLight() {
         if (elapsed % 5000 == 0) setClimate(time, 17, 27, 50);
         samples.clockAt = time;
         advance(time);
-        checkMask(0x0d);
+        checkMask(0x0b);
     }
     assert(uno::transitions == enabledTransitions);
     samples.clockValid = false;
@@ -344,8 +344,8 @@ void automationPermissionExpiresDespiteHeartbeats() {
     assert(standard.receive({'H', session, 1, 0, 0}, 0).kind == 'A');
     assert(standard.receive(grant, 1).kind == 'E' && standard.mask() == 0);
     assert(receiver.receive({'H', session + 1, 1, 0, 0}, 3000).kind == 'A');
-    assert(receiver.receive({'T', session + 1, 2, 2, farm::automationLeaseMs}, 3001).kind == 'E');
-    assert(receiver.mask() == 0); // Outlet 2 is excluded from automatic control.
+    assert(receiver.receive({'T', session + 1, 2, 4, farm::automationLeaseMs}, 3001).kind == 'E');
+    assert(receiver.mask() == 0); // Outlet 3 is excluded from automatic control.
 }
 
 int main() {

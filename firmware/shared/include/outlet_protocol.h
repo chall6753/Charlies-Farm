@@ -16,7 +16,7 @@ constexpr uint32_t ackTimeoutMs = 500;
 constexpr uint32_t heartbeatMs = 500;
 constexpr uint16_t maxRunMs = 30000;
 constexpr uint8_t climateOutlets = 0x09; // heater on 1, fan on 4
-constexpr uint8_t automaticOutlets = 0x0d; // heater on 1, light on 3, fan on 4
+constexpr uint8_t automaticOutlets = 0x0b; // heater on 1, light on 2, fan on 4
 constexpr uint16_t automationLeaseMs = 2500;
 struct Frame {
     char kind = 'X'; // H=hello, R=manual, C=climate test, T=automation, K=heartbeat, X=stop, A=ack, E=error

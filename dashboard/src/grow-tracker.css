@@ -1,0 +1,93 @@
+/* Operator tent plan. Each channel is centered independently to mirror the
+   staggered five, six and five planting positions seen from the front. */
+.gt { display:grid; gap:20px; font-size:15px; line-height:1.45; color:var(--forest) }
+.gt * { min-width:0 }
+.gt-grid,.gt-archive {display:grid; grid-template-columns:minmax(0,1.8fr) minmax(312px,1fr); gap:20px; align-items:start}
+.gt-card { background:white; border-radius:18px; padding:clamp(16px,2vw,28px); border:1px solid #dce5dc; overflow-wrap:anywhere; scroll-margin:12px }
+.gt h2,.gt h3 {color:var(--forest); margin:0; font:600 24px/1.18 Georgia,serif; letter-spacing:-.6px}
+.gt h3 {font-size:20px; margin-top:18px}
+.gt p {margin:9px 0 14px; color:var(--muted); font-size:14px}
+.gt button {cursor:pointer; display:inline-flex; align-items:center; justify-content:center; color:var(--forest); border:1px solid #c8dace; background:#f9fbf8; font-family:inherit; font-size:14px; font-weight:600; line-height:1.25; min-height:40px; padding:9px 14px; border-radius:10px; white-space:normal}
+.gt button:disabled { opacity:.54; cursor:default }
+.gt button:hover:not(:disabled),.gt button[aria-pressed=true] {background:#e3f1d2; border-color:#628970}
+.gt button.gt-primary {background:#165645;color:white;border-color:transparent}
+.gt button.gt-primary:hover:not(:disabled) {background:#0f3e32}
+.gt button.gt-delete {color:#9a3226;border-color:#e4bdb6;background:white}
+.gt button.gt-delete:hover:not(:disabled) {background:#fff1ed;border-color:#9a3226}
+.gt button.gt-danger {background:#9a3226;color:white;border-color:transparent}
+.gt button.gt-danger:hover:not(:disabled) {background:#77231a}
+.gt-head,.gt-actions {display:flex; align-items:center; flex-wrap:wrap; gap:8px; justify-content:space-between}
+.gt-actions {justify-content:flex-start}
+.gt-head>span,.gt small {color:#52685f; font-size:13px}
+.gt-bed {margin:18px 0 12px;display:grid; gap:14px}
+.gt-row {display:grid; gap:10px; background:linear-gradient(#edf3ec,#e4eee6); padding:14px 16px; border:1px solid #d5e3d7; border-radius:16px; box-shadow:inset 0 -4px #dbe7de}
+.gt-rowname {display:flex; align-items:baseline; gap:10px; color:var(--muted); font-size:13px}
+.gt-rowname b {color:var(--forest); font-size:15px}
+.gt-rowname span {margin-left:auto; font-variant-numeric:tabular-nums}
+.gt-slots {display:flex; justify-content:center; flex-wrap:wrap; gap:8px}
+.gt .gt-hole {width:calc((100% - 40px)/6); min-width:38px; padding:6px 1px; flex-direction:column; gap:4px; background:none; border:1px solid transparent; border-radius:14px; position:relative; color:#456456}
+.gt-hole>span,.gt-hole svg {width:clamp(36px,4.2vw,58px); aspect-ratio:1; max-width:100%; height:auto; display:grid; place-items:center; font-size:19px}
+.gt-hole>span {background:#ffffffb0;border:1.5px dashed #91ab99; border-radius:50%; line-height:1}
+.gt-hole[aria-pressed=true]>span {background:#175b48; color:white; border-color:transparent}
+.gt-hole b {font-size:12px; font-weight:650}
+.gt-hole small {font-size:12px; width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-align:center}
+.gt-hole.planted {background:#fff; border-color:#c8ddc9}
+.gt-hole[aria-pressed=true] {box-shadow:0 0 0 1px #287f56}
+.gt-lettuce {color:#2f753f; --inner:#85bb4d; --heart:#d5e487; filter:drop-shadow(0 2px 2px #37503922); flex-shrink:0}
+.gt-lettuce.tone1 {color:#427459; --inner:#7dad6b; --heart:#bcdf93}
+.gt-lettuce.tone2 {color:#805060; --inner:#b1757e; --heart:#c6d587}
+.gt-lettuce.tone3 {color:#698443; --inner:#a4bd63; --heart:#e6eb96}
+.gt-front {margin-top:10px}
+.gt-front span:first-child {font-weight:650}
+.gt-start {text-align:center;padding:45px 5% 35px}
+.gt-start svg {width:88px}
+.gt-start p {max-width:32ch; margin-inline:auto}
+.gt fieldset {margin:14px 0 0; padding:0; border:0; display:grid; gap:14px}
+.gt fieldset p {margin:0; font-size:13px}
+.gt label {font-size:14px; font-weight:650; display:grid; gap:5px}
+.gt input,.gt textarea,.gt select {background:#fff; border:1px solid #bccfc3; width:100%; font-family:inherit; font-size:16px; font-weight:400; padding:10px; color:var(--forest); border-radius:9px; min-height:42px; accent-color:#267456}
+.gt textarea {resize:vertical}
+.gt .gt-check {display:flex;align-items:center;gap:10px}
+.gt .gt-check input {width:18px; min-height:18px}
+.gt .gt-crop,.gt .gt-event {border-radius:0; background:none; border:0; border-top:1px solid var(--line); display:grid; width:100%; text-align:left; gap:12px; padding:14px 4px; font-weight:400; grid-template-columns:38px 1fr auto}
+.gt-crop>span {display:grid; gap:4px}
+.gt-crop>small {max-width:11ch}
+@media(min-width:861px){.gt-info {max-height:760px; overflow-y:auto}}
+.gt .gt-crop:first-of-type {margin-top:14px}
+.gt .gt-event {grid-template-columns:1fr 1.4fr 1fr 1.3fr}
+.gt .gt-event:first-of-type {margin-top:14px}
+.gt-history summary {cursor:pointer; padding-block:15px; font-weight:600}
+.gt-growth {display:grid; gap:7px; background:#f1f5ea; padding:16px; border-radius:12px; margin:16px 0; font-size:14px}
+.gt progress {width:100%; height:9px; accent-color:#4e8a47}
+.gt .gt-notes {white-space:pre-wrap}
+.gt .gt-good,.gt .gt-error {margin:0 0 14px;padding:10px;border-radius:8px;background:#e9f7d9;color:var(--forest)}
+.gt .gt-error {background:#fff1e4; color:#862f20}
+.gt-archive {grid-template-columns:1fr 1.3fr}
+.gt-archive img {width:100%; max-height:350px;object-fit:contain;border-radius:14px;background:#102c28}
+.gt-archive input[type=range]{padding:0}
+.gt-table {overflow:auto; max-height:265px}
+.gt table {width:100%;border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums}
+.gt th,.gt td {padding:8px 4px; text-align:right; border-bottom:1px solid var(--line)}
+.gt th {position:sticky; top:0; background:white}
+.gt th:first-child,.gt td:first-child {text-align:left}
+.gt-today {background:#edf7df}
+@media(max-width:860px){
+ .gt-grid,.gt-archive {grid-template-columns:minmax(0,1fr)}
+ .gt .gt-event {grid-template-columns:1fr 1fr;gap:6px}
+ .gt .gt-event :nth-child(even) {text-align:right}
+ .gt-start {padding:15px}
+ .gt-info {scroll-margin-top:15px}
+}
+@media(max-width:520px){
+ .gt {gap:14px}
+ .gt-card {padding:13px}
+ .gt-row {padding:9px 5px}
+ .gt-rowname {margin-inline:6px}
+ .gt-slots {gap:2px}
+ .gt .gt-hole {width:calc((100% - 10px)/6);min-width:34px; padding:5px 1px}
+ .gt-hole small {font-size:10px}
+ .gt button {padding:9px 10px}
+ .gt h2 {font-size:22px}
+ .gt .gt-actions {gap:5px}
+ .gt table {font-size:12px}
+}

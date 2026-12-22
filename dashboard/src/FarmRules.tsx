@@ -12,8 +12,8 @@ const sections = [
   ] },
   { title: 'Outlets', rules: [
     ['1 · Water heater', 'Turn on at the lower threshold and off at the upper threshold, or if the water temperature reading becomes unavailable.'],
-    ['2 · Outside automatic control', 'The controller excludes outlet 2 from automatic commands. Its normally closed contact can supply power during a reset.'],
-    ['3 · Grow light', 'Follow the configured Mountain time window, including windows that cross midnight. An invalid clock keeps the light off.'],
+    ['2 · Grow light', 'Follow the configured Mountain time window, including windows crossing midnight. An invalid clock commands the light off. The normally closed contact can supply power if relay power is lost or during reset.'],
+    ['3 · Reserved empty', 'The controller excludes outlet 3 from automatic commands.'],
     ['4 · Fan', 'Turn on when either high threshold is reached. Each request clears at its lower threshold. The fan stops when both clear.'],
   ] },
   { title: 'Pauses and recovery', rules: [

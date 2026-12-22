@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useVisiblePoll } from './useVisiblePoll'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Icon } from './SensorPanels'
 
@@ -13,7 +14,7 @@ const groups = [
     ['heatOn', 'On at or below (°C)', 0, 50, 10],
     ['heatOff', 'Off at or above (°C)', 0, 50, 10],
   ]],
-  ['Light · Outlet 3 · Mountain time', 'clock', [
+  ['Light · Outlet 2 · Mountain time', 'clock', [
     ['lightOn', 'Lights on', 0, 1439, 0],
     ['lightOff', 'Lights off', 0, 1439, 0],
   ]],
@@ -61,30 +62,19 @@ export default function RuleEditor() {
   const [saving, setSaving] = useState(false)
   const revision = useRef(0)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout>
-    async function poll() {
-      const sequence = revision.current
-      try {
-        const response = await fetch(endpoint, {
-          cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
-        })
-        if (!response.ok) throw Error()
-        const data: Settings = await response.json()
-        if (!controller.signal.aborted && sequence === revision.current) setCurrent(data)
-      } catch {
-        if (!controller.signal.aborted && sequence === revision.current) setCurrent(undefined)
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(poll, 3000)
-      }
+  const confirmUpdate = useVisiblePoll(3000, 30000, async signal => {
+    const sequence = revision.current
+    try {
+      const response = await fetch(endpoint, {
+        cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
+      })
+      if (!response.ok) throw Error()
+      const data: Settings = await response.json()
+      if (!signal.aborted && sequence === revision.current) setCurrent(data)
+    } catch {
+      if (!signal.aborted && sequence === revision.current) setCurrent(undefined)
     }
-    void poll()
-    return () => {
-      controller.abort()
-      clearTimeout(timer)
-    }
-  }, [])
+  })
 
   const draft = edits?.fields ?? (current ? format(current) : {})
   const conflict = !!edits && !!current && edits.original.version !== current.version
@@ -131,6 +121,7 @@ export default function RuleEditor() {
       setError(cause instanceof Error ? cause.message : 'Save failed.')
     } finally {
       setSaving(false)
+      confirmUpdate()
     }
   }
 

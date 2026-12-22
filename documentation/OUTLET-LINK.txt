@@ -13,9 +13,10 @@ image remains a separate build with its own console commands.
 
 This is a bounded commissioning interface, not continuous farm automation.
 Manual runs use one outlet. Host climate tests use virtual outlets 1 and 4.
-Manual load tests confirmed water heater on outlet 1, grow light on outlet 3,
-and fan on outlet 4. Outlet 2 is reserved empty because its normally closed
-contact can energize the outlet during reset or loss of coil power.
+The November bench tests used a heater on 1, a grow light on 3 and a fan on 4.
+Outlet 2 was left empty for those tests. Its normally closed contact can
+supply power during reset or loss of coil power. The later automation build
+assigns the grow light to outlet 2. See LOCAL-AUTOMATION.md for its status.
 No PHP role, RTC schedule, sensor reading or dosing preview can authorize ON.
 Dosing remains disabled; no pump executor or chemical command was added.
 

@@ -1,5 +1,5 @@
 export const endpoint = '/api/v1/wifi-outlets'
-export const loads = [{ id: 1, name: 'Water heater', icon: 'temperature' }, { id: 3, name: 'Grow light', icon: 'leaf' }, { id: 4, name: 'Fan', icon: 'wave' }]
+export const loads = [{ id: 1, name: 'Water heater', icon: 'temperature' }, { id: 2, name: 'Grow light', icon: 'leaf' }, { id: 4, name: 'Fan', icon: 'wave' }]
 export const statuses = {
   queued: 'Queued', sent: 'Sent to ESP32', acknowledged: 'Uno acknowledged',
   finished: 'Pulse ended', expired: 'Expired before dispatch',

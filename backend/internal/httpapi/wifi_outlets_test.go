@@ -106,32 +106,32 @@ func TestRemoteDosingArmRequiresFreshReadyReportAndDispatchesOnce(t *testing.T) 
 	f := newWifiOutletFixture(t)
 	const command = `{"automation":"arm-dosing","circulationConfirmed":true}`
 	f.post(`{"automation":"arm-dosing"}`, 400)
-	f.poll(wifiTestKey, noOutletJob, "E", 200) // older firmware, grow light commanded
+	f.poll(wifiTestKey, noOutletJob, "C", 200) // grow light commanded, dosing unready
 	f.post(command, 409)
-	f.poll(wifiTestKey, noOutletJob, "T", 200) // grow light commanded, ready for dosing
+	f.poll(wifiTestKey, noOutletJob, "R", 200) // grow light commanded, ready for dosing
 	f.post(command, 200)
-	if got := f.poll(wifiTestKey, noOutletJob, "E", 200); got != noOutletJob+"|0" {
+	if got := f.poll(wifiTestKey, noOutletJob, "C", 200); got != noOutletJob+"|0" {
 		t.Fatalf("sent arm after the controller reported unready: %s", got)
 	}
 	f.expectReceipt("interrupted", false)
-	f.poll(wifiTestKey, noOutletJob, "T", 200)
+	f.poll(wifiTestKey, noOutletJob, "R", 200)
 	f.post(command, 200)
-	id, action, _ := strings.Cut(f.poll(wifiTestKey, noOutletJob, "T", 200), "|")
+	id, action, _ := strings.Cut(f.poll(wifiTestKey, noOutletJob, "R", 200), "|")
 	if id == noOutletJob || action != "7" {
 		t.Fatalf("missing one-shot arm: %s|%s", id, action)
 	}
-	if got := f.poll(wifiTestKey, noOutletJob, "T", 200); got != noOutletJob+"|0" {
+	if got := f.poll(wifiTestKey, noOutletJob, "R", 200); got != noOutletJob+"|0" {
 		t.Fatalf("replayed arm: %s", got)
 	}
-	f.poll(wifiTestKey, id, "4", 200)
+	f.poll(wifiTestKey, id, "2", 200)
 	f.expectReceipt("finished", true)
 	f.post(command, 409)
 }
 
 func TestDosingWaitingForECLeavesRemotePauseAvailable(t *testing.T) {
 	f := newWifiOutletFixture(t)
-	for mask, state := range []byte("gh  jk  lm  no") {
-		if mask&2 != 0 {
+	for mask, state := range []byte("ghjk    lmno") {
+		if mask&4 != 0 {
 			continue
 		}
 		f.poll(wifiTestKey, noOutletJob, string(state), 200)
@@ -183,7 +183,7 @@ func TestWifiAutomationEnablePauseAndStatus(t *testing.T) {
 	if !strings.Contains(view, `"automationMode":"running"`) || !strings.Contains(view, `"commandedMask":1`) {
 		t.Fatal(view)
 	}
-	f.poll(wifiTestKey, id, "C", 401) // outlet 2 cannot be reported as active
+	f.poll(wifiTestKey, id, "E", 401) // outlet 3 cannot be reported as active
 	f.post(`{"automation":"pause"}`, 200)
 	stop := f.poll(wifiTestKey, id, "B", 200)
 	pauseID, action, _ := strings.Cut(stop, "|")

@@ -9,7 +9,8 @@ import DeviceTelemetry from './DeviceTelemetry'
 import WifiOutletTest from './WifiOutletTest'
 import AdminGrowCamera from './AdminGrowCamera'
 import FarmRules from './FarmRules'
+import GrowTracker from './GrowTracker'
 const params = new URLSearchParams(window.location.search)
 const view = params.get('view')
-const page = view === 'telemetry' && params.get('tab') === 'rules' ? <FarmRules /> : view === 'wifi-outlets' ? <WifiOutletTest /> : view === 'telemetry' ? <DeviceTelemetry /> : view === 'camera' ? <AdminGrowCamera /> : <App />
+const page = view === 'grows' ? <GrowTracker /> : view === 'telemetry' && params.get('tab') === 'rules' ? <FarmRules /> : view === 'wifi-outlets' ? <WifiOutletTest /> : view === 'telemetry' ? <DeviceTelemetry /> : view === 'camera' ? <AdminGrowCamera /> : <App />
 createRoot(document.getElementById('root')!).render(<React.StrictMode>{page}</React.StrictMode>)

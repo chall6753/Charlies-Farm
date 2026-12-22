@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useVisiblePoll } from './useVisiblePoll'
+import { useRef, useState } from 'react'
 import type { components } from './api-schema'
 import type { Point, Reading } from './api'
 import FarmWorkspace from './FarmWorkspace'
@@ -26,57 +27,42 @@ export default function DeviceTelemetry() {
   const [historyFailed, setHistoryFailed] = useState(false)
   const [metric, setMetric] = useState<Reading['id']>('ph')
   const trendHeading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout>
-    async function poll() {
-      try {
-        const response = await fetch('/api/v1/telemetry', { cache: 'no-store',
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]) })
-        if (!response.ok) throw new Error()
-        const data: View = await response.json()
-        if (controller.signal.aborted) return
-        setView(data)
-        setFailed(false)
-        const { report, receivedAt } = data
-        if (data.status === 'current' && report && receivedAt) {
-          setHistory(old => {
-            const points = old?.source === report.source ? old.points : []
-            const last = points.at(-1)
-            if (last && Date.parse(last.at) >= Date.parse(receivedAt)) return old
-            return { source: report.source, points: [...points.slice(-119), { at: receivedAt, ...report.readings }] }
-          })
-        }
-      } catch { if (!controller.signal.aborted) setFailed(true) }
-      if (!controller.signal.aborted) timer = setTimeout(poll, 2000)
-    }
-    void poll()
-    return () => { controller.abort(); clearTimeout(timer) }
-  }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout>
-    async function loadHistory() {
-      try {
-        const response = await fetch('/api/v1/telemetry?history=24h', { cache: 'no-store',
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]) })
-        if (controller.signal.aborted) return
-        if (response.status === 404) return
-        if (!response.ok) throw new Error()
-        const samples: SavedSample[] = await response.json()
-        if (controller.signal.aborted || !Array.isArray(samples)) return
-        setSaved(samples.map(({ at, readings }) => ({ at, ...readings })))
-        setHistoryFailed(false)
-      } catch {
-        if (!controller.signal.aborted) setHistoryFailed(true)
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(loadHistory, 60000)
+  useVisiblePoll(2000, 10000, async signal => {
+    try {
+      const response = await fetch('/api/v1/telemetry', { cache: 'no-store',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]) })
+      if (!response.ok) throw new Error()
+      const data: View = await response.json()
+      if (signal.aborted) return
+      setView(data)
+      setFailed(false)
+      const { report, receivedAt } = data
+      if (data.status === 'current' && report && receivedAt) {
+        setHistory(old => {
+          const points = old?.source === report.source ? old.points : []
+          const last = points.at(-1)
+          if (last && Date.parse(last.at) >= Date.parse(receivedAt)) return old
+          return { source: report.source, points: [...points.slice(-119), { at: receivedAt, ...report.readings }] }
+        })
       }
+    } catch { if (!signal.aborted) setFailed(true) }
+  })
+
+  useVisiblePoll(60000, 300000, async signal => {
+    try {
+      const response = await fetch('/api/v1/telemetry?history=24h', { cache: 'no-store',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]) })
+      if (signal.aborted) return
+      if (response.status === 404) return
+      if (!response.ok) throw new Error()
+      const samples: SavedSample[] = await response.json()
+      if (signal.aborted || !Array.isArray(samples)) return
+      setSaved(samples.map(({ at, readings }) => ({ at, ...readings })))
+      setHistoryFailed(false)
+    } catch {
+      if (!signal.aborted) setHistoryFailed(true)
     }
-    void loadHistory()
-    return () => { controller.abort(); clearTimeout(timer) }
-  }, [])
+  })
 
   const report = view?.report
   const current = !failed && view?.status === 'current'

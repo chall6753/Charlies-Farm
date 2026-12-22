@@ -1,9 +1,11 @@
 # Manual Wi-Fi outlet test
 
 The private dashboard has a Wi-Fi outlet test page at `/?view=wifi-outlets`.
-It offers a three-second pulse for the water heater on outlet 1, grow light
-on 3, or fan on 4. Outlet 2 stays empty and is excluded from the Wi-Fi command
-path. Use the same Uno `outlet-link` build already verified at the bench.
+The manual bench build offers a three-second pulse for the water heater on
+outlet 1, reserved outlet 3, or the fan on 4. Keep outlet 2 empty during
+bench tests. Manual Wi-Fi pulses exclude it. The separate
+[automation build](LOCAL-AUTOMATION.md) assigns the grow light to outlet 2.
+Use the same Uno `outlet-link` build already verified at the bench.
 Automatic schedules and dosing remain disabled.
 
 ## Enable the local bench setup
