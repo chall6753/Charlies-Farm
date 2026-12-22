@@ -37,10 +37,24 @@ rule save the dashboard checks status every half second for up to eight
 seconds. Only reads repeat. The device broker still validates commands
 against its own fresh controller state.
 
-The public publisher sends at most one routine reading every 15 seconds
-(5,760 per day under continuous operation). Each open public viewer also
-fetches readings independently. Compare per-Worker request totals in
-Cloudflare with the [account limits](https://developers.cloudflare.com/workers/platform/limits/).
+## Public request budget
+
+The laptop publishes fresh readings every 30 seconds (up to 2,880 routine
+uploads per day). This leaves time to retry a missed upload before the
+Worker marks the last report stale at 90 seconds. The daily photo schedule
+is independent of this interval.
+
+Each visible public tab requests a snapshot once a minute and refreshes
+when it returns to the foreground. The report age and 90-second expiry
+update locally between requests. Opening a chart loads the last 24 hours
+and limits history reads to once every five minutes. Allow about 1,440
+snapshot reads and up to 288 chart reads per continuously visible tab
+per day, plus page loads, photos, and returns to the foreground.
+
+The Windows publisher executable controls upload timing. Deploy the
+public Worker assets separately to change browser timing. Reload existing
+tabs after deployment. Compare per-Worker totals in Cloudflare with the
+[account limits](https://developers.cloudflare.com/workers/platform/limits/).
 
 ## Hosting setup
 

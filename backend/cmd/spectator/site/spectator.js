@@ -115,6 +115,8 @@ const formatUpdated = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', 
 let selected = metrics[0]
 let snapshot
 let refreshing = false
+let refreshTimer
+let ageTimer
 
 const zones = {
   air: { title: 'Grow air', description: 'Air temperature and humidity shape how quickly the lettuce leaves lose water.', group: airReadings, first: metrics[0] },
@@ -281,7 +283,7 @@ function sampleValueFor(readings, metric) {
 }
 
 let liveHistory = []
-let historyFetched = 0
+let historyRequested = -Infinity
 let loadingHistory = false
 let historyError = false
 let cursorTime = null
@@ -316,7 +318,9 @@ cursor.addEventListener('keydown', event => {
 })
 
 async function refreshHistory() {
-  if (loadingHistory || Date.now() - historyFetched < 60_000) return
+  // The Worker stores one trend sample per five-minute bucket.
+  if (document.hidden || loadingHistory || performance.now() - historyRequested < 300_000) return
+  historyRequested = performance.now()
   loadingHistory = true
   try {
     const result = await fetch('/api/spectator/history', { signal: AbortSignal.timeout(6000) })
@@ -324,7 +328,6 @@ async function refreshHistory() {
     const samples = await result.json()
     if (!Array.isArray(samples)) throw new Error('Invalid history')
     liveHistory = samples
-    historyFetched = Date.now()
     historyError = false
   } catch {
     historyError = true
@@ -548,8 +551,8 @@ function setReadingStatus(state, label, detail, at) {
   statusText.title = at ? formatUpdated.format(new Date(at)) : ''
 }
 
-function ageOfReport(at) {
-  const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(at)) / 1000))
+function ageOfReport(at, ageMs = Date.now() - Date.parse(at)) {
+  const seconds = Math.max(0, Math.floor(ageMs / 1000))
   if (seconds < 5) return 'just now'
   if (seconds < 60) return seconds + 's ago'
   const minutes = Math.floor(seconds / 60)
@@ -557,13 +560,36 @@ function ageOfReport(at) {
   return formatUpdated.format(new Date(at))
 }
 
+// Keep the age label and the Worker's 90-second expiry accurate between
+// requests. Use the server clock for expiry even if the visitor's clock is off.
+function trackAge(at, headers) {
+  const serverTime = Date.parse(headers.get('Date'))
+  const cacheAge = Number(headers.get('Age'))
+  const received = Number.isFinite(serverTime) && Number.isFinite(cacheAge)
+    ? serverTime + cacheAge * 1000 : Date.now()
+  const expires = performance.now() + 90_000 - (received - Date.parse(at))
+  function update() {
+    const remaining = expires - performance.now()
+    const age = ageOfReport(at, 90_000 - remaining)
+    if (remaining <= 0) {
+      renderReadings(null, true)
+      setReadingStatus('stale', 'Readings delayed', 'Last report ' + age, at)
+      return
+    }
+    setReadingStatus('current', 'Live readings', 'Updated ' + age, at)
+    if (!document.hidden) ageTimer = setTimeout(update, Math.min(5000, remaining))
+  }
+  update()
+}
+
 async function refresh() {
-  if (refreshing) return
+  if (document.hidden || refreshing) return
   refreshing = true
   try {
     const response = await fetch('/api/spectator', { signal: AbortSignal.timeout(5000) })
     if (!response.ok) throw new Error('Reading request failed')
     const next = await response.json()
+    clearTimeout(ageTimer)
     const validReadings = sample => metrics.every(metric => Number.isFinite(sample?.[metric.key]))
     const validTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value))
     if (next.mode === 'live') {
@@ -576,7 +602,7 @@ async function refresh() {
       if (!trend.hidden) { void refreshHistory(); drawTrend() }
       renderReadings(next.status === 'current' ? next.readings : null, true)
       if (next.status === 'current') {
-        setReadingStatus('current', 'Live readings', 'Updated ' + ageOfReport(next.updatedAt), next.updatedAt)
+        trackAge(next.updatedAt, response.headers)
       } else if (next.status === 'stale') {
         setReadingStatus('stale', 'Readings delayed', 'Last report ' + ageOfReport(next.updatedAt), next.updatedAt)
       } else {
@@ -596,6 +622,7 @@ async function refresh() {
     setReadingStatus('simulation', 'Simulated data', 'Sample updated ' + ageOfReport(next.updatedAt), next.updatedAt)
     drawTrend()
   } catch {
+    clearTimeout(ageTimer)
     if (snapshot?.mode === 'simulation') {
       setReadingStatus('unavailable', 'Simulated data', 'Refresh unavailable · last sample ' + ageOfReport(snapshot.updatedAt), snapshot.updatedAt)
     } else {
@@ -604,9 +631,14 @@ async function refresh() {
     }
   } finally {
     refreshing = false
+    if (!document.hidden) refreshTimer = setTimeout(refresh, 60_000)
   }
 }
 
 new ResizeObserver(drawTrend).observe(canvas)
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(refreshTimer)
+  clearTimeout(ageTimer)
+  if (!document.hidden) void refresh()
+})
 void refresh()
-setInterval(refresh, 15000)

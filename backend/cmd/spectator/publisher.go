@@ -51,7 +51,8 @@ func publish(ctx context.Context, live *liveTelemetry, remote, archive, token st
 	var lastReport time.Time
 	published := map[string]string{}
 	nextPhotoCheck := time.Time{}
-	ticker := time.NewTicker(15 * time.Second)
+	// Allow a missed upload and a retry inside the Worker's 90-second window.
+	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	for {
 		snapshot := live.snapshot(ctx)
