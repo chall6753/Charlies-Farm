@@ -49,7 +49,7 @@ func TestJournal(t *testing.T) {
 		t.Fatalf("projection: %v", rows)
 	}
 	out, _ := json.Marshal(rows[2][3])
-	if string(out) != `{"variety":"Butter lettuce","ageDays":0,"harvest":"2025-04-18"}` {
+	if string(out) != `{"variety":"Butter lettuce","planted":"2025-03-09","ageDays":0,"harvest":"2025-04-18"}` {
 		t.Fatalf("unexpected public fields: %s", out)
 	}
 	now = now.Add(time.Minute)

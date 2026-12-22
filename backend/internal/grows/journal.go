@@ -230,6 +230,7 @@ func (j *Journal) apply(c Change, today string) error {
 // PublicPlant is the full visitor allowlist. Never serialize a journal entry.
 type PublicPlant struct {
 	Variety string `json:"variety"`
+	Planted string `json:"planted"`
 	AgeDays int    `json:"ageDays"`
 	Harvest string `json:"harvest"`
 }
@@ -257,6 +258,7 @@ func PublicMap(dir string, now time.Time) [][]*PublicPlant {
 			}
 			rows[p.Row-1][p.Hole-1] = &PublicPlant{
 				Variety: p.Variety,
+				Planted: p.Planted,
 				AgeDays: int(today.Sub(planted) / (24 * time.Hour)),
 				Harvest: planted.AddDate(0, 0, p.Days).Format(time.DateOnly),
 			}

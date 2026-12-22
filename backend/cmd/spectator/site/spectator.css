@@ -270,7 +270,7 @@ button.reading:focus-visible { outline-offset: -3px; }
 /* Public tent, facing the channels. Short rows share the same hole spacing. */
 #growing { scroll-margin-top: 16px; }
 .crop-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-#crop-count, #crop-location { color: #38604d; font-size: .84rem; font-weight: 650; }
+#crop-count, #crop-details .crop-heading { color: #38604d; font-size: .84rem; font-weight: 650; flex-wrap: wrap; }
 #crop-map { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(290px, 1fr);
   border: 1px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
 #crop-bed { display: grid; gap: 12px; padding: clamp(14px, 2vw, 24px); }
@@ -287,13 +287,22 @@ button.crop-slot { flex-wrap: wrap; align-content: center; gap: 1px 4px; line-he
 button.crop-slot[aria-pressed="true"] { background: #215640; color: #fff; border-color: #215640; }
 button.crop-slot:hover { border-color: #215640; box-shadow: 0 0 0 1px #215640; }
 .crop-slot span { width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#crop-details { display: grid; align-content: center; padding: clamp(18px, 2.6vw, 34px);
+#crop-details { display: grid; align-content: center; padding: clamp(16px, 2vw, 26px);
   background: #e5f2dc; color: var(--forest); overflow-wrap: anywhere; }
 #crop-variety { margin-top: 3px; letter-spacing: -.04em; font-size: clamp(1.6rem, 2.4vw, 2rem); }
-#crop-details dl { display: flex; gap: 12px 28px; flex-wrap: wrap;
+#crop-details dl { display: flex; gap: 8px 20px; justify-content: space-between; flex-wrap: wrap;
   border-top: 1px solid #c2d8bc; margin: 13px 0; padding-top: 13px; }
 #crop-details dt, #crop-details p { color: #45634e; font-size: .81rem; }
-#crop-details dd { font-weight: 650; font-size: 1.08rem; }
+#crop-details dd { font-weight: 650; font-size: 1rem; }
+#crop-map progress { display: block; appearance: none; border: 0; border-radius: 8px; overflow: hidden;
+  height: 9px; width: 100%; min-width: 0; background: var(--track, #c4d9bc); accent-color: #276647; }
+#crop-map progress::-webkit-progress-bar { background: transparent; }
+#crop-map progress::-webkit-progress-value { background: var(--fill, #276647); border-radius: 8px; }
+#crop-map progress::-moz-progress-bar { background: var(--fill, #276647); border-radius: 8px; }
+#crop-map .crop-slot progress { height: 4px; width: 82%; margin-top: 3px; --track: #b3cb95; }
+#crop-map .crop-slot[aria-pressed="true"] progress { --track: #537965; --fill: #d4ed83; }
+#crop-progress { margin: 5px 0 14px; }
+#crop-percent { color: var(--forest); font-size: 1rem; }
 @media (max-width: 940px) {
   .crop-line { grid-template-columns: 1fr; gap: 4px; }
 }

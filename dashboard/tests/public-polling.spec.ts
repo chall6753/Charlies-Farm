@@ -71,7 +71,7 @@ test('public readings expire locally before the next request', async ({page}) =>
 test('read-only tent keeps empty gaps and switches crops without another request', async ({page}) => {
   const tent = [
     [null,null,null,null,null], [null,null,null,null,null,null],
-    [{variety:'Oakleaf', ageDays:20, harvest:'2026-12-26'},null,null,
+    [{variety:'Oakleaf', ageDays:20, planted:'2026-11-11', harvest:'2026-12-26'},null,null,
       {variety:'Bibb', ageDays:1, harvest:'2027-01-03'},null],
   ]
   const apiCalls:string[] = []
@@ -85,6 +85,12 @@ test('read-only tent keeps empty gaps and switches crops without another request
   await expect(map.getByRole('button')).toHaveCount(2)
   await expect(map.getByRole('img',{name:'Row 3 · Slot 2 · Empty'})).toBeVisible()
   await expect(page.locator('#crop-age')).toHaveText('20 days')
+  await expect(page.locator('#crop-planted')).toHaveText('Nov 11, 2026')
+  await expect(page.locator('#crop-percent')).toHaveText('44%')
+  await expect(page.locator('#crop-remaining')).toHaveText('25 days left')
+  await expect(map.locator('.crop-slot progress')).toHaveCount(1)
+  await expect(map.locator('.crop-slot progress')).toHaveJSProperty('value',20)
+  await expect(map.locator('.crop-slot progress')).toHaveJSProperty('max',45)
   await expect(page.locator('#crop-harvest')).toHaveText('Dec 26, 2026')
   for (const width of [1280, 768, 360, 320]) {
     await page.setViewportSize({width, height:860})
@@ -95,9 +101,37 @@ test('read-only tent keeps empty gaps and switches crops without another request
   await expect(page.locator('#crop-variety')).toHaveText('Bibb')
   await expect(page.locator('#crop-age')).toHaveText('1 day')
   await expect(page.locator('#crop-harvest')).toHaveText('Jan 3, 2027')
+  // Older publishers omit the date. Never reuse the previous plant's timing.
+  await expect(page.locator('#crop-planted')).toBeHidden()
+  await expect(page.locator('#crop-progress')).toBeHidden()
   expect(apiCalls).toEqual(['GET /api/spectator'])
   await page.clock.fastForward(61000)
   await expect.poll(() => calls.snapshots).toBe(2)
   await expect(bibb).toHaveAttribute('aria-pressed','true')
   await expect(map.locator('input,textarea,form')).toHaveCount(0)
+})
+
+test('harvest progress follows the selected plant and stops at the estimate', async ({page}) => {
+  const plant = (ageDays:number, planted:string, harvest:string) => ({variety:'Bibb', ageDays, planted, harvest})
+  const tent = [
+    [plant(0,'2026-12-01','2027-01-15'),plant(30,'2026-11-01','2026-12-01')],
+    [plant(31,'2026-10-31','2026-11-30')],
+    [plant(364,'2025-12-02','2026-12-02')],
+  ]
+  const calls = await spectator(page, 0, tent)
+  const progress = page.getByRole('progressbar',{name:'Progress toward estimated harvest'})
+  await expect(page.locator('.crop-slot progress')).toHaveCount(4)
+  await expect(progress).toHaveJSProperty('value',0)
+  await expect(page.locator('#crop-percent')).toHaveText('0%')
+  await page.getByRole('button',{name:/Row 1 · Slot 2/}).click()
+  await expect(progress).toHaveJSProperty('value',30)
+  await expect(progress).toHaveJSProperty('max',30)
+  await expect(page.locator('#crop-remaining')).toHaveText('Estimated harvest today')
+  await page.getByRole('button',{name:/Row 2 · Slot 1/}).click()
+  await expect(progress).toHaveJSProperty('value',30)
+  await expect(progress).toHaveAttribute('aria-valuetext','100%, 1 day past estimate')
+  await page.getByRole('button',{name:/Row 3 · Slot 1/}).click()
+  await expect(page.locator('#crop-planted')).toHaveText('Dec 2, 2025')
+  await expect(progress).toHaveAttribute('aria-valuetext','99%, 1 day left')
+  expect(calls.snapshots).toBe(1)
 })
