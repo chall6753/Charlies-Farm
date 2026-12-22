@@ -6,8 +6,8 @@
   <meta name="description" content="Step inside Charlie’s hydroponic lettuce tent. Explore sensor readings, follow the water circuit, and compare daily grow photos.">
   <title>The lettuce factory | Charlie’s Farm</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
-  <link rel="stylesheet" href="/spectator.css?v=tent-map">
-  <script src="/spectator.js?v=tent-map" type="module"></script>
+  <link rel="stylesheet" href="/spectator.css?v=harvest-progress">
+  <script src="/spectator.js?v=harvest-progress" type="module"></script>
 </head>
 <body>
   <header class="topbar">
@@ -80,12 +80,16 @@
         </template>
         <div id="crop-bed"></div>
         <section id="crop-details" aria-live="polite" aria-atomic="true" aria-label="Selected plant">
-          <div id="crop-location"></div>
+          <div class="crop-heading"><span id="crop-location"></span><span><span id="crop-age"></span> old</span></div>
           <h3 id="crop-variety"></h3>
           <dl>
-            <div><dt>Age</dt><dd id="crop-age"></dd></div>
+            <div id="crop-start" hidden><dt>Planted</dt><dd id="crop-planted"></dd></div>
             <div><dt>Estimated harvest</dt><dd id="crop-harvest"></dd></div>
           </dl>
+          <div id="crop-schedule" hidden>
+            <div class="crop-heading"><strong id="crop-percent"></strong><span id="crop-remaining"></span></div>
+            <progress id="crop-progress" aria-label="Progress toward estimated harvest"></progress>
+          </div>
           <p>Select a plant on the map to see its details.</p>
         </section>
       </div>

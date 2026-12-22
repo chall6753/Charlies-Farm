@@ -90,18 +90,21 @@ the controller, change thresholds or schedule a photo.
 Deploy both Worker scripts, the dashboard, operator, gateway and publisher
 together. The Windows launchers supply the photo and journal directories.
 On the public dashboard, **Growing now** shows the current row sizes and
-empty positions. Select a plant to see its variety, age in calendar days
-at the farm and estimated harvest date. Age can reveal the planting date.
-The estimate uses the operator's days to harvest. Neither the map nor the
-navigation link appears when the tent is empty or readings are stale.
+empty positions. Each active slot shows progress toward estimated harvest.
+Select a plant to see its variety, planting date, age in farm calendar days,
+estimated harvest date and days remaining. Progress divides age by the
+plant's estimated growing period. It stops at 100% and reports any days
+past the estimate. Actual maturity can vary. The map and navigation link
+stay hidden when the tent is empty or readings are stale.
 
 The publisher reads `-grow-archive` and sends the allowlisted `tent` rows
 in the existing snapshot. The Worker rebuilds each slot, derives counts
 for older tabs and accepts counts from older publishers. No extra requests
 or D1 tables are needed. Notes, IDs, completed plantings, harvest logs and
 archive links stay private. For a map-only update, deploy the public Worker
-and its assets before updating the publisher. Revert the publisher first
-to fall back to row counts.
+and its assets before updating the publisher. A publisher without planting
+dates still shows the map without progress bars. An older counts-only
+publisher displays the row summary.
 
 ## Hosting setup
 

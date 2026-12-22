@@ -545,12 +545,25 @@ function renderPhotos(latest, earlier) {
 }
 
 // Calendar dates belong to the farm. Keep the day label stable worldwide.
-const harvestDate = new Intl.DateTimeFormat('en-US', {
+const cropDate = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric',
 })
 const bed = document.querySelector('#crop-bed')
 let selectedSlot
 let previousTent
+
+// Both dates are farm calendar days. Subtracting UTC midnights avoids DST.
+// Do not round a nearly complete growing period up to 100% a day early.
+function harvestProgress(plant) {
+  const days = (Date.parse(plant.harvest) - Date.parse(plant.planted)) / 86_400_000
+  if (!Number.isInteger(days) || days < 1 || days > 730) return
+  const remaining = days - plant.ageDays
+  const percent = remaining <= 0 ? 100 : Math.min(99, Math.round(plant.ageDays * 100 / days))
+  const count = Math.abs(remaining) + (Math.abs(remaining) === 1 ? ' day' : ' days')
+  const label = remaining === 0 ? 'Estimated harvest today'
+    : remaining < 0 ? count + ' past estimate' : count + ' left'
+  return { days, elapsed: Math.min(plant.ageDays, days), percent, label }
+}
 
 function renderTent(tent) {
   const slots = tent.flat()
@@ -561,13 +574,24 @@ function renderTent(tent) {
   previousTent = key
   const hadFocus = bed.contains(document.activeElement)
   const buttons = []
-  function select(button, plant, position) {
+  function select({slot: button, plant, position, schedule}) {
     selectedSlot = position
     for (const {slot} of buttons) slot.setAttribute('aria-pressed', String(slot === button))
     document.querySelector('#crop-location').textContent = position
     document.querySelector('#crop-variety').textContent = plant.variety
     document.querySelector('#crop-age').textContent = plant.ageDays + (plant.ageDays === 1 ? ' day' : ' days')
-    document.querySelector('#crop-harvest').textContent = harvestDate.format(new Date(plant.harvest))
+    document.querySelector('#crop-harvest').textContent = cropDate.format(new Date(plant.harvest))
+    document.querySelector('#crop-start').hidden = !schedule
+    document.querySelector('#crop-schedule').hidden = !schedule
+    if (schedule) {
+      document.querySelector('#crop-planted').textContent = cropDate.format(new Date(plant.planted))
+      document.querySelector('#crop-percent').textContent = schedule.percent + '%'
+      document.querySelector('#crop-remaining').textContent = schedule.label
+      const bar = document.querySelector('#crop-progress')
+      bar.max = schedule.days
+      bar.value = schedule.elapsed
+      bar.setAttribute('aria-valuetext', schedule.percent + '%, ' + schedule.label)
+    }
   }
   bed.replaceChildren(...tent.map((row, r) => {
     const line = document.createElement('div')
@@ -587,10 +611,20 @@ function renderTent(tent) {
         label.textContent = plant.variety
         slot.append(label)
         slot.type = 'button'
+        const schedule = harvestProgress(plant)
+        if (schedule) {
+          const bar = document.createElement('progress')
+          bar.max = schedule.days
+          bar.value = schedule.elapsed
+          bar.setAttribute('aria-hidden', 'true')
+          slot.append(bar)
+          slot.setAttribute('aria-description', schedule.percent + '% to estimated harvest, ' + schedule.label)
+        }
         slot.setAttribute('aria-label', position + ' · ' + plant.variety)
         slot.setAttribute('aria-controls', 'crop-details')
-        slot.addEventListener('click', () => select(slot, plant, position))
-        buttons.push({ slot, plant, position })
+        const item = { slot, plant, position, schedule }
+        slot.addEventListener('click', () => select(item))
+        buttons.push(item)
       } else {
         slot.setAttribute('role', 'img')
         slot.setAttribute('aria-label', position + ' · Empty')
@@ -601,7 +635,7 @@ function renderTent(tent) {
     return line
   }))
   const current = buttons.find(item => item.position === selectedSlot) ?? buttons[0]
-  select(current.slot, current.plant, current.position)
+  select(current)
   if (hadFocus) current.slot.focus({ preventScroll: true })
 }
 

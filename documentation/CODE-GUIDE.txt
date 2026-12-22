@@ -142,10 +142,11 @@ GO SIMULATOR / REACT DASHBOARD — READING ORDER
     retains lastId across deletions so existing timeline links remain stable.
     Update the operator and publisher together before enabling deletion.
     Older readers expect consecutive IDs and reject gaps after deletion.
-    grows.PublicMap sends active slots, variety, age and estimated harvest
+    grows.PublicMap sends active slots, variety, planting date, age and estimated harvest
     through cmd/spectator/publisher.go. hosting/cloudflare/worker.mjs checks
     this allowlist again. The public site uses the existing spectator snapshot
-    for selection and never requests the operator journal.
+    for selection and never requests the operator journal. Its progress bars
+    divide age by the days between the two calendar dates, capped at 100%.
   dashboard/src/App.tsx: polling, stale/error state, deliberate commands, charts,
     outlet intent versus acknowledgment, and scenario controls. HTTP 202 is not ON.
   dashboard/src/styles.css: responsive layout, readable mobile chart caption,

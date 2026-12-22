@@ -71,10 +71,17 @@ function publicTent(rows) {
     const slots = []
     for (const plant of row) {
       if (plant === null) { slots.push(null); continue }
-      const { variety, ageDays, harvest } = plant
+      const { variety, ageDays, harvest, planted } = plant
       if (!validVariety(variety) || !Number.isSafeInteger(ageDays) || ageDays < 0 ||
           typeof harvest !== 'string' || !validDate(harvest)) return
-      slots.push({ variety, ageDays, harvest })
+      // Older publishers omit the planting date. Keep the existing map usable
+      // during rollout and only expose a valid 1–730 day harvest window.
+      const slot = { variety, ageDays, harvest }
+      if (typeof planted === 'string' && validDate(planted)) {
+        const days = (Date.parse(harvest) - Date.parse(planted)) / 86_400_000
+        if (days >= 1 && days <= 730) slot.planted = planted
+      }
+      slots.push(slot)
     }
     tent.push(slots)
   }

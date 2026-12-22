@@ -168,7 +168,7 @@ export default function GrowTracker(){
               </select></label>}
               <label>Variety<input name="variety" list="gt-names" defaultValue={entry?.variety} placeholder="e.g. Buttercrunch" maxLength={48} required/></label>
               <datalist id="gt-names">{varieties.map(v=><option key={v}>{v}</option>)}</datalist>
-              <p>Visitors can see each active plant’s slot, variety, age and estimated harvest. Notes stay private.</p>
+              <p>Visitors can see each active plant’s slot, variety, planting date, age and estimated harvest progress. Notes stay private.</p>
               <label>Planted on<input type="date" name="planted" required min="2000-01-01" max={today} defaultValue={entry?.planted||today}/></label>
               <label>Estimated days to harvest<input type="number" name="days" required min={1} max={730} defaultValue={entry?.days??45}/></label>
               <p>Adjust the estimate for your variety, counting from the planting date.</p>
