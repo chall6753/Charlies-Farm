@@ -35,7 +35,7 @@ export default function GrowTracker(){
   const [data,setData]=useState<Journal>()
   const [chosen,setChosen]=useState<Slot[]>([])
   const [id,setId]=useState<number>()
-  const [mode,setMode]=useState<'view'|'edit'|'harvest'|'remove'|'layout'>('view')
+  const [mode,setMode]=useState<'view'|'edit'|'harvest'|'remove'|'delete'|'layout'>('view')
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
   const [notice,setNotice]=useState('')
@@ -63,6 +63,7 @@ export default function GrowTracker(){
   const editing=mode==='edit'
   const harvesting=mode==='harvest'
   const ending=mode==='remove'
+  const deleting=mode==='delete'
   const entry=editing?selected:undefined
 
   function reset(){
@@ -84,7 +85,7 @@ export default function GrowTracker(){
     const form=new FormData(e.currentTarget)
     const text=(k:string)=>String(form.get(k)??'')
     const action=adding?'plant':mode
-    const change={version,action,id,rows:mode==='layout'?rows.map(r=>Number(text(r))):undefined,
+    const change=deleting?{version,action,id}:{version,action,id,rows:mode==='layout'?rows.map(r=>Number(text(r))):undefined,
       slots:editing?slots.filter(s=>pos(s)===text('slot')):chosen,
       variety:text('variety'),planted:text('planted')||undefined,days:Number(text('days')),notes:text('notes'),
       pick:ending?{date:text('date')}:harvesting?{date:text('date'),quantity:Number(text('quantity')),unit:text('unit'),grams:Number(text('grams'))}:undefined,
@@ -99,6 +100,10 @@ export default function GrowTracker(){
       }
       const next:Journal=await response.json()
       setData(next);reset()
+      if(deleting){
+        setNotice('Planting deleted.')
+        return
+      }
       setId(adding?next.plants.at(-1)?.id:id)
       setNotice(adding?'Planted '+chosen.length+' slot'+(chosen.length===1?'':'s')+'.':harvesting?'Harvest saved.':ending?'Slot cleared. History kept.':'Changes saved.')
     }catch{setError('Save could not be confirmed. Reload to check before trying again.')}
@@ -134,7 +139,23 @@ export default function GrowTracker(){
       <section className="gt-card gt-info" ref={panel} aria-label="Plant details">
         {notice&&<p role="status" className="gt-good">{notice}</p>}
         {error&&<p role="alert" className="gt-error">{error} <a href="/?view=grows">Reload</a></p>}
-        {mode==='layout'||adding||editing||harvesting||ending?
+        {deleting&&selected?
+          <form key="delete" onSubmit={save}>
+            <h2>Delete planting?</h2>
+            <p><strong>{selected.variety}</strong> · {place(selected)} · Planted {date(selected.planted)}</p>
+            <p>This permanently deletes the planting and its notes. Shared photos and readings stay in the archive.</p>
+            {!selected.ended&&<p>To free the slot and keep the history, cancel and choose <strong>Clear slot</strong>.</p>}
+            <fieldset disabled={busy}>
+              {selected.picks.length>0&&<label className="gt-check"><input type="checkbox" required/>
+                Also delete {selected.picks.length} recorded {selected.picks.length===1?'harvest':'harvests'} and update harvest totals.
+              </label>}
+              <div className="gt-actions">
+                <button type="button" autoFocus onClick={()=>{setMode('view');setError('')}}>Cancel</button>
+                <button className="gt-danger" type="submit">{busy?'Deleting…':'Delete permanently'}</button>
+              </div>
+            </fieldset>
+          </form>
+        :mode==='layout'||adding||editing||harvesting||ending?
           <form key={mode} onSubmit={save}>
             <h2>{adding?'New planting':editing?'Edit planting':harvesting?'Record harvest':ending?'Clear this slot?':'Row sizes'}</h2>
             <fieldset disabled={busy}>
@@ -179,7 +200,10 @@ export default function GrowTracker(){
             <button onClick={()=>setMode('edit')}>Edit</button><button onClick={()=>setMode('remove')}>Clear slot</button>
           </div>}
           <p>{selected.picks.length} {selected.picks.length===1?'harvest':'harvests'} recorded · {selected.picks.reduce((n,h)=>n+h.grams,0).toLocaleString()} g logged</p>
-          <button onClick={()=>document.getElementById('gt-timeline')?.scrollIntoView({block:'start'})}>Photos & conditions ↓</button>
+          <div className="gt-actions">
+            <button onClick={()=>document.getElementById('gt-timeline')?.scrollIntoView({block:'start'})}>Photos & conditions ↓</button>
+            <button className="gt-delete" onClick={()=>{setNotice('');setMode('delete')}}>Delete planting</button>
+          </div>
         </>:<>
           <h2>Harvest outlook</h2>
           {active.length===0?<div className="gt-start"><Lettuce name="Green"/><h3>Start with any slot</h3>

@@ -12,6 +12,10 @@
 .gt button:hover:not(:disabled),.gt button[aria-pressed=true] {background:#e3f1d2; border-color:#628970}
 .gt button.gt-primary {background:#165645;color:white;border-color:transparent}
 .gt button.gt-primary:hover:not(:disabled) {background:#0f3e32}
+.gt button.gt-delete {color:#9a3226;border-color:#e4bdb6;background:white}
+.gt button.gt-delete:hover:not(:disabled) {background:#fff1ed;border-color:#9a3226}
+.gt button.gt-danger {background:#9a3226;color:white;border-color:transparent}
+.gt button.gt-danger:hover:not(:disabled) {background:#77231a}
 .gt-head,.gt-actions {display:flex; align-items:center; flex-wrap:wrap; gap:8px; justify-content:space-between}
 .gt-actions {justify-content:flex-start}
 .gt-head>span,.gt small {color:#52685f; font-size:13px}

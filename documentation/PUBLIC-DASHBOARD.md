@@ -72,6 +72,13 @@ Log heads, leaves or bunches with an optional weight in grams. Leave
 can still display their photos and readings. Editing a slot corrects its
 recorded position for the full planting period.
 
+To erase a mistaken entry, select it on the map or under **Past plantings**.
+Choose **Delete planting**, check the variety, slot and planting date, then
+choose **Delete permanently**. If the plant has harvests, first confirm that
+they should be deleted from the totals too. This erases the selected record
+and its notes from the journal. Other plantings, shared photos and readings
+stay intact. Use **Clear slot** to keep a record of a plant you removed.
+
 The operator reads and updates `/api/v1/grows` on demand. The simulator
 stores `grow-tracker.json` under `-telemetry-history`. Backup and restore
 include this file. Revisions reject conflicting edits. A selected plant

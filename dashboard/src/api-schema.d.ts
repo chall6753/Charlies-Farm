@@ -341,13 +341,18 @@ export interface components {
             version: number;
             /** Format: date */
             today: string;
+            /** @description Highest planting ID ever assigned, including deleted entries. */
+            lastId?: number;
             rows: number[];
             plants: components["schemas"]["GrowPlant"][];
         };
         GrowChange: {
             version: number;
-            /** @enum {string} */
-            action: "layout" | "plant" | "edit" | "harvest" | "remove";
+            /**
+             * @description Remove ends a planting and retains history. Delete permanently erases the planting identified by id and its harvests.
+             * @enum {string}
+             */
+            action: "layout" | "plant" | "edit" | "harvest" | "remove" | "delete";
             id?: number;
             rows?: number[];
             slots?: components["schemas"]["GrowSlot"][];
