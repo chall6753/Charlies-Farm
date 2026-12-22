@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
 	"image/jpeg"
 	"io"
 	"log"
@@ -50,6 +51,7 @@ func publish(ctx context.Context, live *liveTelemetry, remote, archive, growArch
 		return nil
 	}
 	var lastReport time.Time
+	var frames []string
 	published := map[string]string{}
 	nextPhotoCheck := time.Time{}
 	// Allow a missed upload and a retry inside the Worker's 90-second window.
@@ -57,11 +59,18 @@ func publish(ctx context.Context, live *liveTelemetry, remote, archive, growArch
 	defer ticker.Stop()
 	for {
 		snapshot := live.snapshot(ctx)
+		now := time.Now()
+		tent := grows.PublicMap(growArchive, now)
+		first, today := activeWindow(tent)
+		if len(frames) > 0 && (first == "" || frames[0] < first) {
+			frames = nil
+		}
 		if snapshot.Status == "current" && snapshot.UpdatedAt.After(lastReport) {
 			body, err := json.Marshal(struct {
 				liveSnapshot
-				Tent [][]*grows.PublicPlant `json:"tent,omitempty"`
-			}{snapshot, grows.PublicMap(growArchive, time.Now())})
+				Tent   [][]*grows.PublicPlant `json:"tent,omitempty"`
+				Frames []string               `json:"frames,omitempty"`
+			}{snapshot, tent, frames})
 			if err == nil {
 				err = send("publish/telemetry", "application/json", "", body)
 			}
@@ -73,10 +82,11 @@ func publish(ctx context.Context, live *liveTelemetry, remote, archive, growArch
 		}
 		if archive != "" && time.Now().After(nextPhotoCheck) {
 			nextPhotoCheck = time.Now().Add(time.Minute)
-			latest, earlier, err := publicPhotoDates(archive)
+			dates, err := archiveDates(archive)
 			if err != nil {
 				log.Printf("Public grow photo archive unavailable: %v", err)
 			} else {
+				latest, earlier := comparisonDates(dates)
 				for _, photo := range []struct{ path, date string }{
 					{"publish/photo", latest}, {"publish/photo/earlier", earlier},
 				} {
@@ -94,6 +104,22 @@ func publish(ctx context.Context, live *liveTelemetry, remote, archive, growArch
 					published[photo.path] = photo.date
 					log.Printf("Published grow photo for %s", photo.date)
 				}
+				next := frameDates(dates, first, today)
+				if !slices.Equal(next, frames) {
+					if len(next) == 0 {
+						frames = nil
+					} else {
+						sheet, err := frameSheet(archive, next)
+						if err == nil {
+							err = send("publish/timelapse", "image/jpeg", strings.Join(next, ","), sheet)
+						}
+						if err != nil {
+							log.Printf("Time-lapse update failed: %v", err)
+						} else {
+							frames = next
+						}
+					}
+				}
 			}
 		}
 		select {
@@ -104,12 +130,10 @@ func publish(ctx context.Context, live *liveTelemetry, remote, archive, growArch
 	}
 }
 
-// Select a weekly comparison when available. Shorter archives use the oldest
-// available capture so the comparison can still show progress.
-func publicPhotoDates(archive string) (latest, earlier string, err error) {
+func archiveDates(archive string) ([]string, error) {
 	entries, err := os.ReadDir(archive)
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
 	var dates []string
 	for _, entry := range entries {
@@ -121,25 +145,30 @@ func publicPhotoDates(archive string) (latest, earlier string, err error) {
 			dates = append(dates, date)
 		}
 	}
-	if len(dates) == 0 {
-		return "", "", nil
-	}
 	slices.Sort(dates)
+	return dates, nil
+}
+
+// Prefer a weekly comparison, falling back to the oldest available capture.
+func comparisonDates(dates []string) (latest, earlier string) {
+	if len(dates) == 0 {
+		return "", ""
+	}
 	latest = dates[len(dates)-1]
 	if len(dates) == 1 {
-		return latest, "", nil
+		return latest, ""
 	}
 	newest, _ := time.Parse(camera.DateFormat, latest)
 	cutoff := newest.AddDate(0, 0, -7).Format(camera.DateFormat)
 	for i := len(dates) - 2; i >= 0; i-- {
 		if dates[i] <= cutoff {
-			return latest, dates[i], nil
+			return latest, dates[i]
 		}
 	}
-	return latest, dates[0], nil
+	return latest, dates[0]
 }
 
-func encodePublicPhoto(archive, date string) ([]byte, error) {
+func decodePhoto(archive, date string) (image.Image, error) {
 	source, err := os.Open(filepath.Join(archive, date+".jpg"))
 	if err != nil {
 		return nil, err
@@ -153,7 +182,11 @@ func encodePublicPhoto(archive, date string) ([]byte, error) {
 	if err != nil || len(data) > 8*1024*1024 || int64(size.Width)*int64(size.Height) > 12_000_000 {
 		return nil, fmt.Errorf("invalid or oversized grow photo for %s", date)
 	}
-	decoded, err := jpeg.Decode(bytes.NewReader(data))
+	return jpeg.Decode(bytes.NewReader(data))
+}
+
+func encodePublicPhoto(archive, date string) ([]byte, error) {
+	decoded, err := decodePhoto(archive, date)
 	if err != nil {
 		return nil, err
 	}

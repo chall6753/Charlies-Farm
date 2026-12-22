@@ -3,12 +3,15 @@ import { resolve } from 'node:path'
 
 // Exercise the actual public bundle with simulated time and local files.
 // Requests never reach a Cloudflare Worker or a live farm server.
-async function spectator(page: Page, ageSeconds = 0, tent?: unknown) {
+async function spectator(page: Page, ageSeconds = 0, tent?: unknown, frames?: string[], grid?: Buffer) {
   const calls = { snapshots: 0, history: 0 }
   const start = new Date('2026-12-01T12:00:00Z')
   await page.clock.install({ time: start })
   await page.route('https://spectator.test/**', async route => {
     const path = new URL(route.request().url()).pathname
+    if (path === '/photo/timelapse.jpg' && grid && frames) {
+      return route.fulfill({contentType:'image/jpeg',headers:{'X-Frame-Dates':frames.join()},body:grid})
+    }
     if (path === '/api/spectator/history') {
       calls.history++
       return route.fulfill({ json: [] })
@@ -17,7 +20,7 @@ async function spectator(page: Page, ageSeconds = 0, tent?: unknown) {
       calls.snapshots++
       return route.fulfill({
         headers: { Date: start.toUTCString() },
-        json: { mode: 'live', status: 'current', readings: { ph: 6.1 }, crops: [{Oakleaf:2},{},{Bibb:1}], tent,
+        json: { mode: 'live', status: 'current', readings: { ph: 6.1 }, crops: [{Oakleaf:2},{},{Bibb:1}], tent, frames,
           updatedAt: new Date(start.getTime() - ageSeconds * 1000).toISOString() },
       })
     }
@@ -31,6 +34,48 @@ async function spectator(page: Page, ageSeconds = 0, tent?: unknown) {
   await expect(page.locator('#data-mode')).toHaveText('Live readings')
   return calls
 }
+
+test('time-lapse loads once on demand, respects planting dates and skips missing days',async ({page})=>{
+  const grid=Buffer.from(await page.evaluate(()=>{
+    const c=document.createElement('canvas')
+    c.width=2560; c.height=360
+    const ctx=c.getContext('2d')!
+    ctx.fillStyle='red'; ctx.fillRect(640,0,640,360)
+    return c.toDataURL('image/jpeg').split(',')[1]
+  }),'base64')
+  const dates=['2026-11-20','2026-11-23','2026-11-29']
+  const plants=dates.map(planted=>({variety:'Bibb',planted,ageDays:1,harvest:'2027-01-10'}))
+  let downloads=0
+  page.on('request',r=>{if(r.url().endsWith('/photo/timelapse.jpg'))downloads++})
+  await spectator(page,0,[plants,[null],[null]],dates,grid)
+  const watch=page.locator('#watch-growth')
+  await expect(watch).toContainText('3 photos')
+  await page.getByRole('button',{name:/Row 1 · Slot 3/}).click()
+  await expect(watch).toBeHidden()
+  await page.getByRole('button',{name:/Row 1 · Slot 2/}).click()
+  await expect(watch).toContainText('2 photos')
+  expect(downloads).toBe(0)
+  await watch.click()
+  const toggle=page.locator('#film-toggle')
+  await expect(toggle).toHaveText('Pause')
+  await toggle.click()
+  await expect(page.locator('#film-date')).toContainText('23')
+  expect(await page.locator('#film-frame').evaluate(c=>(c as HTMLCanvasElement).getContext('2d')!.getImageData(10,10,1,1).data[0])).toBeGreaterThan(240)
+  await page.locator('#film-zoom').click()
+  await toggle.click()
+  await page.clock.fastForward(950)
+  await expect(toggle).toHaveText('Replay')
+  await expect(page.locator('#film-date')).toContainText('29')
+  await toggle.click()
+  await expect(page.locator('#film-count')).toHaveText('1 of 2')
+  await page.locator('#film-slider').press('End')
+  await expect(toggle).toHaveText('Replay')
+  await page.locator('#film-close').click()
+  await watch.click()
+  expect(downloads).toBe(1)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#growth-film')).toBeHidden()
+})
 
 async function visibility(page: Page, hidden: boolean) {
   await page.evaluate(value => {

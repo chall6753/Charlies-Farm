@@ -88,6 +88,11 @@ function publicTent(rows) {
   return tent
 }
 
+function validFrames(dates) {
+  return Array.isArray(dates) && dates.length >= 2 && dates.length <= 48 &&
+    dates.every((date,i) => typeof date === 'string' && validDate(date) && (!i || dates[i-1] < date))
+}
+
 function project(snapshot, now) {
   const age = now - Date.parse(snapshot?.updatedAt)
   if (snapshot?.mode !== 'live' || snapshot.status !== 'current' ||
@@ -104,6 +109,10 @@ function project(snapshot, now) {
   const tent = publicTent(snapshot.tent)
   if (tent) {
     report.tent = tent
+    const starts = tent.flat().filter(p => p?.planted).map(p => p.planted).sort()
+    if (starts.length && validFrames(snapshot.frames) && snapshot.frames[0] >= starts[0]) {
+      report.frames = snapshot.frames
+    }
     report.crops = tent.map(row => {
       const counts = Object.create(null)
       for (const plant of row) if (plant) counts[plant.variety] = (counts[plant.variety] ?? 0) + 1
@@ -120,17 +129,24 @@ function project(snapshot, now) {
 async function publish(request, path, env) {
   if (!await authorized(request, env.FARM_PUBLISH_TOKEN)) return response(null, 401)
   const photoSlot = photoUploads.get(path)
-  const isPhoto = Boolean(photoSlot)
+  const film = path === '/publish/timelapse'
+  const isPhoto = film || Boolean(photoSlot)
   const kind = isPhoto ? 'image/jpeg' : 'application/json'
   if (request.headers.get('Content-Type') !== kind) return response(null, 415)
   const date = request.headers.get('X-Photo-Date')
-  if (isPhoto && !validDate(date)) return response(null, 400)
+  if (isPhoto && !(film ? validFrames(date?.split(',')) : validDate(date))) return response(null, 400)
   // Up to 72 slots with 48-character names, including escaped JSON.
   const body = await bodyWithin(request, isPhoto ? 1_500_000 : 32_768)
   if (!body) return response(null, 413)
   if (isPhoto) {
     if (body.length < 4 || body[0] !== 0xff || body[1] !== 0xd8 ||
         body[body.length - 2] !== 0xff || body[body.length - 1] !== 0xd9) return response(null, 400)
+    if (film) {
+      // The active window can shrink or expand. Replace its sole grid atomically.
+      await env.FARM_PUBLIC.prepare('INSERT INTO publication (name, version, content) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET version=excluded.version, content=excluded.content')
+        .bind('timelapse.jpg', date, body.buffer.slice(0, body.byteLength)).run()
+      return response(null, 204)
+    }
     return save(env, photoSlot, date, body.buffer.slice(0, body.byteLength))
   } else {
     let snapshot
@@ -167,7 +183,7 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname
     const method = request.method
-    if (path === '/publish/telemetry' || photoUploads.has(path)) {
+    if (path === '/publish/telemetry' || path === '/publish/timelapse' || photoUploads.has(path)) {
       return method === 'PUT' ? publish(request, path, env) : response(null, 405, { Allow: 'PUT' })
     }
     if (method !== 'GET' && method !== 'HEAD') return response(null, 405, { Allow: 'GET, HEAD' })
@@ -196,6 +212,17 @@ export default {
         earlierPhotoDate: earlierDate && photoDate && earlierDate < photoDate ? earlierDate : null,
         adminAvailable: Boolean(env.ADMIN_URL),
       }), 200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=10' })
+    }
+    if (path === '/photo/timelapse.jpg') {
+      const raw = await stored(env, 'content', telemetryKey)
+      const frames = raw && project(JSON.parse(raw), Date.now())?.frames
+      if (!frames) return response(null, 404)
+      const grid = await env.FARM_PUBLIC.prepare('SELECT version, content FROM publication WHERE name = ?')
+        .bind('timelapse.jpg').first()
+      if (!grid || grid.version !== frames.join(',')) return response(null, 404)
+      return response(head ? null : Uint8Array.from(grid.content), 200, {
+        'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Frame-Dates': grid.version,
+      })
     }
     if (photoDownloads.has(path)) {
       const photo = await stored(env, head ? 'version' : 'content', photoDownloads.get(path))

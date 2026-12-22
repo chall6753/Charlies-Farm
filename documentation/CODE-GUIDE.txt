@@ -147,6 +147,9 @@ GO SIMULATOR / REACT DASHBOARD — READING ORDER
     this allowlist again. The public site uses the existing spectator snapshot
     for selection and never requests the operator journal. Its progress bars
     divide age by the days between the two calendar dates, capped at 100%.
+    cmd/spectator/timelapse.go builds one four-column JPEG of 640x360 tiles.
+    The public Worker checks the dates against the latest snapshot before
+    spectator.js downloads the grid once and draws frames on demand.
   dashboard/src/App.tsx: polling, stale/error state, deliberate commands, charts,
     outlet intent versus acknowledgment, and scenario controls. HTTP 202 is not ON.
   dashboard/src/styles.css: responsive layout, readable mobile chart caption,
