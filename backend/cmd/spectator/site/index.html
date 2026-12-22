@@ -6,14 +6,15 @@
   <meta name="description" content="Step inside Charlie’s hydroponic lettuce tent. Explore sensor readings, follow the water circuit, and compare daily grow photos.">
   <title>The lettuce factory | Charlie’s Farm</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
-  <link rel="stylesheet" href="/spectator.css?v=growing">
-  <script src="/spectator.js?v=growing" type="module"></script>
+  <link rel="stylesheet" href="/spectator.css?v=tent-map">
+  <script src="/spectator.js?v=tent-map" type="module"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="shell topbar-inner">
       <span class="brand"><img src="/favicon.svg" width="38" height="38" alt=""> Charlie’s Farm</span>
       <nav aria-label="Farm links">
+        <a id="crop-jump" href="#growing" hidden>Growing now</a>
         <a id="photo-jump" href="#photo" hidden>Grow photos</a>
         <a id="admin-link" href="/admin" hidden>Admin sign-in</a>
       </nav>
@@ -63,7 +64,31 @@
     </section>
 
     <section id="growing" aria-labelledby="growing-title" hidden>
-      <h2 class="section-title" id="growing-title">Growing now</h2>
+      <div class="crop-heading">
+        <h2 class="section-title" id="growing-title">Growing now</h2>
+        <span id="crop-count"></span>
+      </div>
+      <div id="crop-map" hidden>
+        <template id="crop-icon">
+          <svg width="23" height="22" viewBox="0 0 32 30" aria-hidden="true">
+            <path fill="#a3d558" d="M16 26C6 19 5 9 11 6Q10 0 16 2Q22 0 21 6C28 10 24 20 16 26Z"/>
+            <path fill="#6bb458" d="M16 28Q1 27 3 19Q-2 15 3 11Q1 5 9 9C14 11 15 18 16 28Z"/>
+            <path fill="#8dc954" d="M16 28Q32 27 29 19Q34 15 29 11Q31 5 23 9C18 11 17 18 16 28Z"/>
+            <path fill="#d4eb7b" d="M16 28Q5 15 13 16Q16 9 19 16Q27 15 16 28Z"/>
+            <path fill="none" stroke="#346c40" stroke-linecap="round" stroke-width="1.4" d="M6 15L16 27L26 15M16 27V17"/>
+          </svg>
+        </template>
+        <div id="crop-bed"></div>
+        <section id="crop-details" aria-live="polite" aria-atomic="true" aria-label="Selected plant">
+          <div id="crop-location"></div>
+          <h3 id="crop-variety"></h3>
+          <dl>
+            <div><dt>Age</dt><dd id="crop-age"></dd></div>
+            <div><dt>Estimated harvest</dt><dd id="crop-harvest"></dd></div>
+          </dl>
+          <p>Select a plant on the map to see its details.</p>
+        </section>
+      </div>
       <div id="crop-rows"></div>
     </section>
     <section id="grow-tent" aria-labelledby="tent-title">

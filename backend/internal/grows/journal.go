@@ -227,9 +227,16 @@ func (j *Journal) apply(c Change, today string) error {
 	return nil
 }
 
-// PublicRows is an explicit allowlist. Slot numbers, dates, notes, crop
-// history, measurements and photo paths never enter the public payload.
-func PublicRows(dir string) []map[string]int {
+// PublicPlant is the full visitor allowlist. Never serialize a journal entry.
+type PublicPlant struct {
+	Variety string `json:"variety"`
+	AgeDays int    `json:"ageDays"`
+	Harvest string `json:"harvest"`
+}
+
+// PublicMap preserves empty slots as null. Compute calendar days in the farm's
+// time zone, using date-only arithmetic to avoid DST and visitor clock drift.
+func PublicMap(dir string, now time.Time) [][]*PublicPlant {
 	if dir == "" {
 		return nil
 	}
@@ -237,10 +244,22 @@ func PublicRows(dir string) []map[string]int {
 	if err != nil || j.Version == 0 {
 		return nil
 	}
-	rows := []map[string]int{{}, {}, {}}
+	today, _ := time.Parse(time.DateOnly, day(now))
+	rows := make([][]*PublicPlant, len(j.Rows))
+	for i, size := range j.Rows {
+		rows[i] = make([]*PublicPlant, size)
+	}
 	for _, p := range j.Plants {
 		if p.Ended == "" {
-			rows[p.Row-1][p.Variety]++
+			planted, err := time.Parse(time.DateOnly, p.Planted)
+			if err != nil || planted.After(today) || p.Days < 1 || p.Days > 730 {
+				return nil
+			}
+			rows[p.Row-1][p.Hole-1] = &PublicPlant{
+				Variety: p.Variety,
+				AgeDays: int(today.Sub(planted) / (24 * time.Hour)),
+				Harvest: planted.AddDate(0, 0, p.Days).Format(time.DateOnly),
+			}
 		}
 	}
 	return rows

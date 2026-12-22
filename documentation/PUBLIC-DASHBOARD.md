@@ -1,7 +1,7 @@
 # Hosted spectator dashboard and admin sign-in
 
 The public Worker serves the five approved ESP32 readings, the report time,
-current variety counts by row, and up to two daily grow photos. The farm PC sends copies over HTTPS after
+a read-only map of active plantings, and up to two daily grow photos. The farm PC sends copies over HTTPS after
 re-encoding both JPEGs to remove metadata. The comparison uses the latest
 capture and the most recent one at least seven days older, or the oldest
 available capture for a shorter archive. The public host clears stale
@@ -89,11 +89,19 @@ the controller, change thresholds or schedule a photo.
 
 Deploy both Worker scripts, the dashboard, operator, gateway and publisher
 together. The Windows launchers supply the photo and journal directories.
-The publisher reads `-grow-archive` and includes only active variety names
-and counts by row in the existing snapshot. The public Worker validates
-the summary and hides it with stale readings. Notes, harvests, planting
-dates, and archive links stay private. No additional polling or D1 table
-is required. Older releases ignore the private journal on rollback.
+On the public dashboard, **Growing now** shows the current row sizes and
+empty positions. Select a plant to see its variety, age in calendar days
+at the farm and estimated harvest date. Age can reveal the planting date.
+The estimate uses the operator's days to harvest. Neither the map nor the
+navigation link appears when the tent is empty or readings are stale.
+
+The publisher reads `-grow-archive` and sends the allowlisted `tent` rows
+in the existing snapshot. The Worker rebuilds each slot, derives counts
+for older tabs and accepts counts from older publishers. No extra requests
+or D1 tables are needed. Notes, IDs, completed plantings, harvest logs and
+archive links stay private. For a map-only update, deploy the public Worker
+and its assets before updating the publisher. Revert the publisher first
+to fall back to row counts.
 
 ## Hosting setup
 
