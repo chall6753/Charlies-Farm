@@ -18,6 +18,30 @@ locally during an internet outage. The signed-in Grow Camera page can open
 the live Tapo feed when the local camera bridge is running. See
 [GROW-CAMERA.md](GROW-CAMERA.md) for the bridge launcher.
 
+## Hosted admin request budget
+
+The HTTPS dashboard polls only while visible. It refreshes on return and
+stops when the session expires. Reload tabs after updating the dashboard
+so they use the new timers. The local HTTP dashboard keeps its faster
+foreground intervals. Device polling and alert delivery run independently.
+
+| Hosted page | Idle read intervals | Approximate requests per visible tab per day |
+|---|---|---:|
+| Overview | Sensors 10 s, automation 15 s, dosing and pumps each 60 s, history 5 min | 19,008 |
+| Outlet controls | Status 10 s | 10,080 |
+| Rules | Settings 30 s | 4,320 |
+
+Estimates include a session check every minute. They exclude page loads,
+tab switches, camera use, commands and the public site. After a command or
+rule save the dashboard checks status every half second for up to eight
+seconds. Only reads repeat. The device broker still validates commands
+against its own fresh controller state.
+
+The public publisher sends at most one routine reading every 15 seconds
+(5,760 per day under continuous operation). Each open public viewer also
+fetches readings independently. Compare per-Worker request totals in
+Cloudflare with the [account limits](https://developers.cloudflare.com/workers/platform/limits/).
+
 ## Hosting setup
 
 1. Configure the account's free `workers.dev` subdomain. Create a D1 database

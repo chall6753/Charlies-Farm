@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useVisiblePoll } from './useVisiblePoll'
+import { useState } from 'react'
 import './farm-records.css'
 
 export type DoseEvent = {at:string, armed:boolean, initial:boolean, reason?:string, review:boolean, ec:number|null, ph:number|null, readingsAt:string|null}
@@ -7,21 +8,14 @@ export const activityTime = (at:string) => new Date(at).toLocaleString([], {mont
 export function useDosingActivity() {
   const [events,setEvents]=useState<DoseEvent[]>()
   const [failed,setFailed]=useState(false)
-  useEffect(()=>{
-    const controller=new AbortController()
-    let timer:ReturnType<typeof setTimeout>
-    async function refresh() {
-      try {
-        const res=await fetch('/api/v1/wifi-outlets?activity=dosing',{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(4000)])})
-        if (!res.ok) throw Error()
-        const rows:DoseEvent[]=await res.json()
-        if(!controller.signal.aborted){setEvents(rows.reverse());setFailed(false)}
-      } catch {if(!controller.signal.aborted)setFailed(true)}
-      finally {if(!controller.signal.aborted)timer=setTimeout(refresh,5000)}
-    }
-    void refresh()
-    return ()=>{controller.abort();clearTimeout(timer)}
-  },[])
+  useVisiblePoll(5000, 60000, async signal => {
+    try {
+      const res=await fetch('/api/v1/wifi-outlets?activity=dosing',{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(4000)])})
+      if (!res.ok) throw Error()
+      const rows:DoseEvent[]=await res.json()
+      if(!signal.aborted){setEvents(rows.reverse());setFailed(false)}
+    } catch {if(!signal.aborted)setFailed(true)}
+  })
   return { events, failed }
 }
 

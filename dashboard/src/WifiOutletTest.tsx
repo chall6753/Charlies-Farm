@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useVisiblePoll } from './useVisiblePoll'
+import { useRef, useState } from 'react'
 import FarmWorkspace from './FarmWorkspace'
 import ControlSignal from './ControlSignal'
 import { Icon } from './SensorPanels'
@@ -16,39 +17,33 @@ export default function WifiOutletTest() {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const revision = useRef(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout>
-    async function refresh() {
-      const sequence = revision.current
-      try {
-        const response = await fetch(endpoint, {
-          cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(2000)]),
-        })
-        if (response.status === 404) {
-          setView(undefined)
-          setConnection('Wi-Fi outlet testing is disabled')
-          return
-        }
-        if (!response.ok) throw new Error('Status unavailable')
-        const data: OutletView = await response.json()
-        data.automationOnly = response.headers.get('X-Farm-Automation-Only') === 'true'
-        if (!controller.signal.aborted && sequence === revision.current) {
-          setView(data)
-          setConnection(data.online ? 'ESP32 online' : 'Waiting for the ESP32')
-        }
-      } catch {
-        if (controller.signal.aborted) return
-        if (sequence === revision.current) {
-          setView(undefined)
-          setConnection('Status unavailable')
-        }
+  const confirmUpdate = useVisiblePoll(500, 10000, async signal => {
+    const sequence = revision.current
+    try {
+      const response = await fetch(endpoint, {
+        cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
+      })
+      if (response.status === 404) {
+        if (signal.aborted || sequence !== revision.current) return
+        setView(undefined)
+        setConnection('Wi-Fi outlet testing is disabled')
+        return
       }
-      if (!controller.signal.aborted) timer = setTimeout(refresh, 500)
+      if (!response.ok) throw new Error('Status unavailable')
+      const data: OutletView = await response.json()
+      data.automationOnly = response.headers.get('X-Farm-Automation-Only') === 'true'
+      if (!signal.aborted && sequence === revision.current) {
+        setView(data)
+        setConnection(data.online ? 'ESP32 online' : 'Waiting for the ESP32')
+      }
+    } catch {
+      if (signal.aborted) return
+      if (sequence === revision.current) {
+        setView(undefined)
+        setConnection('Status unavailable')
+      }
     }
-    void refresh()
-    return () => { controller.abort(); clearTimeout(timer) }
-  }, [])
+  }, () => setView(undefined))
 
   async function request(command: { outlet: number } | { automation: 'enable' | 'pause' } |
     { automation: 'arm-dosing'; circulationConfirmed: true }) {
@@ -73,6 +68,7 @@ export default function WifiOutletTest() {
         : err instanceof Error ? err.message : 'Request unavailable')
     } finally {
       setSending(false)
+      confirmUpdate()
     }
   }
 

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useVisiblePoll } from './useVisiblePoll'
+import { useState } from 'react'
 import './farm-records.css'
 
 type Run = {sequence:number, localTime?:string, confirmedMask:number, configuredMl:number}
@@ -8,23 +9,16 @@ export default function PumpHistory() {
   const [runs, setRuns] = useState<Run[]>()
   const [failed, setFailed] = useState(false)
   const [visible, setVisible] = useState(6)
-  useEffect(() => {
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout>
-    async function refresh() {
-      try {
-        const response = await fetch('/api/v1/wifi-outlets?activity=pump-history', {
-          cache:'no-store', signal:AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])
-        })
-        if (!response.ok) throw Error()
-        const records: Run[] = await response.json()
-        if (!controller.signal.aborted) {setRuns(records.reverse()); setFailed(false)}
-      } catch {if (!controller.signal.aborted) setFailed(true)}
-      finally {if (!controller.signal.aborted) timer=setTimeout(refresh,15000)}
-    }
-    void refresh()
-    return () => {controller.abort(); clearTimeout(timer)}
-  }, [])
+  useVisiblePoll(15000, 60000, async signal => {
+    try {
+      const response = await fetch('/api/v1/wifi-outlets?activity=pump-history', {
+        cache:'no-store', signal:AbortSignal.any([signal, AbortSignal.timeout(5000)])
+      })
+      if (!response.ok) throw Error()
+      const records: Run[] = await response.json()
+      if (!signal.aborted) {setRuns(records.reverse()); setFailed(false)}
+    } catch {if (!signal.aborted) setFailed(true)}
+  })
   const rows = runs?.flatMap(run => pumps.flatMap((name, index) =>
     (run.confirmedMask & (1 << index)) !== 0 ? [{run, name}] : []))
   return <section className="panel farm-record" aria-labelledby="pump-history">
