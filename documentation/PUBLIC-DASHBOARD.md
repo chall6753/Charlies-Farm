@@ -3,11 +3,19 @@
 The public Worker serves the five approved ESP32 readings, the report time,
 a read-only map of active plantings, two comparison photos when available,
 and a time-lapse on demand. The farm PC sends copies over HTTPS after
-re-encoding the images to remove metadata. The comparison uses the latest
+re-encoding the images to remove metadata. The default comparison uses the latest
 capture and the most recent one at least seven days older, or the oldest
 available capture for a shorter archive. The public host clears stale
 readings and keeps the photos available. The public service has no
 connection to the command interface.
+
+The Grow journal shows dated photos side by side, stacked on small screens.
+Flip alternates the two photos in place. Select either one to enlarge it.
+The 7-day and 14-day choices use the nearest earlier capture to the target
+date, measured from the latest photo. Since planting starts with the first
+available photo on or after the oldest active planting. Custom date lists
+available earlier captures. The journal shows the actual gap between photos.
+Historical choices reuse the same 640 × 360 frames as Watch time-lapse.
 
 Admin sign-in opens a separate HTTPS hostname where the farm gateway checks
 the admin password and a six-digit authenticator code.

@@ -9,6 +9,9 @@ async function spectator(page: Page, ageSeconds = 0, tent?: unknown, frames?: st
   await page.clock.install({ time: start })
   await page.route('https://spectator.test/**', async route => {
     const path = new URL(route.request().url()).pathname
+    if (path === '/photo/latest.jpg' || path === '/photo/earlier.jpg') {
+      return route.fulfill({path: resolve('../backend/cmd/spectator/site/plant-factory.jpg')})
+    }
     if (path === '/photo/timelapse.jpg' && grid && frames) {
       return route.fulfill({contentType:'image/jpeg',headers:{'X-Frame-Dates':frames.join()},body:grid})
     }
@@ -21,6 +24,7 @@ async function spectator(page: Page, ageSeconds = 0, tent?: unknown, frames?: st
       return route.fulfill({
         headers: { Date: start.toUTCString() },
         json: { mode: 'live', status: 'current', readings: { ph: 6.1 }, crops: [{Oakleaf:2},{},{Bibb:1}], tent, frames,
+          photoDate: frames?.at(-1), earlierPhotoDate: frames?.[0],
           updatedAt: new Date(start.getTime() - ageSeconds * 1000).toISOString() },
       })
     }
@@ -35,14 +39,62 @@ async function spectator(page: Page, ageSeconds = 0, tent?: unknown, frames?: st
   return calls
 }
 
-test('time-lapse loads once on demand, respects planting dates and skips missing days',async ({page})=>{
-  const grid=Buffer.from(await page.evaluate(()=>{
+async function photoGrid(page: Page) {
+  return Buffer.from(await page.evaluate(()=>{
     const c=document.createElement('canvas')
     c.width=2560; c.height=360
     const ctx=c.getContext('2d')!
     ctx.fillStyle='red'; ctx.fillRect(640,0,640,360)
     return c.toDataURL('image/jpeg').split(',')[1]
   }),'base64')
+}
+
+test('grow journal compares available dates, flips in place and shares the time-lapse download', async ({page}) => {
+  const dates = ['2026-11-12','2026-11-16','2026-11-22','2026-11-29']
+  const plant = {variety:'Bibb', planted:dates[1], ageDays:15, harvest:'2027-01-01'}
+  let downloads = 0
+  page.on('request', r => { if (r.url().endsWith('/photo/timelapse.jpg')) downloads++ })
+  await spectator(page, 0, [[plant],[null],[null]], dates, await photoGrid(page))
+  const before = page.locator('#before-card')
+  const latest = page.locator('#after-card')
+  await expect(page.locator('#photo input[type=range]')).toHaveCount(0)
+  await expect(page.locator('#photo-interval')).toContainText('17 days')
+  expect((await before.boundingBox())!.x).toBeLessThan((await latest.boundingBox())!.x)
+  await page.locator('#photo-flip').click()
+  await expect(latest).toBeHidden()
+  await page.locator('#photo-flip').click()
+  await expect(before).toBeHidden()
+  await latest.click()
+  await expect(page.locator('#viewer-title')).toContainText('29')
+  await page.locator('#close-viewer').click()
+  await page.locator('#photo-both').click()
+  await page.setViewportSize({width:360,height:800})
+  expect((await before.boundingBox())!.y).toBeLessThan((await latest.boundingBox())!.y)
+  expect(downloads).toBe(0)
+  const period = page.locator('#photo-period')
+  await period.selectOption('7')
+  await expect(page.locator('#earlier-date')).toHaveAttribute('datetime', dates[2])
+  await period.selectOption('14')
+  await expect(page.locator('#comparison-note')).toContainText('No photo')
+  await expect(page.locator('#photo-interval')).toContainText('13 days')
+  await period.selectOption('custom')
+  await page.locator('#custom-photo').selectOption(dates[0])
+  await expect(page.locator('#earlier-photo')).toBeVisible()
+  await period.selectOption('plant')
+  await expect(page.locator('#earlier-date')).toHaveAttribute('datetime', dates[1])
+  await before.click()
+  await expect(page.locator('#viewer-tile')).toBeVisible()
+  await page.locator('#viewer-zoom').click()
+  await page.locator('#viewer-latest').click()
+  await expect(page.locator('#viewer-image')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.locator('#journal-film').click()
+  await expect(page.locator('#film-count')).toHaveText('1 of 4')
+  expect(downloads).toBe(1)
+})
+
+test('time-lapse loads once on demand, respects planting dates and skips missing days',async ({page})=>{
+  const grid = await photoGrid(page)
   const dates=['2026-11-20','2026-11-23','2026-11-29']
   const plants=dates.map(planted=>({variety:'Bibb',planted,ageDays:1,harvest:'2027-01-10'}))
   let downloads=0
