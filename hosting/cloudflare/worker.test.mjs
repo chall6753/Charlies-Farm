@@ -12,7 +12,7 @@ test('only projected readings and the two approved photos reach spectators', asy
       prepare(sql) {
         return { bind: (key, version, content) => ({
           all: async () => ({ results: [...entries].filter(([name, row]) => name.startsWith('trend-') && row.version >= key && row.version <= version).map(([, row]) => row) }),
-          first: async column => entries.get(key)?.[column],
+          first: async column => column ? entries.get(key)?.[column] : entries.get(key),
           async run() {
             assert.match(sql, /INSERT INTO publication/)
             if (entries.get(key)?.version > version) return { meta: { changes: 0 } }
@@ -62,6 +62,22 @@ test('only projected readings and the two approved photos reach spectators', asy
   assert.deepEqual(withMap.tent, [[null, plant, plant], [null], [null]])
   assert.deepEqual(withMap.crops, [{Bibb:2},{},{}])
   assert.doesNotMatch(entries.get('telemetry.json').content, /private|picks|notes/)
+  const frames = ['2026-11-20','2026-11-28']
+  const film = '/photo/timelapse.jpg'
+  assert.equal((await request('/publish/timelapse',{method:'PUT'})).status,401)
+  const upload = dates => put('/publish/timelapse','image/jpeg',photo,{'X-Photo-Date':dates.join()})
+  assert.equal((await upload([...frames].reverse())).status,400)
+  assert.equal((await upload(frames)).status,204)
+  assert.equal((await request(film)).status,404)
+  const withFrames = dates => put('/publish/telemetry','application/json',JSON.stringify({...report,tent,frames:dates}))
+  await withFrames(['2026-11-19',...frames])
+  assert.equal((await (await request('/api/spectator')).json()).frames,undefined)
+  await withFrames(frames)
+  const grid = await request(film)
+  assert.equal(grid.headers.get('X-Frame-Dates'),frames.join())
+  assert.deepEqual(new Uint8Array(await grid.arrayBuffer()),photo)
+  await withFrames([...frames,'2026-11-29'])
+  assert.equal((await request(film)).status,404)
   for (const planted of [undefined, '2026-02-30', '2027-01-04', '2027-02-01', '2020-01-01', {notes:'private'}]) {
     assert.equal((await sendTent([[{...plant, planted}], [null], [null]])).status, 204)
     const legacy = await (await request('/api/spectator')).json()
@@ -91,5 +107,6 @@ test('only projected readings and the two approved photos reach spectators', asy
   assert.equal(stale.status, 'stale')
   assert.equal(stale.readings, null)
   assert.equal(stale.tent, undefined)
+  assert.equal((await request(film)).status,404)
   assert.equal(stale.photoDate, '2026-11-29')
 })

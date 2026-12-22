@@ -303,6 +303,18 @@ button.crop-slot:hover { border-color: #215640; box-shadow: 0 0 0 1px #215640; }
 #crop-map .crop-slot[aria-pressed="true"] progress { --track: #537965; --fill: #d4ed83; }
 #crop-progress { margin: 5px 0 14px; }
 #crop-percent { color: var(--forest); font-size: 1rem; }
+#watch-growth { margin-top: 12px; justify-self: start; min-height: 44px; padding-inline: 18px; background: var(--forest); color: white; }
+#watch-growth::before { content: ""; display: inline-block; border: 5px solid transparent; border-left: 8px solid #d4ed83; }
+#growth-film { width: min(840px, 96vw); max-width: 96vw; max-height: 94dvh; padding: 0; border: 0; border-radius: 16px; background: #103632; color: white; }
+#growth-film::backdrop { background: #10211de6; }
+#growth-film button { min-height: 42px; padding-inline: 16px; }
+#film-frame { display: block; width: 100%; max-height: 54dvh; object-fit: contain; background: #081d1a; }
+.film-controls, #film-status:not(:empty) { padding: 14px 18px; }
+.film-controls p, #film-count { font-size: .84rem; color: #d3e6db; }
+.film-controls p { margin-top: 10px; }
+.film-controls .crop-heading { align-items: center; flex-wrap: wrap; }
+#film-toggle { background: #d4ed83; min-width: 92px; }
+#film-slider { width: 100%; margin: 5px 0; height: 40px; cursor: pointer; accent-color: #d4ed83; outline-offset: 0; }
 @media (max-width: 940px) {
   .crop-line { grid-template-columns: 1fr; gap: 4px; }
 }

@@ -544,6 +544,112 @@ function renderPhotos(latest, earlier) {
   }
 }
 
+// One on-demand JPEG grid serves all plants. Each selection starts at its
+// first available capture. Timer ticks and seeking never access the network.
+const film = document.querySelector('#growth-film')
+const watch = document.querySelector('#watch-growth')
+const filmPlayer = document.querySelector('#film-player')
+const filmStatus = document.querySelector('#film-status')
+const seek = document.querySelector('#film-slider')
+const toggle = document.querySelector('#film-toggle')
+const zoom = document.querySelector('#film-zoom')
+const frame = document.querySelector('#film-frame')
+let frameDates = []
+let firstFrame = 0
+let grid, playTimer, filmRequest
+
+function pauseFilm() {
+  clearInterval(playTimer)
+  playTimer = undefined
+  toggle.textContent = seek.value === seek.max ? 'Replay' : 'Play'
+}
+
+function showFrame(index) {
+  const tile = firstFrame + index
+  const label = photoDateFormat.format(Date.parse(frameDates[tile]))
+  const close = zoom.getAttribute('aria-pressed') === 'true'
+  const width = close ? 320 : 640
+  const height = close ? 180 : 360
+  frame.getContext('2d').drawImage(grid, tile % 4 * 640 + (close ? 160 : 0),
+    Math.floor(tile / 4) * 360 + (close ? 126 : 0), width, height, 0, 0, 640, 360)
+  seek.value = String(index)
+  seek.setAttribute('aria-valuetext', label)
+  document.querySelector('#film-date').textContent = label
+  document.querySelector('#film-count').textContent = (index + 1) + ' of ' + (Number(seek.max) + 1)
+  if (seek.value === seek.max) pauseFilm()
+}
+
+function playFilm() {
+  if (seek.value === seek.max) showFrame(0)
+  toggle.textContent = 'Pause'
+  playTimer = setInterval(() => showFrame(Number(seek.value) + 1), 850)
+}
+
+function stopFilm() {
+  pauseFilm()
+  filmRequest?.abort()
+  filmRequest = undefined
+}
+
+function configureFilm(dates, plant) {
+  const start = dates.findIndex(date => date >= plant.planted)
+  if (film.open && start !== firstFrame) film.close()
+  if (dates.join() !== frameDates.join()) {
+    stopFilm()
+    film.close()
+    grid?.close()
+    grid = undefined
+    frameDates = dates
+  }
+  firstFrame = start
+  watch.hidden = firstFrame < 0 || dates.length - firstFrame < 2
+  if (!watch.hidden) {
+    watch.textContent = 'Watch time-lapse · ' + (dates.length - firstFrame) + ' photos'
+    document.querySelector('#film-title').textContent = plant.variety + ' · Time-lapse'
+  }
+}
+
+watch.addEventListener('click', async () => {
+  filmPlayer.hidden = true
+  filmStatus.textContent = 'Loading daily photos…'
+  film.showModal()
+  const controller = filmRequest = new AbortController()
+  try {
+    if (!grid) {
+      const response = await fetch('/photo/timelapse.jpg', {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+      })
+      if (!response.ok || response.headers.get('X-Frame-Dates') !== frameDates.join()) throw Error()
+      const image = await createImageBitmap(await response.blob())
+      if (controller.signal.aborted) { image.close(); return }
+      if (image.width !== 2560 || image.height !== Math.ceil(frameDates.length / 4) * 360) {
+        image.close()
+        throw Error()
+      }
+      grid = image
+    }
+    filmStatus.textContent = ''
+    filmPlayer.hidden = false
+    seek.max = String(frameDates.length - firstFrame - 1)
+    showFrame(0)
+    if (document.hidden || reducedMotion.matches) pauseFilm()
+    else playFilm()
+  } catch {
+    if (!controller.signal.aborted) filmStatus.textContent = 'Photos unavailable. Close and try again after the next refresh.'
+  }
+})
+toggle.addEventListener('click', () => playTimer ? pauseFilm() : playFilm())
+seek.addEventListener('input', () => { pauseFilm(); showFrame(Number(seek.value)) })
+zoom.addEventListener('click', () => {
+  const closer = zoom.getAttribute('aria-pressed') !== 'true'
+  zoom.setAttribute('aria-pressed', String(closer))
+  zoom.textContent = closer ? 'Full view' : 'Zoom in'
+  showFrame(Number(seek.value))
+})
+document.querySelector('#film-close').addEventListener('click', () => film.close())
+film.addEventListener('close', stopFilm)
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseFilm() })
+
 // Calendar dates belong to the farm. Keep the day label stable worldwide.
 const cropDate = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric',
@@ -565,17 +671,18 @@ function harvestProgress(plant) {
   return { days, elapsed: Math.min(plant.ageDays, days), percent, label }
 }
 
-function renderTent(tent) {
+function renderTent(tent, dates) {
   const slots = tent.flat()
   document.querySelector('#crop-count').textContent = slots.filter(Boolean).length + ' of ' + slots.length + ' planted'
   // Preserve focus and selection across the regular one-minute refresh.
-  const key = JSON.stringify(tent)
+  const key = JSON.stringify([tent, dates])
   if (key === previousTent) return
   previousTent = key
   const hadFocus = bed.contains(document.activeElement)
   const buttons = []
   function select({slot: button, plant, position, schedule}) {
     selectedSlot = position
+    configureFilm(dates, plant)
     for (const {slot} of buttons) slot.setAttribute('aria-pressed', String(slot === button))
     document.querySelector('#crop-location').textContent = position
     document.querySelector('#crop-variety').textContent = plant.variety
@@ -641,7 +748,7 @@ function renderTent(tent) {
 
 // Reuse the public snapshot. Never request the operator journal. Display the
 // previous publisher's counts without guessing which holes are occupied.
-function renderCrops(rows, tent) {
+function renderCrops(rows, tent, dates = []) {
   const panel = document.querySelector('#growing')
   const counts = document.querySelector('#crop-rows')
   const hasMap = Boolean(tent?.flat().some(Boolean))
@@ -650,7 +757,8 @@ function renderCrops(rows, tent) {
   document.querySelector('#crop-map').hidden = !hasMap
   counts.hidden = hasMap
   counts.replaceChildren()
-  if (hasMap) return renderTent(tent)
+  if (hasMap) return renderTent(tent, dates)
+  configureFilm([], {})
   previousTent = undefined
   bed.replaceChildren()
   document.querySelector('#crop-count').textContent = ''
@@ -723,7 +831,7 @@ async function refresh() {
       if (!trend.hidden) { void refreshHistory(); drawTrend() }
       renderReadings(next.status === 'current' ? next.readings : null, true)
       if (next.status === 'current') {
-        renderCrops(next.crops, next.tent)
+        renderCrops(next.crops, next.tent, next.frames)
         trackAge(next.updatedAt, response.headers)
       } else if (next.status === 'stale') {
         setReadingStatus('stale', 'Readings delayed', 'Last report ' + ageOfReport(next.updatedAt), next.updatedAt)

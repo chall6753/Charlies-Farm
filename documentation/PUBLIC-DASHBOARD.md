@@ -1,8 +1,9 @@
 # Hosted spectator dashboard and admin sign-in
 
 The public Worker serves the five approved ESP32 readings, the report time,
-a read-only map of active plantings, and up to two daily grow photos. The farm PC sends copies over HTTPS after
-re-encoding both JPEGs to remove metadata. The comparison uses the latest
+a read-only map of active plantings, two comparison photos when available,
+and a time-lapse on demand. The farm PC sends copies over HTTPS after
+re-encoding the images to remove metadata. The comparison uses the latest
 capture and the most recent one at least seven days older, or the oldest
 available capture for a shorter archive. The public host clears stale
 readings and keeps the photos available. The public service has no
@@ -105,6 +106,24 @@ archive links stay private. For a map-only update, deploy the public Worker
 and its assets before updating the publisher. A publisher without planting
 dates still shows the map without progress bars. An older counts-only
 publisher displays the row summary.
+
+## Growth time-lapse
+
+Select an active plant under **Growing now** and choose **Watch time-lapse**.
+The button appears with at least two available frames since planting.
+Each frame shows the whole tent. Pause, drag the date slider, zoom or replay
+without another download. Missing dates are skipped. Reduced-motion visitors
+start paused.
+
+The publisher automatically includes dated daily JPEGs from the earliest
+active planting through today. The public grid includes the entire window,
+even when playback starts later for a younger plant. Keep the camera pointed
+only at the tent. Visible timestamps and anything in view remain visible.
+For more than 48 captures, the publisher samples evenly and keeps both ends.
+It rebuilds on startup and when the selected dates change. The first playback
+downloads one JPEG of at most 1.5 MB. The existing snapshot carries the dates.
+No additional polling, D1 migration or archive browsing route is needed.
+The Worker serves the grid only for a matching, current snapshot.
 
 ## Hosting setup
 

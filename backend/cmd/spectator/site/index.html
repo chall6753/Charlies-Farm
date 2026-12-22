@@ -6,8 +6,8 @@
   <meta name="description" content="Step inside Charlie’s hydroponic lettuce tent. Explore sensor readings, follow the water circuit, and compare daily grow photos.">
   <title>The lettuce factory | Charlie’s Farm</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
-  <link rel="stylesheet" href="/spectator.css?v=harvest-progress">
-  <script src="/spectator.js?v=harvest-progress" type="module"></script>
+  <link rel="stylesheet" href="/spectator.css?v=timelapse">
+  <script src="/spectator.js?v=timelapse" type="module"></script>
 </head>
 <body>
   <header class="topbar">
@@ -91,9 +91,29 @@
             <progress id="crop-progress" aria-label="Progress toward estimated harvest"></progress>
           </div>
           <p>Select a plant on the map to see its details.</p>
+          <button id="watch-growth" type="button" aria-haspopup="dialog" hidden>Watch time-lapse</button>
         </section>
       </div>
       <div id="crop-rows"></div>
+      <dialog id="growth-film" aria-labelledby="film-title">
+        <header class="viewer-header">
+          <h2 id="film-title">Growth time-lapse</h2>
+          <button type="button" id="film-close" autofocus>Close</button>
+        </header>
+        <p id="film-status" role="status"></p>
+        <div id="film-player" hidden>
+          <canvas width="640" height="360" id="film-frame" role="img" aria-label="Daily photo of the grow tent"></canvas>
+          <div class="film-controls">
+            <div class="crop-heading"><strong id="film-date"></strong><span id="film-count"></span></div>
+            <input id="film-slider" type="range" min="0" step="1" aria-label="Browse daily photos">
+            <div class="crop-heading">
+              <button type="button" id="film-toggle">Pause</button>
+              <button type="button" id="film-zoom" aria-pressed="false">Zoom in</button>
+            </div>
+            <p>Whole-tent photos since planting. Dates without a photo are skipped.</p>
+          </div>
+        </div>
+      </dialog>
     </section>
     <section id="grow-tent" aria-labelledby="tent-title">
       <h2 id="tent-title" class="section-title">Explore the tent</h2>
