@@ -55,10 +55,6 @@ const growPhoto = document.querySelector('#grow-photo')
 const photoDate = document.querySelector('#photo-date')
 const photoInterval = document.querySelector('#photo-interval')
 const photoPair = document.querySelector('#photo-pair')
-const slider = document.querySelector('#photo-slider')
-const showEarlier = document.querySelector('#show-earlier')
-const showLatest = document.querySelector('#show-latest')
-const comparePhotos = document.querySelector('#compare-photos')
 const photoViewer = document.querySelector('#photo-viewer')
 const viewerImage = document.querySelector('#viewer-image')
 const viewerFrame = document.querySelector('.viewer-frame')
@@ -67,36 +63,22 @@ const viewerEarlier = document.querySelector('#viewer-earlier')
 const viewerLatest = document.querySelector('#viewer-latest')
 const photoDateFormat = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', dateStyle: 'medium' })
 let viewingEarlier = false
-function setSplit(value) {
-  slider.value = value
-  photoPair.style.setProperty('--split', slider.value + '%')
-  slider.setAttribute('aria-valuetext', slider.value + '% earlier photo visible')
-  showEarlier.setAttribute('aria-pressed', String(slider.value === '100'))
-  showLatest.setAttribute('aria-pressed', String(slider.value === '0'))
-  comparePhotos.setAttribute('aria-pressed', String(slider.value !== '0' && slider.value !== '100'))
-}
-slider.addEventListener('input', () => setSplit(slider.value))
-showEarlier.addEventListener('click', () => setSplit(100))
-showLatest.addEventListener('click', () => setSplit(0))
-comparePhotos.addEventListener('click', () => setSplit(50))
-setSplit(50)
 const earlierPhoto = document.querySelector('#earlier-photo')
 const earlierDate = document.querySelector('#earlier-date')
 function setViewerPhoto(earlier) {
-  viewingEarlier = earlier && !earlierPhoto.hidden
+  viewingEarlier = earlier && Boolean(earlierDate.dateTime)
   const image = viewingEarlier ? earlierPhoto : growPhoto
   const dateText = (viewingEarlier ? earlierDate : photoDate).textContent
-  if (viewerImage.src !== image.src) viewerImage.src = image.src
+  viewerImage.hidden = viewingEarlier && !pastTile.hidden
+  viewerTile.hidden = !viewerImage.hidden
+  if (!viewerTile.hidden) viewerTile.getContext('2d').drawImage(pastTile, 0, 0)
+  else if (viewerImage.src !== image.src) viewerImage.src = image.src
   viewerImage.alt = 'Grow room on ' + dateText
   document.querySelector('#viewer-title').textContent = dateText
-  document.querySelector('#viewer-choices').hidden = earlierPhoto.hidden
+  document.querySelector('#viewer-choices').hidden = !earlierDate.dateTime
   viewerEarlier.setAttribute('aria-pressed', String(viewingEarlier))
   viewerLatest.setAttribute('aria-pressed', String(!viewingEarlier))
 }
-document.querySelector('#inspect-photo').addEventListener('click', () => {
-  setViewerPhoto(slider.value === '100')
-  photoViewer.showModal()
-})
 document.querySelector('#close-viewer').addEventListener('click', () => photoViewer.close())
 viewerEarlier.addEventListener('click', () => setViewerPhoto(true))
 viewerLatest.addEventListener('click', () => setViewerPhoto(false))
@@ -514,34 +496,131 @@ function renderReadings(sample, live) {
   }
 }
 
+const beforeCard = document.querySelector('#before-card')
+const afterCard = document.querySelector('#after-card')
+const pastTile = document.querySelector('#past-tile')
+const viewerTile = document.querySelector('#viewer-tile')
+const period = document.querySelector('#photo-period')
+const customPhoto = document.querySelector('#custom-photo')
+const comparisonNote = document.querySelector('#comparison-note')
+const both = document.querySelector('#photo-both')
+const flip = document.querySelector('#photo-flip')
+const journalFilm = document.querySelector('#journal-film')
+let photoMode = 'both'
+let weeklyPhoto, plantingDate, availableDates = []
+let comparisonVersion = 0
+
+function showComparison(mode) {
+  const paired = Boolean(earlierDate.dateTime)
+  photoMode = paired ? mode : 'both'
+  photoPair.classList.toggle('single', !paired || photoMode !== 'both')
+  beforeCard.hidden = !paired || photoMode === 'latest'
+  afterCard.hidden = photoMode === 'before'
+  both.setAttribute('aria-pressed', String(photoMode === 'both'))
+  flip.setAttribute('aria-pressed', String(photoMode !== 'both'))
+  document.querySelector('#photo-hint').textContent = photoMode === 'both'
+    ? 'Select a photo to enlarge it.' : 'Press Flip to switch dates. Select the photo to enlarge it.'
+}
+
+function applyEarlier(stamp, tile) {
+  earlierDate.dateTime = stamp || ''
+  earlierDate.textContent = stamp ? photoDateFormat.format(Date.parse(stamp)) : ''
+  pastTile.hidden = !tile
+  earlierPhoto.hidden = tile
+  if (stamp && !tile) {
+    const url = '/photo/earlier.jpg?date=' + stamp
+    if (earlierPhoto.getAttribute('src') !== url) earlierPhoto.src = url
+  }
+  const days = (Date.parse(photoDate.dateTime) - Date.parse(stamp)) / 86_400_000
+  photoInterval.textContent = stamp ? days + (days === 1 ? ' day' : ' days') + ' between photos' : 'Latest photo from the grow tent.'
+  document.querySelector('#photo-mode').hidden = !stamp
+  showComparison(photoMode)
+  if (photoViewer.open) setViewerPhoto(viewingEarlier)
+}
+
+// A missing day is never relabeled. Prefer the older image on an equal distance.
+async function compareDate() {
+  const version = ++comparisonVersion
+  const choice = period.value
+  document.querySelector('#custom-choice').hidden = choice !== 'custom'
+  comparisonNote.textContent = ''
+  if (!availableDates.length) return applyEarlier(null, false)
+  const target = choice === 'weekly' ? weeklyPhoto || availableDates[0]
+    : choice === 'plant' ? plantingDate : choice === 'custom' ? customPhoto.value
+    : new Date(Date.parse(photoDate.dateTime) - Number(choice) * 86_400_000).toISOString().slice(0, 10)
+  const distance = d => Math.abs(Date.parse(d) - Date.parse(target))
+  const stamp = choice === 'plant' ? availableDates.find(d => d >= target)
+    : availableDates.reduce((best,d) => distance(d) < distance(best) ? d : best)
+  const note = target === stamp ? '' : 'No photo on ' + photoDateFormat.format(Date.parse(target)) + '. Showing ' + photoDateFormat.format(Date.parse(stamp)) + '.'
+  if (stamp === weeklyPhoto) {
+    applyEarlier(stamp, false)
+  } else {
+    comparisonNote.textContent = 'Loading photo…'
+    try {
+      const sheet = await loadGrid()
+      if (version !== comparisonVersion) return
+      const i = frameDates.indexOf(stamp)
+      if (i < 0) throw Error()
+      pastTile.getContext('2d').drawImage(sheet, i % 4 * 640, Math.floor(i / 4) * 360, 640, 360, 0, 0, 640, 360)
+      applyEarlier(stamp, true)
+    } catch {
+      if (version !== comparisonVersion) return
+      applyEarlier(weeklyPhoto, false)
+      comparisonNote.textContent = 'That photo is unavailable. Choose another date or try again.'
+      return
+    }
+  }
+  comparisonNote.textContent = note
+}
+
 function renderPhotos(latest, earlier) {
   const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) ? value : null
   const newest = date(latest)
   const previous = date(earlier)
-  const comparison = Boolean(newest && previous && previous < newest)
   photo.hidden = !newest
   document.querySelector('#photo-jump').hidden = !newest
-  for (const element of [earlierPhoto, slider, showEarlier, comparePhotos, document.querySelector('#photo-hint')]) {
-    element.hidden = !comparison
+  if (!newest) {
+    comparisonVersion++
+    photoViewer.close()
+    photoDate.dateTime = ''
+    return
   }
-  showLatest.disabled = !comparison
-  photoPair.classList.toggle('has-comparison', comparison)
-  const days = (Date.parse(newest) - Date.parse(previous)) / 86_400_000
-  photoInterval.textContent = comparison ? 'Two views of the tent, ' + days + (days === 1 ? ' day apart.' : ' days apart.') : 'Latest photo from the grow tent.'
-  for (const [stamp, image, label, path] of [
-    [newest, growPhoto, photoDate, '/photo/latest.jpg'],
-    [comparison ? previous : null, earlierPhoto, earlierDate, '/photo/earlier.jpg'],
-  ]) {
-    if (stamp && label.dateTime !== stamp) {
-      image.src = path + '?date=' + stamp
-      label.dateTime = stamp
-      label.textContent = photoDateFormat.format(Date.parse(stamp))
-    }
-  }
-  if (photoViewer.open) {
-    if (newest) setViewerPhoto(viewingEarlier)
-    else photoViewer.close()
-  }
+  const weekly = previous && previous < newest ? previous : null
+  const dates = [...new Set([...frameDates, weekly].filter(d => date(d) && d < newest))].sort()
+  const plants = Array.isArray(snapshot?.tent) ? snapshot.tent.flat() : []
+  const start = plants.map(p => date(p?.planted)).filter(Boolean).sort()[0]
+  journalFilm.hidden = frameDates.length < 2
+  if (photoDate.dateTime === newest && weeklyPhoto === weekly && plantingDate === start &&
+      availableDates.join() === dates.join()) return
+  weeklyPhoto = weekly
+  plantingDate = start
+  availableDates = dates
+  photoDate.dateTime = newest
+  photoDate.textContent = photoDateFormat.format(Date.parse(newest))
+  const url = '/photo/latest.jpg?date=' + newest
+  if (growPhoto.getAttribute('src') !== url) growPhoto.src = url
+  document.querySelector('#photo-options').hidden = !dates.length
+  const priorChoice = customPhoto.value
+  customPhoto.replaceChildren(...dates.map(d => new Option(photoDateFormat.format(Date.parse(d)), d)))
+  customPhoto.value = dates.includes(priorChoice) ? priorChoice : (weekly || dates[0] || '')
+  const since = period.querySelector('[value="plant"]')
+  since.disabled = !start || !dates.some(d => d >= start)
+  if (period.value === 'plant' && since.disabled) period.value = 'weekly'
+  void compareDate()
+}
+
+both.addEventListener('click', () => showComparison('both'))
+flip.addEventListener('click', () => showComparison(photoMode === 'before' ? 'latest' : 'before'))
+period.addEventListener('change', compareDate)
+customPhoto.addEventListener('change', compareDate)
+journalFilm.addEventListener('click', () => openFilm(0, 'Whole tent'))
+
+
+for (const card of [beforeCard, afterCard]) {
+  card.addEventListener('click', () => {
+    setViewerPhoto(card === beforeCard)
+    photoViewer.showModal()
+  })
 }
 
 // One on-demand JPEG grid serves all plants. Each selection starts at its
@@ -556,7 +635,9 @@ const zoom = document.querySelector('#film-zoom')
 const frame = document.querySelector('#film-frame')
 let frameDates = []
 let firstFrame = 0
-let grid, playTimer, filmRequest
+let grid, playTimer, gridRequest, loadingGrid
+let filmSession = 0
+let selectedFirst, selectedVariety
 
 function pauseFilm() {
   clearInterval(playTimer)
@@ -587,47 +668,57 @@ function playFilm() {
 
 function stopFilm() {
   pauseFilm()
-  filmRequest?.abort()
-  filmRequest = undefined
+  filmSession++
 }
 
 function configureFilm(dates, plant) {
-  const start = dates.findIndex(date => date >= plant.planted)
-  if (film.open && start !== firstFrame) film.close()
   if (dates.join() !== frameDates.join()) {
     stopFilm()
     film.close()
+    gridRequest?.abort()
+    loadingGrid = undefined
     grid?.close()
     grid = undefined
     frameDates = dates
   }
-  firstFrame = start
-  watch.hidden = firstFrame < 0 || dates.length - firstFrame < 2
-  if (!watch.hidden) {
-    watch.textContent = 'Watch time-lapse · ' + (dates.length - firstFrame) + ' photos'
-    document.querySelector('#film-title').textContent = plant.variety + ' · Time-lapse'
-  }
+  selectedFirst = dates.findIndex(date => date >= plant.planted)
+  selectedVariety = plant.variety
+  watch.hidden = selectedFirst < 0 || dates.length - selectedFirst < 2
+  if (!watch.hidden) watch.textContent = 'Watch time-lapse · ' + (dates.length - selectedFirst) + ' photos'
 }
 
-watch.addEventListener('click', async () => {
+async function loadGrid() {
+  if (grid) return grid
+  if (loadingGrid) return loadingGrid
+  const controller = gridRequest = new AbortController()
+  loadingGrid = fetch('/photo/timelapse.jpg', {
+    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+  }).then(async response => {
+    if (!response.ok || response.headers.get('X-Frame-Dates') !== frameDates.join()) throw Error()
+    const image = await createImageBitmap(await response.blob())
+    if (controller.signal.aborted || image.width !== 2560 || image.height !== Math.ceil(frameDates.length / 4) * 360) {
+      image.close()
+      throw Error()
+    }
+    grid = image
+    return grid
+  }).finally(() => {
+    if (gridRequest === controller) loadingGrid = undefined
+  })
+  return loadingGrid
+}
+
+watch.addEventListener('click', () => openFilm(selectedFirst, selectedVariety))
+async function openFilm(start, title) {
+  const session = ++filmSession
+  firstFrame = start
+  document.querySelector('#film-title').textContent = title + ' · Time-lapse'
   filmPlayer.hidden = true
   filmStatus.textContent = 'Loading daily photos…'
   film.showModal()
-  const controller = filmRequest = new AbortController()
   try {
-    if (!grid) {
-      const response = await fetch('/photo/timelapse.jpg', {
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
-      })
-      if (!response.ok || response.headers.get('X-Frame-Dates') !== frameDates.join()) throw Error()
-      const image = await createImageBitmap(await response.blob())
-      if (controller.signal.aborted) { image.close(); return }
-      if (image.width !== 2560 || image.height !== Math.ceil(frameDates.length / 4) * 360) {
-        image.close()
-        throw Error()
-      }
-      grid = image
-    }
+    await loadGrid()
+    if (session !== filmSession || !film.open) return
     filmStatus.textContent = ''
     filmPlayer.hidden = false
     seek.max = String(frameDates.length - firstFrame - 1)
@@ -635,9 +726,9 @@ watch.addEventListener('click', async () => {
     if (document.hidden || reducedMotion.matches) pauseFilm()
     else playFilm()
   } catch {
-    if (!controller.signal.aborted) filmStatus.textContent = 'Photos unavailable. Close and try again after the next refresh.'
+    if (session === filmSession) filmStatus.textContent = 'Photos unavailable. Close and try again after the next refresh.'
   }
-})
+}
 toggle.addEventListener('click', () => playTimer ? pauseFilm() : playFilm())
 seek.addEventListener('input', () => { pauseFilm(); showFrame(Number(seek.value)) })
 zoom.addEventListener('click', () => {
@@ -773,7 +864,10 @@ function renderCrops(rows, tent, dates = []) {
 }
 
 function setReadingStatus(state, label, detail, at) {
-  if (state !== 'current') renderCrops(null)
+  if (state !== 'current') {
+    renderCrops(null)
+    if (snapshot?.mode === 'live') renderPhotos(snapshot.photoDate, snapshot.earlierPhotoDate)
+  }
   dataMode.dataset.state = state
   if (dataMode.textContent !== label) dataMode.textContent = label
   statusText.textContent = detail
@@ -827,11 +921,11 @@ async function refresh() {
       }
       snapshot = next
       adminLink.hidden = next.adminAvailable !== true
-      renderPhotos(next.photoDate, next.earlierPhotoDate)
       if (!trend.hidden) { void refreshHistory(); drawTrend() }
       renderReadings(next.status === 'current' ? next.readings : null, true)
       if (next.status === 'current') {
         renderCrops(next.crops, next.tent, next.frames)
+        renderPhotos(next.photoDate, next.earlierPhotoDate)
         trackAge(next.updatedAt, response.headers)
       } else if (next.status === 'stale') {
         setReadingStatus('stale', 'Readings delayed', 'Last report ' + ageOfReport(next.updatedAt), next.updatedAt)

@@ -6,8 +6,8 @@
   <meta name="description" content="Step inside Charlie’s hydroponic lettuce tent. Explore sensor readings, follow the water circuit, and compare daily grow photos.">
   <title>The lettuce factory | Charlie’s Farm</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
-  <link rel="stylesheet" href="/spectator.css?v=timelapse">
-  <script src="/spectator.js?v=timelapse" type="module"></script>
+  <link rel="stylesheet" href="/spectator.css?v=photo-pair">
+  <script src="/spectator.js?v=photo-pair" type="module"></script>
 </head>
 <body>
   <header class="topbar">
@@ -182,26 +182,43 @@
           <h2 id="photo-title" class="section-title">Grow journal</h2>
           <p id="photo-interval"></p>
         </div>
-        <button id="inspect-photo" type="button" aria-haspopup="dialog">Enlarge photo</button>
-      </header>
-      <figure id="photo-pair" class="photo-pair">
-        <div class="photo-stage">
-          <img id="grow-photo" alt="Latest daily photo of the hydroponic grow room" decoding="async">
-          <img id="earlier-photo" alt="Earlier daily photo of the hydroponic grow room" decoding="async" hidden>
-          <span class="divider" aria-hidden="true"><b>‹ ›</b></span>
-          <input id="photo-slider" type="range" min="0" max="100" value="50" aria-label="Earlier photo visible" aria-describedby="photo-hint" hidden>
+        <div id="photo-mode" hidden>
+          <button type="button" id="photo-both" aria-pressed="true">Side by side</button>
+          <button type="button" id="photo-flip" aria-pressed="false">⇄ Flip</button>
         </div>
-        <figcaption class="photo-dates">
-          <button id="show-earlier" type="button" hidden><span>Earlier</span><time id="earlier-date"></time></button>
-          <button id="compare-photos" type="button" hidden>Compare</button>
-          <button id="show-latest" type="button"><span>Latest</span><time id="photo-date"></time></button>
-        </figcaption>
-      </figure>
-      <p id="photo-hint" hidden>Slide across the plants to compare, or tap a date to see one photo.</p>
+      </header>
+      <div id="photo-options" hidden>
+        <label>Compare latest with
+          <select id="photo-period">
+            <option value="weekly">Earlier photo</option>
+            <option value="plant">Since planting</option>
+            <option value="7">7 days ago</option>
+            <option value="14">14 days ago</option>
+            <option value="custom">Custom date</option>
+          </select>
+        </label>
+        <label id="custom-choice" hidden>Earlier photo <select id="custom-photo"></select></label>
+        <span id="comparison-note" role="status"></span>
+      </div>
+      <div id="photo-pair" class="photo-pair">
+        <button type="button" id="before-card" aria-haspopup="dialog" hidden>
+          <span>Before <time id="earlier-date"></time><span aria-hidden="true">⤢</span></span>
+          <img id="earlier-photo" alt="Enlarge earlier grow photo">
+          <canvas id="past-tile" width="640" height="360" hidden>Enlarge earlier grow photo</canvas>
+        </button>
+        <button type="button" id="after-card" aria-haspopup="dialog">
+          <span>Latest <time id="photo-date"></time><span aria-hidden="true">⤢</span></span>
+          <img id="grow-photo" alt="Enlarge latest grow photo">
+        </button>
+      </div>
+      <div class="photo-footer">
+        <span id="photo-hint">Select a photo to enlarge it.</span>
+        <button type="button" id="journal-film" aria-haspopup="dialog" hidden>Watch time-lapse</button>
+      </div>
       <dialog id="photo-viewer" aria-labelledby="viewer-title">
         <header class="viewer-header"><h2 id="viewer-title">Grow photo</h2><button id="close-viewer" type="button" autofocus>Close</button></header>
         <div class="viewer-frame" tabindex="0" aria-label="Photo detail">
-          <img id="viewer-image" alt="Lettuce in the grow tent">
+          <img id="viewer-image" alt="Lettuce in the grow tent"><canvas id="viewer-tile" width="640" height="360" hidden></canvas>
         </div>
         <div class="viewer-controls">
           <div role="group" aria-label="Photo date" id="viewer-choices">

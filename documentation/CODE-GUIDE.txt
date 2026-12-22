@@ -149,7 +149,9 @@ GO SIMULATOR / REACT DASHBOARD — READING ORDER
     divide age by the days between the two calendar dates, capped at 100%.
     cmd/spectator/timelapse.go builds one four-column JPEG of 640x360 tiles.
     The public Worker checks the dates against the latest snapshot before
-    spectator.js downloads the grid once and draws frames on demand.
+    spectator.js shares one on-demand grid download between the Grow journal
+    and time-lapse. The default comparison uses the two standalone JPEGs.
+    Flip changes visibility locally. A changed frame list invalidates the grid.
   dashboard/src/App.tsx: polling, stale/error state, deliberate commands, charts,
     outlet intent versus acknowledgment, and scenario controls. HTTP 202 is not ON.
   dashboard/src/styles.css: responsive layout, readable mobile chart caption,
