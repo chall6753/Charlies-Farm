@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	_ "time/tzdata"
@@ -54,6 +55,7 @@ type Plant struct {
 }
 type Journal struct {
 	Version int     `json:"version"`
+	LastID  int     `json:"lastId"`
 	Rows    []int   `json:"rows"`
 	Plants  []Plant `json:"plants"`
 }
@@ -88,10 +90,20 @@ func read(path string) (Journal, error) {
 			return Journal{}, errors.New("invalid row")
 		}
 	}
-	for i, p := range j.Plants {
-		if p.ID != i+1 || !validDate(p.Planted) || p.Row < 1 || p.Row > 3 || p.Hole < 1 || (p.Ended == "" && p.Hole > j.Rows[p.Row-1]) {
+	// Older journals assigned consecutive IDs starting at one. Preserve those
+	// links and never reuse an ID, even after deleting the last planting.
+	if j.LastID == 0 {
+		j.LastID = len(j.Plants)
+	}
+	if j.LastID < 0 {
+		return Journal{}, errors.New("invalid last planting ID")
+	}
+	previous := 0
+	for _, p := range j.Plants {
+		if p.ID <= previous || p.ID > j.LastID || !validDate(p.Planted) || p.Row < 1 || p.Row > 3 || p.Hole < 1 || (p.Ended == "" && p.Hole > j.Rows[p.Row-1]) {
 			return Journal{}, errors.New("invalid planting")
 		}
+		previous = p.ID
 	}
 	return j, nil
 }
@@ -116,10 +128,12 @@ func (j Journal) save(path string) error {
 }
 
 func (j *Journal) plant(id int) *Plant {
-	if id <= 0 || id > len(j.Plants) {
-		return nil
+	for i := range j.Plants {
+		if j.Plants[i].ID == id {
+			return &j.Plants[i]
+		}
 	}
-	return &j.Plants[id-1]
+	return nil
 }
 
 // Changes are made to a disposable copy. A multi-slot request commits all or none.
@@ -139,6 +153,15 @@ func (j *Journal) apply(c Change, today string) error {
 			}
 		}
 		j.Rows = c.Rows
+		return nil
+	}
+	if c.Action == "delete" {
+		// An archived planting can share a slot with a newer crop.
+		i := slices.IndexFunc(j.Plants, func(p Plant) bool { return p.ID == c.ID })
+		if i < 0 {
+			return errors.New("Select an existing planting.")
+		}
+		j.Plants = slices.Delete(j.Plants, i, i+1)
 		return nil
 	}
 	p := j.plant(c.ID)
@@ -171,7 +194,8 @@ func (j *Journal) apply(c Change, today string) error {
 			}
 			entry := Plant{Slot: s, Variety: name, Planted: c.Planted, Days: c.Days, Notes: strings.TrimSpace(c.Notes), Picks: []Pick{}}
 			if p == nil {
-				entry.ID = len(j.Plants) + 1
+				j.LastID++
+				entry.ID = j.LastID
 				j.Plants = append(j.Plants, entry)
 			} else {
 				if len(p.Picks) > 0 && p.Picks[0].Date < c.Planted {

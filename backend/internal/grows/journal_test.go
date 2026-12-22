@@ -87,4 +87,51 @@ func TestJournal(t *testing.T) {
 	call("GET", "?id=1&photo=2025-03-09", Change{}, 200, false)
 	call("GET", "?id=1&photo=2025-03-11", Change{}, 404, false)
 	call("GET", "?id=1&photo=../file", Change{}, 404, false)
+
+	// Deleting an archived record leaves the new occupant and shared files intact.
+	del := Change{Action: "delete", ID: 1, Version: 3}
+	call("POST", "", del, 409, true)
+	del.Version++
+	call("POST", "", del, 403, false)
+	call("POST", "", del, 200, true)
+	call("GET", "?id=1", Change{}, 404, false)
+	call("GET", "?id=1&photo=2025-03-09", Change{}, 404, false)
+	call("GET", "?id=2&photo=2025-03-09", Change{}, 200, false)
+	call("GET", "?id=4", Change{}, 200, false)
+	if PublicRows(dir)[0][c.Variety] != 1 {
+		t.Fatal("lost replacement plant")
+	}
+	del.Version++
+	call("POST", "", del, 400, true)
+	del.ID = 4
+	call("POST", "", del, 200, true)
+	if len(PublicRows(dir)[0]) != 0 {
+		t.Fatal("deleted plant still public")
+	}
+	c.Version = 6
+	call("POST", "", c, 200, true)
+	call("GET", "?id=4", Change{}, 404, false)
+	call("GET", "?id=5", Change{}, 200, false)
+}
+
+func TestDeleteLastLegacyPlant(t *testing.T) {
+	// Old backups have no lastId. A deleted timeline must stay unavailable
+	// even after the journal is emptied, reloaded and replanted.
+	dir := t.TempDir()
+	path := filepath.Join(dir, File)
+	legacy := `{"version":7,"rows":[5,6,5],"plants":[{"id":1,"row":1,"hole":1,"planted":"2025-04-01","variety":"Bibb","days":45,"picks":[]}]}`
+	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	store := &Store{Directory: dir}
+	const today = "2025-04-02"
+	j, status, msg := store.transact("POST", Change{Action: "delete", ID: 1, Version: 7}, today)
+	if status != 200 || len(j.Plants) != 0 || j.Plants == nil {
+		t.Fatalf("delete: %+v %s", j, msg)
+	}
+	c := Change{Action: "plant", Version: 8, Slots: []Slot{{1, 1}}, Planted: today, Variety: "Bibb", Days: 45}
+	j, status, msg = store.transact("POST", c, today)
+	if status != 200 || j.plant(1) != nil || j.plant(2) == nil {
+		t.Fatalf("replant: %+v %s", j, msg)
+	}
 }
