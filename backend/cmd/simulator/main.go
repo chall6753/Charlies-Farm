@@ -5,6 +5,7 @@ package main
 
 import (
 	"charlies-farm/simulator/internal/camera"
+	"charlies-farm/simulator/internal/grows"
 	"charlies-farm/simulator/internal/httpapi"
 	"charlies-farm/simulator/internal/sim"
 	"context"
@@ -95,7 +96,8 @@ func main() {
 	if _, err := os.Stat(filepath.Join(*web, "index.html")); err == nil {
 		static = http.FileServer(http.Dir(*web))
 	}
-	server := &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", *port), Handler: httpapi.Handler{Telemetry: telemetry, Outlets: outlets, Engine: engine, Now: time.Now, Static: static, Camera: camera.Archive{Directory: *cameraDirectory, LiveEnabled: *cameraLive}}, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+	journal := &grows.Store{Directory: *historyDirectory, Photos: *cameraDirectory}
+	server := &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", *port), Handler: httpapi.Handler{Telemetry: telemetry, Outlets: outlets, Engine: engine, Now: time.Now, Static: static, Grows: journal, Camera: camera.Archive{Directory: *cameraDirectory, LiveEnabled: *cameraLive}}, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	go func() {
 		ticker := time.NewTicker(100 * time.Millisecond)
 		defer ticker.Stop()

@@ -74,6 +74,7 @@ func main() {
 	telemetryPort := flag.Int("telemetry-port", 0, "Loopback port of the dashboard telemetry API (0 uses simulation)")
 	publishURL := flag.String("publish-url", "", "HTTPS origin of the public host")
 	photoArchive := flag.String("photo-archive", "", "Daily grow photo archive used by the public publisher")
+	growArchive := flag.String("grow-archive", "", "Optional journal directory for public row variety counts")
 	flag.Parse()
 	if *port < 1024 || *port > 65535 {
 		log.Fatal("port must be between 1024 and 65535")
@@ -93,7 +94,7 @@ func main() {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
-		if err := publish(ctx, live, *publishURL, *photoArchive, os.Getenv("FARM_PUBLISH_TOKEN")); err != nil {
+		if err := publish(ctx, live, *publishURL, *photoArchive, *growArchive, os.Getenv("FARM_PUBLISH_TOKEN")); err != nil {
 			log.Fatal(err)
 		}
 		return

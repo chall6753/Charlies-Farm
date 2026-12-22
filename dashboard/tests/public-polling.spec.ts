@@ -17,7 +17,7 @@ async function spectator(page: Page, ageSeconds = 0) {
       calls.snapshots++
       return route.fulfill({
         headers: { Date: start.toUTCString() },
-        json: { mode: 'live', status: 'current', readings: { ph: 6.1 },
+        json: { mode: 'live', status: 'current', readings: { ph: 6.1 }, crops: [{Oakleaf:2},{},{Bibb:1}],
           updatedAt: new Date(start.getTime() - ageSeconds * 1000).toISOString() },
       })
     }
@@ -41,6 +41,7 @@ async function visibility(page: Page, hidden: boolean) {
 
 test('public readings poll once a minute, defer chart reads and stop while hidden', async ({page}) => {
   const calls = await spectator(page)
+  await expect(page.locator('#crop-rows')).toContainText('Oakleaf × 2')
   expect(calls).toEqual({snapshots: 1, history: 0})
   await page.locator('#overview-readings .reading').first().click()
   await expect.poll(() => calls.history).toBe(1)
@@ -61,6 +62,7 @@ test('public readings expire locally before the next request', async ({page}) =>
   await expect(ph).toContainText('6.1')
   await page.clock.fastForward(31000)
   await expect(page.locator('#data-mode')).toHaveText('Readings delayed')
+  await expect(page.locator('#growing')).toBeHidden()
   await expect(ph).not.toContainText('6.1')
   expect(calls.snapshots).toBe(1)
 })

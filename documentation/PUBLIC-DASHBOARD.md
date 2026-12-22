@@ -1,7 +1,7 @@
 # Hosted spectator dashboard and admin sign-in
 
 The public Worker serves the five approved ESP32 readings, the report time,
-and up to two daily grow photos. The farm PC sends copies over HTTPS after
+current variety counts by row, and up to two daily grow photos. The farm PC sends copies over HTTPS after
 re-encoding both JPEGs to remove metadata. The comparison uses the latest
 capture and the most recent one at least seven days older, or the oldest
 available capture for a shorter archive. The public host clears stale
@@ -55,6 +55,38 @@ The Windows publisher executable controls upload timing. Deploy the
 public Worker assets separately to change browser timing. Reload existing
 tabs after deployment. Compare per-Worker totals in Cloudflare with the
 [account limits](https://developers.cloudflare.com/workers/platform/limits/).
+
+## Grow tracker
+
+Open **Grow tracker** in the admin dashboard (`/?view=grows`). Facing the
+tent, row 1 is the back row and row 3 is nearest. The empty map starts at
+5, 6 and 5 slots, numbered left to right. Edit rows to adjust the counts.
+Select any set of empty slots to plant one variety on a common date. Each
+slot then has its own record. Set days to harvest using your seed packet
+or experience. The editable 45-day starting value is only an estimate.
+
+Choose a plant to see its age, target harvest date and private journal.
+Log heads, leaves or bunches with an optional weight in grams. Leave
+**Final harvest** unchecked to continue growing. A final harvest or
+**Clear slot** frees the hole while retaining its history. Past plantings
+can still display their photos and readings. Editing a slot corrects its
+recorded position for the full planting period.
+
+The operator reads and updates `/api/v1/grows` on demand. The simulator
+stores `grow-tracker.json` under `-telemetry-history`. Backup and restore
+include this file. Revisions reject conflicting edits. A selected plant
+loads shared daily conditions from minute samples grouped by Mountain
+calendar date and links whole-tent JPEGs under `-camera-archive` for that
+date range. Missing readings stay missing. A planting does not operate
+the controller, change thresholds or schedule a photo.
+
+Deploy both Worker scripts, the dashboard, operator, gateway and publisher
+together. The Windows launchers supply the photo and journal directories.
+The publisher reads `-grow-archive` and includes only active variety names
+and counts by row in the existing snapshot. The public Worker validates
+the summary and hides it with stale readings. Notes, harvests, planting
+dates, and archive links stay private. No additional polling or D1 table
+is required. Older releases ignore the private journal on rollback.
 
 ## Hosting setup
 

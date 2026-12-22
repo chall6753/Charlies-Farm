@@ -5,6 +5,7 @@ package httpapi
 import (
 	"bytes"
 	"charlies-farm/simulator/api"
+	"charlies-farm/simulator/internal/grows"
 	"charlies-farm/simulator/internal/sim"
 	"encoding/json"
 	"io"
@@ -23,6 +24,7 @@ type Handler struct {
 	Now       func() time.Time
 	Static    http.Handler
 	Camera    http.Handler
+	Grows     *grows.Store
 }
 
 func failure(w http.ResponseWriter, status int, code, message string) {
@@ -94,6 +96,13 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	method := "GET"
 	switch r.URL.Path {
+	case grows.Path:
+		if h.Grows == nil {
+			failure(w, 503, "disabled", "Grow journal unavailable.")
+			return
+		}
+		h.Grows.ServeHTTP(w, r)
+		return
 	case wifiOutletAdmin:
 		if r.URL.Query().Get("activity") == "pump-history" {
 			h.Outlets.adminPumpHistory(w, r)

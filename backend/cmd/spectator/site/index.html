@@ -6,8 +6,8 @@
   <meta name="description" content="Step inside Charlie’s hydroponic lettuce tent. Explore sensor readings, follow the water circuit, and compare daily grow photos.">
   <title>The lettuce factory | Charlie’s Farm</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
-  <link rel="stylesheet" href="/spectator.css?v=farm-overview">
-  <script src="/spectator.js?v=visible-polling" type="module"></script>
+  <link rel="stylesheet" href="/spectator.css?v=growing">
+  <script src="/spectator.js?v=growing" type="module"></script>
 </head>
 <body>
   <header class="topbar">
@@ -62,6 +62,10 @@
       </section>
     </section>
 
+    <section id="growing" aria-labelledby="growing-title" hidden>
+      <h2 class="section-title" id="growing-title">Growing now</h2>
+      <div id="crop-rows"></div>
+    </section>
     <section id="grow-tent" aria-labelledby="tent-title">
       <h2 id="tent-title" class="section-title">Explore the tent</h2>
       <div class="tent-heading">

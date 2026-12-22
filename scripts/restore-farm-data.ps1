@@ -14,7 +14,7 @@ try {
     $seen=@{}
     foreach ($item in $manifest.files) {
         $name=[string]$item.path
-        if ($name -cnotmatch '^(esp32-telemetry-history/(\d{4}-\d{2}-\d{2}\.jsonl|(?:dosing-activity|pump-history)\.json|controller-settings/rules-v1\.json)|grow-camera/photos/\d{4}-\d{2}-\d{2}\.jpg)$' -or $seen.ContainsKey($name)) { throw "Invalid archive entry: $name" }
+        if ($name -cnotmatch '^(esp32-telemetry-history/(\d{4}-\d{2}-\d{2}\.jsonl|(?:dosing-activity|pump-history|grow-tracker)\.json|controller-settings/rules-v1\.json)|grow-camera/photos/\d{4}-\d{2}-\d{2}\.jpg)$' -or $seen.ContainsKey($name)) { throw "Invalid archive entry: $name" }
         $seen[$name]=$true
         $entry=$zip.GetEntry($name)
         if (!$entry -or $entry.Length -ne $item.bytes) { throw "Size mismatch: $name" }

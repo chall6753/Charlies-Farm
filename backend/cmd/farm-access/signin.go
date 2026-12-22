@@ -18,6 +18,7 @@ type adminDestination struct{ Key, Label, Path string }
 // Only these local, read-only page destinations can follow a sign-in.
 var adminPages = map[string]adminDestination{
 	"overview":    {"overview", "Farm overview", "/?view=telemetry"},
+	"grows":       {"grows", "Grow tracker", "/?view=grows"},
 	"outlets":     {"outlets", "Outlet controls", "/?view=wifi-outlets"},
 	"rules":       {"rules", "System rules", "/?view=telemetry&tab=rules"},
 	"camera":      {"camera", "Grow camera", "/?view=camera"},
@@ -33,6 +34,8 @@ func signInDestination(key string) adminDestination {
 
 func requestedAdminPage(query url.Values) adminDestination {
 	switch query.Get("view") {
+	case "grows":
+		return adminPages["grows"]
 	case "wifi-outlets":
 		return adminPages["outlets"]
 	case "telemetry":

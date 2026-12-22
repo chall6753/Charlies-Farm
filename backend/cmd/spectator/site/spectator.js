@@ -544,7 +544,22 @@ function renderPhotos(latest, earlier) {
   }
 }
 
+// Reuse the public snapshot. Never request the operator journal.
+function renderCrops(rows) {
+  const panel = document.querySelector('#growing')
+  panel.hidden = !rows?.some(row => Object.keys(row).length)
+  if (panel.hidden) return
+  document.querySelector('#crop-rows').replaceChildren(...rows.map((row, index) => {
+    const card = document.createElement('div')
+    const title = document.createElement('strong')
+    title.textContent = 'Row ' + (index + 1) + ' · ' + ['Back','Middle','Front'][index]
+    card.append(title, Object.entries(row).map(([name, n]) => name + ' × ' + n).join('  ·  ') || 'No plantings recorded')
+    return card
+  }))
+}
+
 function setReadingStatus(state, label, detail, at) {
+  if (state !== 'current') renderCrops(null)
   dataMode.dataset.state = state
   if (dataMode.textContent !== label) dataMode.textContent = label
   statusText.textContent = detail
@@ -602,6 +617,7 @@ async function refresh() {
       if (!trend.hidden) { void refreshHistory(); drawTrend() }
       renderReadings(next.status === 'current' ? next.readings : null, true)
       if (next.status === 'current') {
+        renderCrops(next.crops)
         trackAge(next.updatedAt, response.headers)
       } else if (next.status === 'stale') {
         setReadingStatus('stale', 'Readings delayed', 'Last report ' + ageOfReport(next.updatedAt), next.updatedAt)

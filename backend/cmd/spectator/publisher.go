@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"charlies-farm/simulator/internal/camera"
+	"charlies-farm/simulator/internal/grows"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -18,7 +19,7 @@ import (
 	"time"
 )
 
-func publish(ctx context.Context, live *liveTelemetry, remote, archive, token string) error {
+func publish(ctx context.Context, live *liveTelemetry, remote, archive, growArchive, token string) error {
 	host, err := url.Parse(remote)
 	if err != nil || host.Scheme != "https" || host.Hostname() == "" || host.User != nil ||
 		(host.Path != "" && host.Path != "/") || host.RawQuery != "" || host.Fragment != "" {
@@ -57,7 +58,10 @@ func publish(ctx context.Context, live *liveTelemetry, remote, archive, token st
 	for {
 		snapshot := live.snapshot(ctx)
 		if snapshot.Status == "current" && snapshot.UpdatedAt.After(lastReport) {
-			body, err := json.Marshal(snapshot)
+			body, err := json.Marshal(struct {
+				liveSnapshot
+				Crops []map[string]int `json:"crops,omitempty"`
+			}{snapshot, grows.PublicRows(growArchive)})
 			if err == nil {
 				err = send("publish/telemetry", "application/json", "", body)
 			}
