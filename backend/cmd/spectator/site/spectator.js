@@ -544,12 +544,84 @@ function renderPhotos(latest, earlier) {
   }
 }
 
-// Reuse the public snapshot. Never request the operator journal.
-function renderCrops(rows) {
+// Calendar dates belong to the farm. Keep the day label stable worldwide.
+const harvestDate = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric',
+})
+const bed = document.querySelector('#crop-bed')
+let selectedSlot
+let previousTent
+
+function renderTent(tent) {
+  const slots = tent.flat()
+  document.querySelector('#crop-count').textContent = slots.filter(Boolean).length + ' of ' + slots.length + ' planted'
+  // Preserve focus and selection across the regular one-minute refresh.
+  const key = JSON.stringify(tent)
+  if (key === previousTent) return
+  previousTent = key
+  const hadFocus = bed.contains(document.activeElement)
+  const buttons = []
+  function select(button, plant, position) {
+    selectedSlot = position
+    for (const {slot} of buttons) slot.setAttribute('aria-pressed', String(slot === button))
+    document.querySelector('#crop-location').textContent = position
+    document.querySelector('#crop-variety').textContent = plant.variety
+    document.querySelector('#crop-age').textContent = plant.ageDays + (plant.ageDays === 1 ? ' day' : ' days')
+    document.querySelector('#crop-harvest').textContent = harvestDate.format(new Date(plant.harvest))
+  }
+  bed.replaceChildren(...tent.map((row, r) => {
+    const line = document.createElement('div')
+    const title = document.createElement('strong')
+    const channel = document.createElement('div')
+    line.className = 'crop-line'
+    title.textContent = 'Row ' + (r + 1) + ' · ' + ['Back', 'Middle', 'Front'][r]
+    channel.className = 'crop-channel'
+    row.forEach((plant, i) => {
+      const position = 'Row ' + (r + 1) + ' · Slot ' + (i + 1)
+      const slot = document.createElement(plant ? 'button' : 'span')
+      slot.className = 'crop-slot'
+      slot.textContent = String(i + 1)
+      if (plant) {
+        slot.prepend(document.querySelector('#crop-icon').content.cloneNode(true))
+        const label = document.createElement('span')
+        label.textContent = plant.variety
+        slot.append(label)
+        slot.type = 'button'
+        slot.setAttribute('aria-label', position + ' · ' + plant.variety)
+        slot.setAttribute('aria-controls', 'crop-details')
+        slot.addEventListener('click', () => select(slot, plant, position))
+        buttons.push({ slot, plant, position })
+      } else {
+        slot.setAttribute('role', 'img')
+        slot.setAttribute('aria-label', position + ' · Empty')
+      }
+      channel.append(slot)
+    })
+    line.append(title, channel)
+    return line
+  }))
+  const current = buttons.find(item => item.position === selectedSlot) ?? buttons[0]
+  select(current.slot, current.plant, current.position)
+  if (hadFocus) current.slot.focus({ preventScroll: true })
+}
+
+// Reuse the public snapshot. Never request the operator journal. Display the
+// previous publisher's counts without guessing which holes are occupied.
+function renderCrops(rows, tent) {
   const panel = document.querySelector('#growing')
-  panel.hidden = !rows?.some(row => Object.keys(row).length)
+  const counts = document.querySelector('#crop-rows')
+  const hasMap = Boolean(tent?.flat().some(Boolean))
+  panel.hidden = !hasMap && !rows?.some(row => Object.keys(row).length)
+  document.querySelector('#crop-jump').hidden = panel.hidden
+  document.querySelector('#crop-map').hidden = !hasMap
+  counts.hidden = hasMap
+  counts.replaceChildren()
+  if (hasMap) return renderTent(tent)
+  previousTent = undefined
+  bed.replaceChildren()
+  document.querySelector('#crop-count').textContent = ''
   if (panel.hidden) return
-  document.querySelector('#crop-rows').replaceChildren(...rows.map((row, index) => {
+  counts.replaceChildren(...rows.map((row, index) => {
     const card = document.createElement('div')
     const title = document.createElement('strong')
     title.textContent = 'Row ' + (index + 1) + ' · ' + ['Back','Middle','Front'][index]
@@ -617,7 +689,7 @@ async function refresh() {
       if (!trend.hidden) { void refreshHistory(); drawTrend() }
       renderReadings(next.status === 'current' ? next.readings : null, true)
       if (next.status === 'current') {
-        renderCrops(next.crops)
+        renderCrops(next.crops, next.tent)
         trackAge(next.updatedAt, response.headers)
       } else if (next.status === 'stale') {
         setReadingStatus('stale', 'Readings delayed', 'Last report ' + ageOfReport(next.updatedAt), next.updatedAt)

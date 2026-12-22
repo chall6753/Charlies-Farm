@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestJournal(t *testing.T) {
@@ -40,20 +41,31 @@ func TestJournal(t *testing.T) {
 	c.Slots = []Slot{{1, 3}, {2, 6}}
 	call("POST", "", c, 400, true)
 	call("POST", "", Change{Action: "layout", Version: 1, Rows: []int{5, 5, 5}}, 400, true)
-	rows := PublicRows(dir)
-	if len(rows) != 3 || len(rows[0]) != 1 || rows[0][c.Variety] != 1 || rows[1][c.Variety] != 1 {
+	// Just before midnight in Denver on the spring-forward day.
+	now := time.Date(2025, 3, 10, 5, 59, 0, 0, time.UTC)
+	rows := PublicMap(dir, now)
+	if len(rows) != 3 || len(rows[0]) != 5 || len(rows[1]) != 6 || len(rows[2]) != 5 ||
+		rows[0][0].Variety != c.Variety || rows[0][1] != nil || rows[1][5].Variety != c.Variety {
 		t.Fatalf("projection: %v", rows)
+	}
+	out, _ := json.Marshal(rows[2][3])
+	if string(out) != `{"variety":"Butter lettuce","ageDays":0,"harvest":"2025-04-18"}` {
+		t.Fatalf("unexpected public fields: %s", out)
+	}
+	now = now.Add(time.Minute)
+	if PublicMap(dir, now)[2][3].AgeDays != 1 {
+		t.Fatal("age did not advance at farm midnight")
 	}
 	h := Change{Action: "harvest", Version: 1, ID: 1, Pick: Pick{"2025-03-09", 4, "leaves", 31.5}}
 	call("POST", "", h, 200, true)
-	if PublicRows(dir)[0][c.Variety] != 1 {
+	if PublicMap(dir, now)[0][0] == nil {
 		t.Fatal("partial harvest cleared slot")
 	}
 	h.Version++
 	h.Finish = true
 	h.Pick.Date = "2025-03-10"
 	call("POST", "", h, 200, true)
-	if len(PublicRows(dir)[0]) != 0 {
+	if PublicMap(dir, now)[0][0] != nil {
 		t.Fatal("final harvest still public")
 	}
 	c.Version = 3
@@ -98,14 +110,14 @@ func TestJournal(t *testing.T) {
 	call("GET", "?id=1&photo=2025-03-09", Change{}, 404, false)
 	call("GET", "?id=2&photo=2025-03-09", Change{}, 200, false)
 	call("GET", "?id=4", Change{}, 200, false)
-	if PublicRows(dir)[0][c.Variety] != 1 {
+	if PublicMap(dir, now)[0][0] == nil {
 		t.Fatal("lost replacement plant")
 	}
 	del.Version++
 	call("POST", "", del, 400, true)
 	del.ID = 4
 	call("POST", "", del, 200, true)
-	if len(PublicRows(dir)[0]) != 0 {
+	if PublicMap(dir, now)[0][0] != nil {
 		t.Fatal("deleted plant still public")
 	}
 	c.Version = 6

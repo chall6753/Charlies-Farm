@@ -57,6 +57,30 @@ function validDate(date) {
   return Number.isFinite(millis) && new Date(millis).toISOString().slice(0, 10) === date
 }
 
+function validVariety(name) {
+  return typeof name === 'string' && name.trim() && [...name].length <= 48 && !/\p{Cc}/u.test(name)
+}
+
+// Rebuild every occupied slot on both upload and read. Unrecognized fields
+// never enter the public response or the latest snapshot in storage.
+function publicTent(rows) {
+  if (!Array.isArray(rows) || rows.length !== 3) return
+  const tent = []
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length < 1 || row.length > 24) return
+    const slots = []
+    for (const plant of row) {
+      if (plant === null) { slots.push(null); continue }
+      const { variety, ageDays, harvest } = plant
+      if (!validVariety(variety) || !Number.isSafeInteger(ageDays) || ageDays < 0 ||
+          typeof harvest !== 'string' || !validDate(harvest)) return
+      slots.push({ variety, ageDays, harvest })
+    }
+    tent.push(slots)
+  }
+  return tent
+}
+
 function project(snapshot, now) {
   const age = now - Date.parse(snapshot?.updatedAt)
   if (snapshot?.mode !== 'live' || snapshot.status !== 'current' ||
@@ -69,12 +93,18 @@ function project(snapshot, now) {
     readings[name] = value
   }
   const report = { mode: 'live', status: 'current', updatedAt: new Date(snapshot.updatedAt).toISOString(), readings }
-  // Project only variety names and counts. A malformed map must never
-  // prevent fresh sensor readings from replacing an old report.
-  if (Array.isArray(snapshot.crops) && snapshot.crops.length === 3 && snapshot.crops.every(row =>
+  // Old open tabs still read counts. The previous publisher only sends counts.
+  const tent = publicTent(snapshot.tent)
+  if (tent) {
+    report.tent = tent
+    report.crops = tent.map(row => {
+      const counts = Object.create(null)
+      for (const plant of row) if (plant) counts[plant.variety] = (counts[plant.variety] ?? 0) + 1
+      return counts
+    })
+  } else if (Array.isArray(snapshot.crops) && snapshot.crops.length === 3 && snapshot.crops.every(row =>
     row && typeof row === 'object' && !Array.isArray(row) &&
-    Object.entries(row).every(([name, count]) => name.trim() && [...name].length <= 48 &&
-      !/\p{Cc}/u.test(name) && Number.isInteger(count) && count > 0) &&
+    Object.entries(row).every(([name, count]) => validVariety(name) && Number.isInteger(count) && count > 0) &&
     Object.values(row).reduce((sum, count) => sum + count, 0) <= 24
   )) report.crops = snapshot.crops
   return report
@@ -88,7 +118,8 @@ async function publish(request, path, env) {
   if (request.headers.get('Content-Type') !== kind) return response(null, 415)
   const date = request.headers.get('X-Photo-Date')
   if (isPhoto && !validDate(date)) return response(null, 400)
-  const body = await bodyWithin(request, isPhoto ? 1_500_000 : 24_576)
+  // Up to 72 slots with 48-character names, including escaped JSON.
+  const body = await bodyWithin(request, isPhoto ? 1_500_000 : 32_768)
   if (!body) return response(null, 413)
   if (isPhoto) {
     if (body.length < 4 || body[0] !== 0xff || body[1] !== 0xd8 ||

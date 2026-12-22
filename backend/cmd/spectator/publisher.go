@@ -60,8 +60,8 @@ func publish(ctx context.Context, live *liveTelemetry, remote, archive, growArch
 		if snapshot.Status == "current" && snapshot.UpdatedAt.After(lastReport) {
 			body, err := json.Marshal(struct {
 				liveSnapshot
-				Crops []map[string]int `json:"crops,omitempty"`
-			}{snapshot, grows.PublicRows(growArchive)})
+				Tent [][]*grows.PublicPlant `json:"tent,omitempty"`
+			}{snapshot, grows.PublicMap(growArchive, time.Now())})
 			if err == nil {
 				err = send("publish/telemetry", "application/json", "", body)
 			}
