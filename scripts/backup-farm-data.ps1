@@ -14,7 +14,7 @@ $archive = Join-Path $root "farm-data-$stamp.zip"
 $temp = Join-Path $root ('.partial-' + [guid]::NewGuid())
 $list = @()
 foreach ($f in Get-ChildItem -LiteralPath $history.FullName -File) {
-    if ($f.Name -match '^\d{4}-\d{2}-\d{2}\.jsonl$|^(?:dosing-activity|pump-history)\.json$') {
+    if ($f.Name -match '^\d{4}-\d{2}-\d{2}\.jsonl$|^(?:dosing-activity|pump-history|grow-tracker)\.json$') {
         $list += @{file=$f; path="esp32-telemetry-history/$($f.Name)"}
     }
 }

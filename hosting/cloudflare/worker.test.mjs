@@ -33,7 +33,8 @@ test('only projected readings and the two approved photos reach spectators', asy
     airTemperatureC: 20, relativeHumidityPct: 50, waterTemperatureC: null,
     ph: 7, ecCircuitUnits: 300, privateProbe: 'secret',
   }
-  const report = { mode: 'live', status: 'current', updatedAt: new Date().toISOString(), readings, privateID: 'secret' }
+  const crops = [{ Romaine: 2 }, {}, { Oakleaf: 1 }]
+  const report = { mode: 'live', status: 'current', updatedAt: new Date().toISOString(), readings, crops, privateID: 'secret' }
   assert.equal((await put('/publish/telemetry', 'application/json', JSON.stringify({ ...report, mode: 'simulation' }))).status, 400)
   assert.equal((await put('/publish/telemetry', 'application/json', JSON.stringify(report))).status, 204)
   const [sample] = await (await request('/api/spectator/history')).json()
@@ -50,6 +51,10 @@ test('only projected readings and the two approved photos reach spectators', asy
   assert.equal((await request('/photo/2026-11-22.jpg')).status, 404)
   assert.equal((await request('/assets/grow-camera/live.mp4')).status, 404)
   const publicData = await (await request('/api/spectator')).json()
+  assert.deepEqual(publicData.crops, crops)
+  assert.equal((await request('/api/v1/grows')).status, 404)
+  await put('/publish/telemetry', 'application/json', JSON.stringify({ ...report, crops: [{ notes: 'private' }, {}, {}] }))
+  assert.equal((await (await request('/api/spectator')).json()).crops, undefined)
   assert.equal(publicData.photoDate, '2026-11-29')
   assert.equal(publicData.earlierPhotoDate, '2026-11-22')
   assert.equal(publicData.readings.waterTemperatureC, null)

@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"charlies-farm/simulator/internal/grows"
 	"charlies-farm/simulator/internal/httpapi"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -175,6 +176,19 @@ func operatorGateway(host string, target *url.URL, hosted bool, authorize func(h
 			return
 		}
 		path := r.URL.Path
+		if path == grows.Path {
+			if r.Method == http.MethodPost {
+				if r.Header.Get("Origin") != origin || r.Header.Get("X-Farm-Local") != "grow-tracker" {
+					http.Error(w, "Use the grow tracker.", http.StatusForbidden)
+					return
+				}
+			} else if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				http.Error(w, "Unsupported method.", http.StatusMethodNotAllowed)
+				return
+			}
+			proxy.ServeHTTP(w, r)
+			return
+		}
 		if path == "/api/v1/camera/move" {
 			moveCamera.ServeHTTP(w, r)
 			return
@@ -190,7 +204,7 @@ func operatorGateway(host string, target *url.URL, hosted bool, authorize func(h
 		case http.MethodGet, http.MethodHead:
 			switch {
 			case path == "/":
-				if view := r.URL.Query().Get("view"); view != "wifi-outlets" && view != "telemetry" && view != "camera" {
+				if view := r.URL.Query().Get("view"); view != "wifi-outlets" && view != "telemetry" && view != "camera" && view != "grows" {
 					http.Redirect(w, r, "/?view=wifi-outlets", http.StatusSeeOther)
 					return
 				}

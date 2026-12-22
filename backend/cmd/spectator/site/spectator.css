@@ -11,6 +11,10 @@
 [hidden] { display: none !important; }
 body, h1, h2, h3, p, figure, dl, dd { margin: 0; }
 .shell { width: min(1160px, calc(100% - 48px)); margin-inline: auto; }
+#growing { margin: 24px 0; }
+#crop-rows { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(240px,100%),1fr)); margin-top: 12px; }
+#crop-rows > div { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px; overflow-wrap: anywhere; }
+#crop-rows strong { display: block; font-size: .825rem; color: #32684e; margin-bottom: 5px; }
 .topbar { background: var(--forest); color: #f5faee; }
 .topbar-inner, .brand, .intro, figcaption { display: flex; align-items: center; }
 .topbar-inner { min-height: 68px; justify-content: space-between; gap: 16px; }

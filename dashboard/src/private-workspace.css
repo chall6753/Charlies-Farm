@@ -208,7 +208,7 @@
     inset: auto 0 0;
     z-index: 8;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 3px;
     padding: 5px max(6px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
     background: #fdfefb;
@@ -236,7 +236,7 @@
 @media (forced-colors: active) {
   .farm-nav a[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px }
 }
-@media (min-width: 781px) and (max-width: 900px) {
+@media (min-width: 781px) and (max-width: 1160px) {
   .farm-bar-inner { gap: 14px; padding-inline: 18px }
   .farm-nav a { padding-inline: 10px; white-space: nowrap }
   .farm-brand { font-size: 20px }
@@ -244,6 +244,9 @@
   .farm-nav .farm-nav-full { display: none }
   .farm-nav .farm-nav-short { display: inline }
 }
-@media (max-width: 374px), (min-width: 781px) and (max-width: 1020px) {
+@media (min-width: 781px) and (max-width: 915px) {
+  .farm-nav a { flex-direction: column; gap: 2px; font-size: 12px; padding: 6px }
+}
+@media (max-width: 374px), (min-width: 781px) and (max-width: 1160px) {
   .farm-access:has(form) > span { display: none }
 }

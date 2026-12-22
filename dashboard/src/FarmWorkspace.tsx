@@ -4,6 +4,7 @@ import { adminSession } from './useVisiblePoll'
 
 const pages = [
   { view: 'telemetry', label: 'Overview', short: 'Overview', icon: 'grid', href: '/?view=telemetry' },
+  { view: 'grows', label: 'Grow tracker', short: 'Plants', icon: 'leaf', href: '/?view=grows' },
   { view: 'wifi-outlets', label: 'Outlet controls', short: 'Outlets', icon: 'plug', href: '/?view=wifi-outlets' },
   { view: 'rules', label: 'Rules', short: 'Rules', icon: 'check', href: '/?view=telemetry&tab=rules' },
   { view: 'camera', label: 'Grow Camera', short: 'Camera', icon: 'camera', href: '/?view=camera' },

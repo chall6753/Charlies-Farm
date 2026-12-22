@@ -68,7 +68,16 @@ function project(snapshot, now) {
     if (value !== null && (!Number.isFinite(value) || value < low || value > high)) return null
     readings[name] = value
   }
-  return { mode: 'live', status: 'current', updatedAt: new Date(snapshot.updatedAt).toISOString(), readings }
+  const report = { mode: 'live', status: 'current', updatedAt: new Date(snapshot.updatedAt).toISOString(), readings }
+  // Project only variety names and counts. A malformed map must never
+  // prevent fresh sensor readings from replacing an old report.
+  if (Array.isArray(snapshot.crops) && snapshot.crops.length === 3 && snapshot.crops.every(row =>
+    row && typeof row === 'object' && !Array.isArray(row) &&
+    Object.entries(row).every(([name, count]) => name.trim() && [...name].length <= 48 &&
+      !/\p{Cc}/u.test(name) && Number.isInteger(count) && count > 0) &&
+    Object.values(row).reduce((sum, count) => sum + count, 0) <= 24
+  )) report.crops = snapshot.crops
+  return report
 }
 
 async function publish(request, path, env) {
@@ -79,7 +88,7 @@ async function publish(request, path, env) {
   if (request.headers.get('Content-Type') !== kind) return response(null, 415)
   const date = request.headers.get('X-Photo-Date')
   if (isPhoto && !validDate(date)) return response(null, 400)
-  const body = await bodyWithin(request, isPhoto ? 1_500_000 : 2048)
+  const body = await bodyWithin(request, isPhoto ? 1_500_000 : 24_576)
   if (!body) return response(null, 413)
   if (isPhoto) {
     if (body.length < 4 || body[0] !== 0xff || body[1] !== 0xd8 ||

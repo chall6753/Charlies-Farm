@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"charlies-farm/simulator/api"
+	"charlies-farm/simulator/internal/grows"
 	"charlies-farm/simulator/internal/sim"
 	"encoding/json"
 	"net/http/httptest"
@@ -12,7 +13,7 @@ import (
 
 func TestAPIContractAndBoundary(t *testing.T) {
 	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
-	h := Handler{Engine: sim.New(now), Now: func() time.Time { return now }}
+	h := Handler{Engine: sim.New(now), Now: func() time.Time { return now }, Grows: &grows.Store{Directory: t.TempDir()}}
 	call := func(method, path, body, origin string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Host = "127.0.0.1:8080"

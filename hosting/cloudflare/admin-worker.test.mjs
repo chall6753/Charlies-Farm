@@ -2,6 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import worker from './admin-worker.mjs'
 
+test('grow journal updates require the operator origin and tracker header', async () => {
+  const host = 'admin.example.com'
+  const env = { ADMIN_HOST: host, FARM_OPERATOR: { fetch: () => new Response(null, {status: 204}) } }
+  const write = (origin, header) => worker.fetch(new Request('https://' + host + '/api/v1/grows', {
+    method:'POST', headers: {Origin:origin, 'Cf-Access-Jwt-Assertion':'fixture', 'X-Farm-Local':header},
+  }), env)
+  assert.equal((await write('https://other.example','grow-tracker')).status,403)
+  assert.equal((await write('https://' + host,'outlet-test')).status,403)
+  assert.equal((await write('https://' + host,'grow-tracker')).status,204)
+})
+
 test('the admin Worker forwards only owner-session requests to the private gateway', async () => {
   const host = 'admin.example.com'
   let forwarded = 0

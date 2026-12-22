@@ -11,7 +11,8 @@ $origin = (Get-Content -LiteralPath (Join-Path $local 'cloudflare-public-origin.
 $credential = (Get-Content -LiteralPath (Join-Path $local 'cloudflare-public-secrets.json') -Raw | ConvertFrom-Json).FARM_PUBLISH_TOKEN
 if ($credential.Length -lt 32) { throw 'The public publishing credential is missing.' }
 
-$arguments = @('-telemetry-port', '8083', '-publish-url', ('"{0}"' -f $origin), '-photo-archive', ('"{0}"' -f $archive))
+$arguments = @('-telemetry-port', '8083', '-publish-url', ('"{0}"' -f $origin), '-photo-archive', ('"{0}"' -f $archive),
+               '-grow-archive', ('"{0}"' -f (Join-Path $local 'esp32-telemetry-history')))
 $log = Join-Path $local 'public-publisher-sign-in.log'
 $previous = [Environment]::GetEnvironmentVariable('FARM_PUBLISH_TOKEN', 'Process')
 $child = $null

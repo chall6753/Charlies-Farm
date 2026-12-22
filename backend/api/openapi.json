@@ -12,6 +12,35 @@
     }
   ],
   "paths": {
+    "/api/v1/grows": {
+      "get": {
+        "summary": "Operator planting journal or a planting's shared daily conditions and photos",
+        "parameters": [
+          {"in":"query","name":"id","schema":{"type":"integer","minimum":1}},
+          {"in":"query","name":"photo","description":"Requires id and a date in the planting window.","schema":{"type":"string","format":"date"}}
+        ],
+        "responses": {
+          "200":{"description":"Journal, timeline by id, or a dated photo","content":{
+            "application/json":{"schema":{"oneOf":[{"$ref":"#/components/schemas/GrowJournal"},{"$ref":"#/components/schemas/GrowTimeline"}]}},
+            "image/jpeg":{"schema":{"type":"string","format":"binary"}}
+          }},
+          "404":{"description":"Unknown planting or photo"},
+          "503":{"description":"Archive unavailable"}
+        }
+      },
+      "post":{
+        "summary":"Apply a single operator edit at the supplied journal version",
+        "parameters":[{"in":"header","name":"X-Farm-Local","required":true,"schema":{"type":"string","enum":["grow-tracker"]}}],
+        "requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/GrowChange"}}}},
+        "responses":{
+          "200":{"description":"Saved journal","content":{"application/json":{"schema":{"$ref":"#/components/schemas/GrowJournal"}}}},
+          "400":{"description":"Invalid change or overlapping dates"},
+          "403":{"description":"Operator origin and header required"},
+          "409":{"description":"Reload a newer journal revision"},
+          "503":{"description":"Journal unavailable"}
+        }
+      }
+    },
     "/api/v1/telemetry": {
   "get": {
     "summary": "Latest device report or saved ESP32 history on the operator dashboard",
@@ -489,6 +518,36 @@
   "components": {
     "securitySchemes": {"deviceToken":{"type":"http","scheme":"bearer"}},
     "schemas": {
+      "GrowSlot":{"type":"object","required":["row","hole"],"properties":{
+        "row":{"type":"integer","minimum":1,"maximum":3},"hole":{"type":"integer","minimum":1,"maximum":24}
+      }},
+      "GrowPick":{"type":"object","required":["quantity","date","unit","grams"],"properties":{
+        "date":{"type":"string","format":"date"},"quantity":{"type":"integer","minimum":1},
+        "unit":{"type":"string","enum":["heads","leaves","bunches"]},"grams":{"type":"number","minimum":0}
+      }},
+      "GrowPlant":{"allOf":[{"$ref":"#/components/schemas/GrowSlot"},{"type":"object",
+        "required":["id","variety","planted","days","notes","picks"],"properties":{
+          "id":{"type":"integer"},"variety":{"type":"string"},"planted":{"type":"string","format":"date"},
+          "days":{"type":"integer"},"notes":{"type":"string"},"picks":{"type":"array","items":{"$ref":"#/components/schemas/GrowPick"}},
+          "ended":{"type":"string","format":"date"},"reason":{"type":"string"}
+        }}]},
+      "GrowJournal":{"type":"object","required":["version","today","rows","plants"],"properties":{
+        "version":{"type":"integer"},"today":{"type":"string","format":"date"},
+        "rows":{"type":"array","items":{"type":"integer"}},"plants":{"type":"array","items":{"$ref":"#/components/schemas/GrowPlant"}}
+      }},
+      "GrowChange":{"type":"object","required":["action","version"],"additionalProperties":false,"properties":{
+        "version":{"type":"integer"},"action":{"type":"string","enum":["layout","plant","edit","harvest","remove"]},
+        "id":{"type":"integer"},"rows":{"type":"array","items":{"type":"integer"}},
+        "slots":{"type":"array","items":{"$ref":"#/components/schemas/GrowSlot"}},
+        "variety":{"type":"string"},"planted":{"type":"string","format":"date"},"days":{"type":"integer"},
+        "notes":{"type":"string"},"finish":{"type":"boolean"},
+        "pick":{"oneOf":[{"$ref":"#/components/schemas/GrowPick"},{"type":"object","required":["date"],"additionalProperties":false,"properties":{"date":{"type":"string","format":"date"}}}]}
+      }},
+      "GrowTimeline":{"type":"object","required":["dates","days"],"properties":{
+        "dates":{"type":"array","items":{"type":"string","format":"date"}},
+        "days":{"type":"object","additionalProperties":{"type":"object","additionalProperties":{"type":"object",
+          "required":["min","avg","max","n"],"properties":{"min":{"type":"number"},"avg":{"type":"number"},"max":{"type":"number"},"n":{"type":"integer"}}}}}
+      }},
       "DeviceReport": {
   "type": "object",
   "additionalProperties": false,
